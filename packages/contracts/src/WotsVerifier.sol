@@ -55,13 +55,16 @@ library WotsVerifier {
             } else {
                 digit = (checksum >> (4 * (L - 1 - c))) & 0xf;
             }
-            bytes32 x = bytes32(signature[c * N:(c + 1) * N]);
             uint256 chainTail = leafTail | (c << 8);
-            for (uint256 s = digit; s < W - 1; ++s) {
-                x = _hashStep(x, chainTail | s);
-            }
+            // Hot loop (~1,000 steps per verify): the running value stays in scratch slot 0x00, so a step is one
+            // mstore of the 8-byte tail plus one keccak, with no Solidity loop overhead.
             assembly ("memory-safe") {
-                mstore(add(add(pk, 0x20), mul(c, 0x20)), x)
+                mstore(0x00, calldataload(add(signature.offset, mul(c, 0x20))))
+                for { let s := digit } lt(s, sub(W, 1)) { s := add(s, 1) } {
+                    mstore(0x20, shl(192, or(chainTail, s)))
+                    mstore(0x00, keccak256(0x00, 0x28))
+                }
+                mstore(add(add(pk, 0x20), mul(c, 0x20)), mload(0x00))
             }
         }
         return keccak256(pk);
