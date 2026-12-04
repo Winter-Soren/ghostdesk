@@ -85,10 +85,6 @@ pub fn extract_seed(samples: &[u8]) -> Result<PhotonSeed, PhotonError> {
     })
 }
 
-fn bit(bytes: &[u8], k: usize) -> u8 {
-    (bytes[k / 8] >> (7 - k % 8)) & 1
-}
-
 fn toeplitz_seed() -> [u8; TOEPLITZ_SEED_BYTES] {
     let mut out = [0u8; TOEPLITZ_SEED_BYTES];
     for (counter, chunk) in out.chunks_mut(32).enumerate() {
@@ -98,16 +94,43 @@ fn toeplitz_seed() -> [u8; TOEPLITZ_SEED_BYTES] {
     out
 }
 
+const X_WORDS: usize = TOEPLITZ_COLS / 64;
+const T_WORDS: usize = TOEPLITZ_SEED_BYTES / 8;
+const _: () = assert!(T_WORDS * 64 >= TOEPLITZ_ROWS + TOEPLITZ_COLS - 1);
+
+fn be_words<const W: usize>(bytes: &[u8]) -> [u64; W] {
+    let (chunks, _) = bytes.as_chunks::<8>();
+    std::array::from_fn(|w| u64::from_be_bytes(chunks[w]))
+}
+
+/// The public Toeplitz seed as MSB-first u64 words, expanded once per process.
+fn toeplitz_words() -> &'static [u64; T_WORDS] {
+    static T: std::sync::OnceLock<[u64; T_WORDS]> = std::sync::OnceLock::new();
+    T.get_or_init(|| be_words(&toeplitz_seed()))
+}
+
 /// y = T·x over GF(2), where T[i][j] = t[i − j + 2047] (constant along diagonals).
+///
+/// With x reversed (xr[k] = x[2047 − k]), row i is parity(xr AND t[i .. i + 2048]), so each
+/// output bit is 32 word ANDs over a bit-shifted window of t instead of 2048 single-bit reads.
 pub fn toeplitz_extract(input: &[u8; BLOCK_BYTES]) -> [u8; SEED_BYTES] {
-    let t = toeplitz_seed();
-    let ones: Vec<usize> = (0..TOEPLITZ_COLS).filter(|&j| bit(input, j) == 1).collect();
+    let t = toeplitz_words();
+    let x: [u64; X_WORDS] = be_words(input);
+    let xr: [u64; X_WORDS] = std::array::from_fn(|m| x[X_WORDS - 1 - m].reverse_bits());
     let mut out = [0u8; SEED_BYTES];
     for i in 0..TOEPLITZ_ROWS {
-        let y = ones
-            .iter()
-            .fold(0u8, |acc, &j| acc ^ bit(&t, i + TOEPLITZ_COLS - 1 - j));
-        out[i / 8] |= y << (7 - i % 8);
+        let (base, s) = (i / 64, i % 64);
+        let acc = xr.iter().enumerate().fold(0u64, |acc, (m, &xm)| {
+            let w = base + m;
+            // s = 0 would make `>> 64` overflow, so that case takes the word as is.
+            let window = if s == 0 {
+                t[w]
+            } else {
+                (t[w] << s) | (t[w + 1] >> (64 - s))
+            };
+            acc ^ (xm & window)
+        });
+        out[i / 8] |= ((acc.count_ones() & 1) as u8) << (7 - i % 8);
     }
     out
 }
@@ -116,6 +139,40 @@ pub fn toeplitz_extract(input: &[u8; BLOCK_BYTES]) -> [u8; SEED_BYTES] {
 mod tests {
     use super::*;
     use crate::testutil::Lcg;
+
+    fn bit(bytes: &[u8], k: usize) -> u8 {
+        (bytes[k / 8] >> (7 - k % 8)) & 1
+    }
+
+    /// The definition, bit by bit: the reference the word-level version must match.
+    fn toeplitz_naive(input: &[u8; BLOCK_BYTES]) -> [u8; SEED_BYTES] {
+        let t = toeplitz_seed();
+        let mut out = [0u8; SEED_BYTES];
+        for i in 0..TOEPLITZ_ROWS {
+            let y = (0..TOEPLITZ_COLS)
+                .filter(|&j| bit(input, j) == 1)
+                .fold(0u8, |acc, j| acc ^ bit(&t, i + TOEPLITZ_COLS - 1 - j));
+            out[i / 8] |= y << (7 - i % 8);
+        }
+        out
+    }
+
+    #[test]
+    fn word_level_toeplitz_matches_bitwise_definition() {
+        let mut rng = Lcg(11);
+        for _ in 0..20 {
+            let mut x = [0u8; BLOCK_BYTES];
+            x.iter_mut().for_each(|b| *b = rng.next_u64() as u8);
+            assert_eq!(toeplitz_extract(&x), toeplitz_naive(&x));
+        }
+        for x in [
+            [0xffu8; BLOCK_BYTES],
+            [0x80; BLOCK_BYTES],
+            [0x01; BLOCK_BYTES],
+        ] {
+            assert_eq!(toeplitz_extract(&x), toeplitz_naive(&x));
+        }
+    }
 
     /// Synthetic shot noise: Poisson(λ) photon counts per pixel (Knuth).
     fn poisson_frame(seed: u64, len: usize, lambda: f64) -> Vec<u8> {
