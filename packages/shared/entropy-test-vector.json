@@ -64,10 +64,10 @@
   "regimes": [
     {
       "coherenceGap": 0.016721483501624945,
-      "collapseRatioWad": "12062000662050332",
+      "collapseRatioWad": "12062000662242107",
       "dynamicFeePips": 614,
       "entropy": 1.3695728776182658,
-      "entropyWad": "1369572877618265856",
+      "entropyWad": "1369572877618000000",
       "market": {
         "liquidityTempB": 1.0,
         "orderFlowCorr": [
@@ -130,7 +130,7 @@
         ]
       },
       "mps": {
-        "mpsCommitmentHash": "0xaaf2728cc7e4be3607cef1d7525f2dd57cdab793823eb4576c4c921d18df137e",
+        "mpsCommitmentHash": "0xf805339ceb86ec847818060c800c432ff012e9ba4268dcebf28a9035bf174665",
         "poolImbalance": 0.05,
         "recommendedAction": "ALLOW_AGGRESSIVE",
         "swapSizeNorm": 0.1,
@@ -140,14 +140,14 @@
       "preCrashAlert": false,
       "primeFeePips": 307,
       "rebateBps": 8018,
-      "relativeEntropyWad": "16721483501624946"
+      "relativeEntropyWad": "16721483502000000"
     },
     {
       "coherenceGap": 0.1719645496830644,
-      "collapseRatioWad": "124046201518230279",
+      "collapseRatioWad": "124046201518105030",
       "dynamicFeePips": 1678,
       "entropy": 1.2143298114368264,
-      "entropyWad": "1214329811436826368",
+      "entropyWad": "1214329811437000000",
       "market": {
         "liquidityTempB": 1.0,
         "orderFlowCorr": [
@@ -210,7 +210,7 @@
         ]
       },
       "mps": {
-        "mpsCommitmentHash": "0x384626626cecbe25488ebd930b117e55e6aa244dfb1d5c9a1f394c13c6468375",
+        "mpsCommitmentHash": "0x7acbfa328d3d4a6d0ce180fd1f56489457e2cc00aa6404d2768112a55def8071",
         "poolImbalance": 0.3,
         "recommendedAction": "ALLOW_AGGRESSIVE",
         "swapSizeNorm": 0.4,
@@ -220,14 +220,14 @@
       "preCrashAlert": false,
       "primeFeePips": 839,
       "rebateBps": 8186,
-      "relativeEntropyWad": "171964549683064416"
+      "relativeEntropyWad": "171964549683000000"
     },
     {
       "coherenceGap": 1.3847963581906408,
-      "collapseRatioWad": "998919419301367206",
+      "collapseRatioWad": "998919419301547280",
       "dynamicFeePips": 9989,
       "entropy": 0.0014980029292496347,
-      "entropyWad": "1498002929249635",
+      "entropyWad": "1498002929000000",
       "market": {
         "liquidityTempB": 1.0,
         "orderFlowCorr": [
@@ -290,7 +290,7 @@
         ]
       },
       "mps": {
-        "mpsCommitmentHash": "0xa39b867ebf236af4575095a51722181c81005958d248908e5713bfd2478b06f9",
+        "mpsCommitmentHash": "0x0e7b3ae6ce22a6c9cd7c834a252a49e4a84e3f080def55b3b4343013fa666fbb",
         "poolImbalance": 0.9,
         "recommendedAction": "HALT_AND_REBATE_95",
         "swapSizeNorm": 0.9,
@@ -300,7 +300,7 @@
       "preCrashAlert": true,
       "primeFeePips": 4994,
       "rebateBps": 9498,
-      "relativeEntropyWad": "1384796358190640896"
+      "relativeEntropyWad": "1384796358191000000"
     }
   ]
 }

@@ -7,7 +7,7 @@
 //! `mpsCommitmentHash = keccak256(abi.encode(int256[24] params, uint256[4] featuresWad, uint256 toxicityScore))`
 //! binds the exact policy and inputs, so a Solidity verifier can recompute it.
 
-use crate::density::max_entropy;
+use crate::density::{max_entropy, to_wad};
 use sha3::{Digest, Keccak256};
 use std::sync::OnceLock;
 
@@ -116,7 +116,8 @@ pub fn mps_risk(features: [f64; N_FEATURES]) -> Result<MpsRisk, MpsError> {
         features[2] / ln4,
         features[3] / ln4,
     ];
-    let features_wad = norm.map(|x| (x.clamp(0.0, 1.0) * WAD).round() as u64);
+    // ≤ 1e18 after the clamp, so it fits u64.
+    let features_wad = norm.map(|x| to_wad(x.clamp(0.0, 1.0)) as u64);
     // Contract exactly the committed (wad-rounded) values.
     let f = features_wad.map(|w| w as f64 / WAD);
     let phi1 = [1.0, f[0], f[1]];

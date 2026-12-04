@@ -146,9 +146,14 @@ pub fn max_entropy() -> f64 {
     (DIM as f64).ln()
 }
 
-/// The one f64 → wad conversion. Negative inputs clamp to 0.
+/// Wad digits kept from an f64: 1e-12. Below that, native and wasm libm `ln`/`exp` differ by
+/// an ulp, and the wad must be identical wherever it is computed (attestations, vectors).
+const WAD_QUANTUM: f64 = 1e12;
+const WAD_PER_QUANTUM: u128 = 1_000_000;
+
+/// The one f64 → wad conversion, quantized to 1e-12. Negative inputs clamp to 0.
 pub fn to_wad(x: f64) -> u128 {
-    (x.max(0.0) * WAD).round() as u128
+    (x.max(0.0) * WAD_QUANTUM).round() as u128 * WAD_PER_QUANTUM
 }
 
 fn is_hermitian(m: &Mat4) -> bool {
@@ -328,7 +333,8 @@ mod tests {
         // β → ∞ with a non-degenerate ground state: pure, S → 0.
         let cold = analyze(&gibbs_state(&diag_hamiltonian([0.0, 1.0, 2.0, 3.0]), 200.0).unwrap());
         assert!(cold.entropy < 1e-12);
-        assert_eq!(to_wad(max_entropy()), 1_386_294_361_119_890_688);
+        // ln 4 quantizes up to …120e6, above ⌊ln 4⌋, so the report clamps it.
+        assert_eq!(to_wad(max_entropy()), 1_386_294_361_120_000_000);
         assert_eq!(
             analyze(&gibbs_state(&h, 0.0).unwrap()).entropy_wad,
             LN_4_WAD
