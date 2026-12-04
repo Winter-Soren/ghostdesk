@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "evm": {
+    "chainId": 84532,
+    "deployedAtBlock": null,
+    "qpuSigner": null,
+    "contracts": {
+      "ERC8004Registries": null,
+      "QAgentMerkleVault": null,
+      "WotsVerifier": null,
+      "EntropyRebateHook": null
+    }
+  },
+  "hedera": {
+    "network": "mainnet",
+    "hcsTopicId": null
+  }
+}
