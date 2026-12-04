@@ -9,6 +9,12 @@ let core: Promise<IQuantumCore> | undefined;
 
 /** The real quantum core. Fetches and instantiates the wasm module once per page. */
 export function loadQuantumCore(): Promise<IQuantumCore> {
-  core ??= wasm.default().then(() => new WasmQuantumCore(wasm));
+  core ??= wasm.default().then(
+    () => new WasmQuantumCore(wasm),
+    (error: unknown) => {
+      core = undefined; // let the next call retry a failed fetch instead of caching the failure
+      throw error;
+    },
+  );
   return core;
 }
