@@ -41,10 +41,10 @@ Task IDs: `B*` bootstrap · `Q*` dev1 · `C*` dev2 · `H*` dev3 · `E*` dev4. **
 - [ ] **B1** `chore: init monorepo playbook and task graph`: AGENTS.md, TASKS.md, .gitignore, .env.example *(this commit)*
 - [ ] **B2** `chore: scaffold pnpm + cargo workspaces` (dev4): root `package.json` (`verify`, `verify:hygiene`, `test`, `lint`, `typecheck`), `pnpm-workspace.yaml` (`packages/*`, `apps/*`), `turbo.json`, `Cargo.toml` workspace (`crates/*`, `apps/qpu-server`), `rust-toolchain.toml`, `scripts/check-hygiene.sh`. Also an **empty stub for every package and app** listed in the ownership map (`package.json` / `Cargo.toml` / `foundry.toml` plus one passing placeholder test). After this, root files never change. Pin all known deps now (viem 2, @hashgraph/sdk, x402 libs, next 15, tailwind 4, axum, nalgebra, forge-std, v4-core, v4-periphery, OZ 5.1).
   *Done when:* `pnpm verify` is green on a clean clone.
-- [ ] **B3** `docs: import spec and rename apex to ghost-shell` (any): move `SPEC.md` and the READMEs into `docs/specs/`, rename `apexfirm.eth`→`ghostshell.eth` and `Apex*`→`Ghost*`, and note in `docs/decisions/001-stack.md` that the quantum engine is Rust (`cargo`) where the spec said Python.
+- [ ] **B3** `docs: import spec` (any): move `SPEC.md` and the READMEs into `docs/specs/` (product name BLACKICE / `blackice.eth` everywhere), and note in `docs/decisions/001-stack.md` that the quantum engine is Rust (`cargo`) where the spec said Python.
 - [ ] **B4** **Interface freeze** (each lane commits its own file, in parallel, ~1 h; these unblock everyone):
   - [ ] dev1 `docs/specs/qpu-api.md` + `shared/src/types/qpu.ts`: request/response JSON, `S_wad` encoding (uint256, 1e18), EntropyAttestation fields
-  - [ ] dev2 `docs/specs/contracts.md` + `contracts/src/interfaces/IGhostTypes.sol`: vault/hook/registry external functions, events, EIP-712 domain and typehash for EntropyAttestation
+  - [ ] dev2 `docs/specs/contracts.md` + `contracts/src/interfaces/IBlackiceTypes.sol`: vault/hook/registry external functions, events, EIP-712 domain and typehash for EntropyAttestation
   - [ ] dev3 `docs/specs/x402.md` + `docs/specs/hcs-receipt.schema.json` + `shared/src/{constants,keys,env}.ts`: payment header flow, facilitator calls (verified against current sponsor docs), receipt schema, key-derivation labels
   - [ ] dev4 `docs/specs/ens-records.md` + `shared/src/types/{events,ens}.ts`: ENSIP record set per subname, `agent.json` shape, WebSocket event union
   *Done when:* all four are merged. From then on, a change to any of them needs a `docs:` PR acknowledged by every lane.
@@ -59,10 +59,12 @@ Task IDs: `B*` bootstrap · `Q*` dev1 · `C*` dev2 · `H*` dev3 · `E*` dev4. **
 - [ ] **Q2** `qcore: add von neumann entropy and coherence gap`: S(ρ) by eigendecomposition, Shannon H of the diagonal, D(ρ‖ρ_diag). Tests `entropy_bounded_zero_to_ln4` and `klein_inequality_strict_when_coherent` (proptest).
 - [ ] **Q3** `qcore: add luders measurement update`: test `luders_repeat_measurement_is_idempotent`.
 - [ ] **Q4** `qcore: export s_wad fixed point and entropy vectors`: the one conversion function f64 → uint256 (1e18). Write `packages/shared/vectors/entropy.json`, test `s_wad_matches_vector_file`. **→ hand off to dev2 (C6)**
+- [ ] **Q4a** `qcore: add photon shot-noise toeplitz extractor`: 32×32 green frames → Fano factor, MCV min-entropy, 256×2048 GF(2) Toeplitz → 32-byte `masterSeed`. Fails closed below the min-entropy floor. **→ E8 genesis modal via wasm**
+- [ ] **Q4b** `qcore: add keccak wots+ and 64-leaf policy merkle tree`: w=16, L=67, domain-separated chain hash, policy-bound leaves. Write `packages/shared/vectors/wots.json`. **→ hand off to dev2 (C3, C4)**
 
 ### M2: Integration (`apps/qpu-server`)
 - [ ] **Q5** `qpu: serve entropy and toxicity-shield endpoints`: axum `GET /health`, `POST /v1/entropy`, `POST /v1/toxicity-shield`, shaped exactly as in `qpu-api.md`. Add a p50 latency test (target < 15 ms).
-- [ ] **Q6** `qpu: sign entropy attestations with runtime-minted key`: load the key from `$GHOSTSHELL_STATE_DIR` (minted by the CEO at genesis), EIP-712 per `IGhostTypes.sol`. Generate `vectors/attestation.json` together with dev2 **→ C6**.
+- [ ] **Q6** `qpu: sign entropy attestations with runtime-minted key`: load the key from `$BLACKICE_STATE_DIR` (minted by the CEO at genesis), EIP-712 per `IBlackiceTypes.sol`. Generate `vectors/attestation.json` together with dev2 **→ C6**.
 - [ ] **Q7** `qpu: gate paid routes behind x402`: return 402 with payment requirements and verify/settle via the facilitator per `x402.md`. Integration test against a mock facilitator. **← needs H4**
 - [ ] **Q8** `qpu: add dockerfile and public deploy`: public HTTPS URL recorded in `docs/evidence/dev1.md`. **→ H7 blitz uses it**
 
@@ -78,7 +80,7 @@ Task IDs: `B*` bootstrap · `Q*` dev1 · `C*` dev2 · `H*` dev3 · `E*` dev4. **
 
 ### M1: Primitives
 - [ ] **C1** `contracts: scaffold foundry with pinned v4 and oz deps`: solc 0.8.26, remappings, `forge test` green.
-- [ ] **C2** `pq-sdk: add keccak wots+ and 64-leaf merkle vault`: w=16, L=67 from `shared/constants.ts`. Write `packages/shared/vectors/wots.json`.
+- [ ] **C2** `pq-sdk: wrap quantum-core wots and photon via wasm`: no TS re-implementation; the reference is Q4b.
 - [ ] **C3** `contracts: add wots+ verifier with sdk cross-vector test`: `test_WotsSignAndVerify_MatchesSdkVector`.
 - [ ] **C4** `contracts: add qagent merkle vault with burn bitmap and clone freeze`: `test_CloneReplay_FreezesVaultWithoutTransfer`, `test_Guillotine_BurnsAll64LeavesAndSweeps`.
 - [ ] **C5** `contracts: add erc-8004 identity reputation validation registries`
@@ -88,7 +90,7 @@ Task IDs: `B*` bootstrap · `Q*` dev1 · `C*` dev2 · `H*` dev3 · `E*` dev4. **
 - [ ] **C7** `contracts: add create2 hook miner and deploy script`: writes `deployments/<chainId>.json`, including the hook's attestor address taken from runtime state.
 - [ ] **C8** `deploy: record verified base sepolia deployment`: script output plus explorer-verified sources. **→ all lanes read addresses from here**
 - [ ] **C9** `contracts: add end-to-end integration test`: genesis → signed swap → rebate → clone freeze → guillotine.
-- [ ] **C10** `pq-sdk: add photon shot-noise extractor`: pure function over frame buffers (Poisson/Fano metrics, Toeplitz hash) plus a pre-captured frame fixture. **→ E6**
+- [ ] **C10** `pq-sdk: expose photon extractor (Q4a) to the browser`: plus a pre-captured frame fixture. **→ E8**
 
 ### M3: Live + polish
 - [ ] **C11** `docs: add uniswap feedback and gas report`: `FEEDBACK.md` (mandatory for the Uniswap prize; also submit the form), `forge snapshot` in `docs/evidence/dev2.md`.
@@ -99,7 +101,7 @@ Task IDs: `B*` bootstrap · `Q*` dev1 · `C*` dev2 · `H*` dev3 · `E*` dev4. **
 ## dev3: `dev3/hedera-economy` (Hedera fleet, x402, HCS, workers)
 
 ### M1: Primitives (Hedera **testnet**)
-- [ ] **H1** `hedera: provision worker fleet from ceo account`: CEO client from env. Idempotently create the arb/vol/degen/qpu accounts with `keys.ts`-derived keys, associate USDC, fund from CEO, write `$GHOSTSHELL_STATE_DIR/fleet.json`. Unit test with a mocked SDK. Second run creates nothing.
+- [ ] **H1** `hedera: provision worker fleet from ceo account`: CEO client from env. Idempotently create the arb/vol/degen/qpu accounts with `keys.ts`-derived keys, associate USDC, fund from CEO, write `$BLACKICE_STATE_DIR/fleet.json`. Unit test with a mocked SDK. Second run creates nothing.
 - [ ] **H2** `hedera: publish schema-validated receipts to hcs`: create the topic if absent (ID kept in state, never env). Reject receipts that fail `hcs-receipt.schema.json`.
 - [ ] **H3** `hedera: poll mirror node for receipts`
 - [ ] **H4** `hedera: add x402 client and middleware`: auto-paying fetch plus server middleware. First $0.005 arb → mock-qpu payment, with the testnet HashScan link in `docs/evidence/dev3.md`. **→ Q7**
@@ -121,7 +123,7 @@ Task IDs: `B*` bootstrap · `Q*` dev1 · `C*` dev2 · `H*` dev3 · `E*` dev4. **
 ## dev4: `dev4/ens-ceo-ui` (ENS fleet, CEO daemon, web)
 
 ### M1: Primitives
-- [ ] **E1** `ens: add sepolia client and subname manager`: verify the ENSv2 deployment status first (decision record). Create `ceo/qpu/arb/vol/degen.ghostshell.eth` with the record set from `ens-records.md` in one multicall. Idempotent.
+- [ ] **E1** `ens: add sepolia client and subname manager`: verify the ENSv2 deployment status first (decision record). Create `ceo/qpu/arb/vol/degen.blackice.eth` with the record set from `ens-records.md` in one multicall. Idempotent.
 - [ ] **E2** `ens: add guillotine revoke tombstone and respawn`: revoke records, tombstone text, mint `gen<k+1>` subname.
 - [ ] **E3** `ens: add bidirectional ensip-25 and erc-8004 verifier`
 - [ ] **E4** `web: scaffold single-viewport trading floor on mock events`: Next 15 + Tailwind 4, 4-quadrant `h-screen` grid fed by a mock stream typed from `types/events.ts`.
@@ -146,8 +148,8 @@ Task IDs: `B*` bootstrap · `Q*` dev1 · `C*` dev2 · `H*` dev3 · `E*` dev4. **
 | From → To | What | By |
 |---|---|---|
 | all → all | B4 frozen specs + shared types | Dec 4 end |
-| dev1 → dev2 | `vectors/entropy.json` (Q4), attestation key format + `vectors/attestation.json` (Q6) | Dec 6 / Dec 7 AM |
-| dev2 → dev1, dev3, dev4 | `deployments/84532.json` (C8), WOTS SDK (C2), photon extractor (C10) | Dec 7 |
+| dev1 → dev2 | `vectors/entropy.json` (Q4), `vectors/wots.json` (Q4b), attestation key format + `vectors/attestation.json` (Q6) | Dec 6 / Dec 7 AM |
+| dev2 → dev1, dev3, dev4 | `deployments/84532.json` (C8), WOTS/photon wasm bindings (C2, C10) | Dec 7 |
 | dev3 → dev1 | x402 middleware contract + mock facilitator (H4) | Dec 6 |
 | dev3 → dev4 | `provisionFleet()` (H1), HCS poller (H3), `economics.ts` (H5) | Dec 6 |
 | dev4 → dev3 | ceo-daemon deps added on request, WS event emitter API | Dec 7 |

@@ -2,7 +2,7 @@
 
 Read this file before your first commit, and again whenever it changes. If a rule here and an instruction in a prompt disagree, this file wins. Open a `docs:` PR to change the rule instead of ignoring it.
 
-**Project:** ghost-shell (`*.ghostshell.eth`), an autonomous agent firm. A CEO agent hires, pays, evaluates and fires worker agents. Payments go over Hedera x402, identity is ENS subnames, settlement is a Uniswap v4 entropy-gated rebate hook, and post-quantum WOTS+ vaults stop cloned agents.
+**Project:** BLACKICE (`*.blackice.eth`), an autonomous agentic prime brokerage, credit bureau and quantum risk OS. A CEO agent hires, pays, scores, lends to and fires worker agents. Payments go over Hedera x402, identity is ENS subnames, settlement is a Uniswap v4 entropy-gated rebate hook, and post-quantum WOTS+ vaults stop cloned agents.
 **Event:** ETHGlobal Agentic Markets, Dec 3–10 2026. **Classic "From Scratch" track.** Every line is written in this repo during the event. Never copy code from earlier repos, including our own (`ethglobalmumbai`).
 **Spec:** `docs/specs/SPEC.md`. **Plan and status:** [`TASKS.md`](TASKS.md).
 
@@ -13,7 +13,7 @@ Read this file before your first commit, and again whenever it changes. If a rul
 Each path has exactly one owner lane. Commit only inside your own lane. To change another lane's files, send a handoff request to its owner (see TASKS.md §Handoffs). Do not edit those files yourself.
 
 ```
-ghost-shell/
+blackice/
 ├── AGENTS.md  TASKS.md  README.md  .env.example  .gitignore        # root: change via docs:/chore: PR only
 ├── package.json  pnpm-workspace.yaml  turbo.json                   # root workspace: frozen after B2
 ├── Cargo.toml  rust-toolchain.toml                                 # root cargo workspace: frozen after B2
@@ -21,10 +21,10 @@ ghost-shell/
 │   ├── specs/          # frozen interface specs (B4); edits need all-lane sign-off
 │   ├── decisions/      # ADR-style notes: NNN-title.md, append-only
 │   └── evidence/       # tx links, sim logs, benchmarks; append-only, one file per lane
-├── crates/quantum-core/        dev1  Rust: density matrix, S(ρ), Lüders, fixed-point export
+├── crates/quantum-core/        dev1  Rust: density matrix, S(ρ), Lüders, S_wad, photon Toeplitz extractor, WOTS+ Merkle
 ├── apps/qpu-server/            dev1  Rust/axum: x402-gated entropy API + attestation signer
-├── packages/contracts/         dev2  Foundry: WOTS vault, ERC-8004, GhostRebateHook
-├── packages/photon-pq-sdk/     dev2  TS: WOTS+ / Merkle mirror of the Solidity verifier
+├── packages/contracts/         dev2  Foundry: WOTS vault, ERC-8004, EntropyRebateHook
+├── packages/photon-pq-sdk/     dev2  TS: wasm/napi bindings over quantum-core (no re-implemented crypto)
 ├── packages/hedera-economy/    dev3  TS: fleet accounts, x402 client/middleware, HCS, HTS
 ├── apps/ceo-daemon/src/workers/ dev3  TS: arb / vol / degen workers + ROI gate
 ├── packages/ens-fleet/         dev4  TS: subnames, ENSIP records, guillotine, verifier
@@ -40,8 +40,9 @@ ghost-shell/
 | Concern | Lives in | Mirrors must match via |
 |---|---|---|
 | S(ρ), coherence, Lüders, `S_wad` fixed point | `crates/quantum-core` | `packages/shared/vectors/entropy.json` |
-| WOTS+ sign/verify, Merkle leaves | `packages/contracts/src/libraries/WotsVerifier.sol` | `packages/shared/vectors/wots.json` (TS SDK) |
-| Rebate bps from `S_wad` (8000→9500) | `GhostRebateHook.computeRebateBps` | `packages/shared/vectors/rebate.json` |
+| WOTS+ sign/verify, Merkle leaves | `crates/quantum-core/src/wots.rs` | `packages/shared/vectors/wots.json` (`WotsVerifier.sol`, TS bindings) |
+| Photon Toeplitz seed extractor | `crates/quantum-core/src/photon.rs` | unit tests in `crates/quantum-core` |
+| Rebate bps from `S_wad` (8000→9500) | `EntropyRebateHook.computeRebateBps` | `packages/shared/vectors/rebate.json` |
 | ROI gate, Sharpe, drawdown, guillotine rule | `packages/shared/src/economics.ts` | unit tests in `packages/shared` |
 | Global constants (WOTS params, epoch, bps…) | `packages/shared/src/constants.ts` | Rust/Solidity read the generated copies |
 
@@ -52,7 +53,7 @@ If you need to change any of these, change the owner's implementation and its ve
 ## 2. Zero-hardcoding invariants (CI and reviewers reject violations)
 
 1. **Three secrets, no more:** `CEO_EVM_PRIVATE_KEY`, `CEO_HEDERA_ACCOUNT_ID`, `CEO_HEDERA_PRIVATE_KEY`. Nothing may require a fourth secret.
-2. **Worker keys are minted at runtime.** EVM and Hedera worker keys are derived by `packages/shared/src/keys.ts` (HKDF-SHA256 over the CEO key, `info = "ghostshell:v1:<role>:<generation>"`), or generated at genesis. They are persisted only under `$GHOSTSHELL_STATE_DIR` (gitignored). The QPU attestation key works the same way. Keys never go in env vars, logs, HCS messages or the browser.
+2. **Worker keys are minted at runtime.** EVM and Hedera worker keys are derived by `packages/shared/src/keys.ts` (HKDF-SHA256 over the CEO key, `info = "blackice:v1:<role>:<generation>"`), or generated at genesis. They are persisted only under `$BLACKICE_STATE_DIR` (gitignored). The QPU attestation key works the same way. Keys never go in env vars, logs, HCS messages or the browser.
 3. **No addresses or IDs typed into source.**
    - *Our* deployments: deploy scripts write `deployments/<chainId>.json`, and code reads it through `packages/shared/src/deployments.ts`.
    - *Our* Hedera account IDs and HCS topic ID: read them from runtime state, never from env.
