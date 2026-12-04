@@ -1,6 +1,6 @@
 import { EntropyReport, QUANTUM, WOTS, type Hex, type LeafPolicy, type Matrix4 } from "@ghostdesk/shared";
 import vector from "@ghostdesk/shared/wots-test-vector.json" with { type: "json" };
-import { keccak256, toHex } from "viem";
+import { concat, keccak256, toHex } from "viem";
 import { describe, expect, it } from "vitest";
 import * as wasm from "../wasm/quantum_core.js";
 import { packPolicy } from "./core";
@@ -34,6 +34,14 @@ describe("WasmQuantumCore WOTS+ matches the native Rust vector", () => {
     expect(sig).toEqual({ signature: vector.signature, proof: vector.proof });
     const policy = policies[vector.leafIndex]!;
     expect(await q.wotsVerify(vector.root as Hex, vector.agentId, vector.leafIndex, policy, message, sig)).toBe(true);
+  });
+
+  it("folds leaf + proof to the root like OpenZeppelin MerkleProof.processProof", () => {
+    // Independent of Rust: sorted-pair keccak, as Hashes.commutativeKeccak256.
+    const fold = (leaf: string, proof: string[]) =>
+      proof.reduce((node, sib) => keccak256(concat(node < sib ? [node as Hex, sib as Hex] : [sib as Hex, node as Hex])), leaf);
+    expect(fold(vector.leaf, vector.proof)).toBe(vector.root);
+    expect(fold(vector.sigLeaf1.leaf, vector.sigLeaf1.proof)).toBe(vector.root);
   });
 
   it("rejects a different message, leaf, policy or short proof", async () => {
