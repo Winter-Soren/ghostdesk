@@ -8,7 +8,8 @@
 //! binds the exact policy and inputs, so a Solidity verifier can recompute it.
 
 use crate::density::max_entropy;
-use crate::keccak256;
+use sha3::{Digest, Keccak256};
+use std::sync::OnceLock;
 
 pub const BOND_DIM: usize = 4;
 pub const PHYS_DIM: usize = 3;
@@ -102,16 +103,22 @@ fn uint256(x: u64) -> [u8; 32] {
     w
 }
 
+/// Keccak state after absorbing the constant `int256[24]` params prefix (768 of 928 bytes),
+/// built once and cloned per call.
+fn params_prefix() -> &'static Keccak256 {
+    static PREFIX: OnceLock<Keccak256> = OnceLock::new();
+    PREFIX.get_or_init(|| {
+        let mut k = Keccak256::new();
+        PARAMS_WAD.iter().for_each(|&p| k.update(int256(p)));
+        k
+    })
+}
+
 fn commitment(features_wad: &[u64; N_FEATURES], toxicity: u8) -> [u8; 32] {
-    let mut buf = Vec::with_capacity((N_PARAMS + N_FEATURES + 1) * 32);
-    PARAMS_WAD
-        .iter()
-        .for_each(|&p| buf.extend_from_slice(&int256(p)));
-    features_wad
-        .iter()
-        .for_each(|&f| buf.extend_from_slice(&uint256(f)));
-    buf.extend_from_slice(&uint256(u64::from(toxicity)));
-    keccak256(&[&buf])
+    let mut k = params_prefix().clone();
+    features_wad.iter().for_each(|&f| k.update(uint256(f)));
+    k.update(uint256(u64::from(toxicity)));
+    k.finalize().into()
 }
 
 #[cfg(test)]
@@ -156,6 +163,21 @@ mod tests {
             mps_risk([0.0, f64::NAN, 0.0, 0.0]),
             Err(MpsError::NonFiniteFeature(1))
         );
+    }
+
+    #[test]
+    fn cached_prefix_commitment_matches_one_shot_abi_encode() {
+        let r = mps_risk([0.4, 0.3, 1.0, 0.2]).unwrap();
+        let mut buf = Vec::new();
+        PARAMS_WAD
+            .iter()
+            .for_each(|&p| buf.extend_from_slice(&int256(p)));
+        r.features_wad
+            .iter()
+            .for_each(|&f| buf.extend_from_slice(&uint256(f)));
+        buf.extend_from_slice(&uint256(u64::from(r.toxicity_score)));
+        assert_eq!(buf.len(), (N_PARAMS + N_FEATURES + 1) * 32);
+        assert_eq!(r.commitment_hash, crate::keccak256(&[&buf]));
     }
 
     #[test]
