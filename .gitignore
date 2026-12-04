@@ -6,9 +6,12 @@
 *.key
 keystore/
 
-# ── Runtime state (minted worker keys, Hedera fleet IDs, topic IDs) ──
-# Written by the CEO daemon at genesis. Never committed.
-.blackice/
+# ── Runtime state (encrypted worker keys, genomes, credit history, WOTS leaf index) ──
+# Written by the CEO daemon. Never committed.
+data/
+*.db
+*.db-journal
+*.db-wal
 
 # ── Local-chain deploy output (anvil / hardhat chain 31337) ────
 deployments/31337.json
@@ -19,9 +22,11 @@ deployments/*.local.json
 **/out/
 **/broadcast/
 
-# ── Rust ───────────────────────────────────────────────────────
+# ── Rust / wasm-pack / napi-rs ─────────────────────────────────
 target/
 **/*.rs.bk
+pkg/
+*.node
 
 # ── Node / Next / Turbo ────────────────────────────────────────
 node_modules/
