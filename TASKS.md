@@ -119,14 +119,14 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 
 ## Current Handoff State
 
-*Dec 5 2026 · branch `feat/quantum-core-engines` · quantum-core head `7b367cb`.*
+*Dec 5 2026 · `feat/quantum-core-engines` merged to `main`.*
 
 M1 is closed and `crates/quantum-core` is frozen: reopen it only for a bug, and only with a failing test first. Next up is **M2 `packages/contracts`**.
 
 | Check | Result |
 |---|---|
 | `cd crates && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings` | clean (native and `wasm32-unknown-unknown --features wasm`) |
-| `cd crates && cargo test --workspace --release` | 34 passed (32 unit, entropy vector, keccak KAT) |
+| `cd crates && cargo test --workspace --release` | 35 passed (33 unit, entropy vector, keccak KAT) |
 | `pnpm typecheck && pnpm test` | clean · 30 passed (shared 11, quantum-core 19, wasm loaded in Node) |
 | `pnpm verify:hygiene` | clean |
 
