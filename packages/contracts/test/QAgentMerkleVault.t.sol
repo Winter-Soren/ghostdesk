@@ -131,6 +131,18 @@ contract QAgentMerkleVaultTest is Test {
         );
     }
 
+    function test_TestTree_ReproducesRustRoot() public view {
+        bytes32[] memory rustLeaves = vm.parseJsonBytes32Array(json, ".leaves");
+        assertEq(WotsTestSigner.pkHash(masterSeed, agentId, leaf5.index), vm.parseJsonBytes32(json, ".wotsPkHash"));
+        bytes32[] memory proof5 = WotsTestSigner.proof(rustLeaves, leaf5.index);
+        for (uint256 h; h < proof5.length; ++h) {
+            assertEq(proof5[h], leaf5.proof[h]);
+        }
+        // Leaf encoding: leaf 5 built under its own policy matches Rust's.
+        assertEq(WotsTestSigner.leaves(masterSeed, agentId, leaf5.policy)[leaf5.index], rustLeaves[leaf5.index]);
+        assertEq(WotsTestSigner.root(rustLeaves), vm.parseJsonBytes32(json, ".root"));
+    }
+
     function test_ExecuteWithWots_BurnsLeafAndCreditsProfit() public {
         QAgentMerkleVault.ExecutionIntent memory intent = _intent(leaf5, SPEND, hex"beef");
         vm.expectEmit(address(vault));
