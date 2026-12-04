@@ -31,5 +31,6 @@ remappings = [
 line_length = 120
 
 [lint]
-# ERC-8004 fixes names like agentURI; inline-asm keccak is kept for hot paths only (WotsVerifier.chainHash).
-exclude_lints = ["mixed-case-variable", "mixed-case-function", "asm-keccak256"]
+# ERC-8004 fixes names like agentURI; public immutables are ABI getters (usdc()); inline-asm keccak is kept
+# for the hot path only (WotsVerifier chain hashing).
+exclude_lints = ["mixed-case-variable", "mixed-case-function", "asm-keccak256", "screaming-snake-case-immutable"]
