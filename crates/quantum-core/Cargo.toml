@@ -14,6 +14,8 @@ nalgebra = "0.35"
 # asm: ARMv8 SHA3 instructions when the CPU has them, portable code otherwise (wasm).
 sha3 = { version = "0.10", features = ["asm"] }
 wasm-bindgen = { version = "0.2.130", optional = true }
+# Volatile wipes of key material that the optimizer cannot remove.
+zeroize = { version = "1.9.2", default-features = false }
 
 [features]
 # JS bindings for wasm-pack; packages/quantum-core builds with this on.

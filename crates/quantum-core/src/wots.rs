@@ -11,6 +11,7 @@
 //! `QAgentMerkleVault` burns a leaf on first use and freezes on replay.
 
 use crate::keccak256;
+use zeroize::Zeroize;
 
 pub const N: usize = 32;
 pub const W: u8 = 16;
@@ -185,27 +186,44 @@ fn leaf_hashes(seed: &Hash, agent_id: u32, policies: &[LeafPolicy]) -> Vec<Hash>
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(LEAVES));
         let per = LEAVES.div_ceil(threads);
         let mut out = vec![[0u8; N]; LEAVES];
+        // Chunks whose thread the OS refused; filled on this thread instead of panicking.
+        let mut unspawned = Vec::new();
         std::thread::scope(|s| {
             for (c, chunk) in out.chunks_mut(per).enumerate() {
-                s.spawn(move || {
+                let fill = move || {
                     for (k, h) in chunk.iter_mut().enumerate() {
                         *h = leaf(c * per + k);
                     }
-                });
+                };
+                if std::thread::Builder::new().spawn_scoped(s, fill).is_err() {
+                    unspawned.push(c);
+                }
             }
         });
+        for c in unspawned {
+            for (i, h) in out.iter_mut().enumerate().skip(c * per).take(per) {
+                *h = leaf(i);
+            }
+        }
         out
     }
     #[cfg(target_arch = "wasm32")]
     (0..LEAVES).map(leaf).collect()
 }
 
-/// A worker's 64-leaf vault. Holds the master seed, so it lives only inside ceo-daemon state.
+/// A worker's 64-leaf vault. Holds the master seed, so it lives only inside ceo-daemon state
+/// and wipes the seed when dropped.
 pub struct WotsVault {
     master_seed: Hash,
     agent_id: u32,
     /// layers[0] = leaves, layers[TREE_HEIGHT] = [root]
     layers: Vec<Vec<Hash>>,
+}
+
+impl Drop for WotsVault {
+    fn drop(&mut self) {
+        self.master_seed.zeroize();
+    }
 }
 
 impl WotsVault {
