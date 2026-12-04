@@ -64,7 +64,8 @@ pub fn fano_factor(samples: &[u8]) -> f64 {
         return 0.0;
     }
     let q: u64 = samples.iter().map(|&x| u64::from(x).pow(2)).sum();
-    // σ²/μ = (n·Σs² − (Σs)²) / (n·Σs), from exact integer moments in one pass.
+    // σ²/μ = (n·Σs² − (Σs)²) / (n·Σs) from exact moments; n·Σs² passes u64 above ~16M samples.
+    let (n, s, q) = (u128::from(n), u128::from(s), u128::from(q));
     (n * q - s * s) as f64 / (n * s) as f64
 }
 
@@ -120,7 +121,8 @@ pub fn extract_seed(samples: &[u8]) -> Result<PhotonSeed, PhotonError> {
         });
     }
     let counts = byte_counts(samples);
-    let total: usize = counts.iter().enumerate().map(|(v, &c)| v * c).sum();
+    // u64: wasm32's 32-bit usize would wrap Σ v·count past ~16.8M samples and fake the mean.
+    let total: u64 = (0u64..).zip(counts).map(|(v, c)| v * c as u64).sum();
     let mean_brightness = total as f64 / samples.len() as f64;
     if !(MIN_MEAN_BRIGHTNESS..=MAX_MEAN_BRIGHTNESS).contains(&mean_brightness) {
         return Err(PhotonError::Saturated { mean_brightness });
@@ -325,6 +327,16 @@ mod tests {
             extract_seed(&[1u8; 10]),
             Err(PhotonError::TooFewSamples { got: 10, need: 256 })
         );
+        // One sample short of a block fails; exactly one block of shot noise is enough.
+        let block = poisson_frame(4, BLOCK_BYTES, 60.0);
+        assert_eq!(
+            extract_seed(&block[1..]),
+            Err(PhotonError::TooFewSamples {
+                got: BLOCK_BYTES - 1,
+                need: BLOCK_BYTES
+            })
+        );
+        assert!(extract_seed(&block).is_ok());
     }
 
     #[test]
@@ -382,6 +394,9 @@ mod tests {
             assert!((temporal_fano_factor(&frames).unwrap() - temporal).abs() < 1e-9 * temporal);
         }
         assert_eq!(fano_factor(&[0; 8]), 0.0);
+        // n·Σs² ≈ 2.6e19 here, past u64: σ²/μ of a 254/255 alternation is 0.25 / 254.5.
+        let bright: Vec<u8> = (0..20_000_000).map(|i| 254 + (i % 2) as u8).collect();
+        assert!((fano_factor(&bright) - 0.25 / 254.5).abs() < 1e-12);
         assert_eq!(temporal_fano_factor(&[0; 2 * FRAME_PIXELS]), Some(0.0));
     }
 
