@@ -1,5 +1,5 @@
 import { writeFileSync } from "node:fs";
-import { PROJECT, type Hex, type Matrix4 } from "@ghostdesk/shared";
+import { PROJECT, REBATE, type Hex, type Matrix4 } from "@ghostdesk/shared";
 import { concat, getAddress, hashTypedData, keccak256, recoverTypedDataAddress, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
@@ -70,6 +70,8 @@ describe("qpuSigner", () => {
       message: { ...a, signer: undefined, signature: undefined },
       digest: hashTypedData(typed),
       signature: a.signature,
+      /** The hook treats an attestation older than this (seconds) as stale: base rebate. */
+      maxAgeSec: REBATE.ATTESTATION_MAX_AGE_SEC,
     };
     writeFileSync(new URL("../qpu-attestation-test-vector.json", import.meta.url), `${JSON.stringify(vector, null, 2)}\n`);
   });

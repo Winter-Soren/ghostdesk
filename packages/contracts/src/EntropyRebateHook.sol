@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {IHooks} from "v4-core/interfaces/IHooks.sol";
+import {IPoolManager} from "v4-core/interfaces/IPoolManager.sol";
+import {IUnlockCallback} from "v4-core/interfaces/callback/IUnlockCallback.sol";
+import {Hooks} from "v4-core/libraries/Hooks.sol";
+import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
+import {TickMath} from "v4-core/libraries/TickMath.sol";
+import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
+import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/types/BeforeSwapDelta.sol";
+import {Currency} from "v4-core/types/Currency.sol";
+import {PoolId, PoolIdLibrary} from "v4-core/types/PoolId.sol";
+import {PoolKey} from "v4-core/types/PoolKey.sol";
+import {ModifyLiquidityParams, SwapParams} from "v4-core/types/PoolOperation.sol";
+import {IEntropyBackrun} from "./interfaces/IEntropyBackrun.sol";
+
+/// @title EntropyRebateHook
+/// @notice Uniswap v4 hook that prices swaps and splits backrun profit by market entropy S(ρ):
+/// - `beforeSwap` charges a dynamic LP fee, 500 pips at S = ln 4 up to 10,000 pips at S = 0;
+/// - `executeEntropyBackrun` (vault-only, so WOTS+-authorized agents only) runs a two-pool backrun and donates
+///   80% → 95% of its profit to the entry pool's LPs as S falls, paying the rest back to the agent.
+/// Entropy comes from qpuSigner's EIP-712 `EntropyAttestation`; a stale or invalid one means S = ln 4 (base fee and
+/// base rebate). Fee math mirrors `crates/quantum-core` `hook_fees`, pinned by `entropy-test-vector.json`.
+/// @dev Implements IHooks directly (decision 005): only `beforeSwap` is enabled, every other callback reverts.
+contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, ReentrancyGuard {
+    using SafeERC20 for IERC20;
+    using PoolIdLibrary for PoolKey;
+
+    /// @notice What the qpuSigner signs: entropy and MPS risk of the current market, at `timestamp` (unix s).
+    struct EntropyAttestation {
+        uint256 entropyWad;
+        uint256 relativeEntWad;
+        uint8 toxicityScore;
+        bytes32 mpsCommitmentHash;
+        uint64 timestamp;
+    }
+
+    /// @notice A two-pool backrun: buy the other token with USDC in `entryPool`, sell it back in `exitPool`.
+    struct BackrunRoute {
+        PoolKey entryPool;
+        PoolKey exitPool;
+    }
+
+    uint256 public constant WAD = 1e18;
+    /// @notice ⌊ln 4 · 1e18⌋: the entropy of a maximally mixed 4×4 ρ; entropyWad is clamped here.
+    uint256 public constant LN_4_WAD = 1_386_294_361_119_890_618;
+    uint256 public constant BASE_REBATE_BPS = 8000;
+    uint256 public constant REBATE_SPAN_BPS = 1500;
+    uint256 public constant BPS_DENOMINATOR = 10_000;
+    uint256 public constant BASE_FEE_PIPS = 500;
+    uint256 public constant FEE_SPAN_PIPS = 9500;
+    uint256 public constant PRIME_FEE_DIVISOR = 2;
+    uint256 public constant ATTESTATION_MAX_AGE_SEC = 120;
+
+    bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
+        "EntropyAttestation(uint256 entropyWad,uint256 relativeEntWad,uint8 toxicityScore,bytes32 mpsCommitmentHash,uint64 timestamp)"
+    );
+
+    IPoolManager public immutable poolManager;
+    /// @notice QAgentMerkleVault: the only caller of `executeEntropyBackrun`.
+    address public immutable vault;
+    Currency public immutable usdc;
+    /// @notice keccak256(CEO_EVM_PRIVATE_KEY ‖ "GHOSTDESK_QPU_SIGNER")'s address, set by Deploy.s.sol.
+    address public immutable qpuSigner;
+
+    /// @notice Last fresh attestation posted; `beforeSwap` prices from it until it is ATTESTATION_MAX_AGE_SEC old.
+    uint256 public latestEntropyWad;
+    uint64 public latestAttestedAt;
+
+    event EntropyAttested(uint256 entropyWad, bytes32 mpsCommitmentHash, uint64 timestamp);
+    /// @notice The clearing desk pays the agent's Hedera performance payout from this (AGENTS.md §2.2).
+    event MevRebated(
+        uint32 indexed agentId,
+        PoolId indexed entryPoolId,
+        uint256 profitUsdc,
+        uint256 rebateBps,
+        uint256 lpRebateUsdc,
+        uint256 agentShareUsdc,
+        uint256 entropyWad
+    );
+
+    error NotPoolManager();
+    error NotVault();
+    error HookNotImplemented();
+    error InvalidAttestation();
+    error InvalidRoute();
+    error NoBackrunProfit(uint256 spendUsdc, uint256 usdcOut);
+
+    constructor(IPoolManager poolManager_, address vault_, Currency usdc_, address qpuSigner_)
+        EIP712("GhostDesk EntropyRebateHook", "1")
+    {
+        poolManager = poolManager_;
+        vault = vault_;
+        usdc = usdc_;
+        qpuSigner = qpuSigner_;
+        Hooks.validateHookPermissions(this, getHookPermissions());
+    }
+
+    modifier onlyPoolManager() {
+        if (msg.sender != address(poolManager)) revert NotPoolManager();
+        _;
+    }
+
+    /// @notice beforeSwap only; the deployed address must carry exactly this flag (Deploy.s.sol mines it).
+    function getHookPermissions() public pure returns (Hooks.Permissions memory p) {
+        p.beforeSwap = true;
+    }
+
+    // ── Fee math: integer, truncating, in Rust `hook_fees` order ──
+
+    /// @notice 1e18 at S = 0 (full collapse) down to 0 at S ≥ ln 4.
+    function collapseRatioWad(uint256 entropyWad) public pure returns (uint256) {
+        uint256 s = entropyWad < LN_4_WAD ? entropyWad : LN_4_WAD;
+        return WAD - s * WAD / LN_4_WAD;
+    }
+
+    /// @notice Share of backrun profit donated to LPs: 8000 bps at S = ln 4, 9500 bps at S = 0.
+    function computeRebateBps(uint256 entropyWad) public pure returns (uint256) {
+        return BASE_REBATE_BPS + REBATE_SPAN_BPS * collapseRatioWad(entropyWad) / WAD;
+    }
+
+    /// @notice LP fee for ordinary swaps, in pips: 500 at S = ln 4, 10,000 at S = 0.
+    function dynamicFeePips(uint256 entropyWad) public pure returns (uint256) {
+        return BASE_FEE_PIPS + FEE_SPAN_PIPS * collapseRatioWad(entropyWad) / WAD;
+    }
+
+    /// @notice LP fee for verified agents' backruns: half the dynamic fee.
+    function primeFeePips(uint256 entropyWad) public pure returns (uint256) {
+        return dynamicFeePips(entropyWad) / PRIME_FEE_DIVISOR;
+    }
+
+    // ── Attestations ──
+
+    /// @notice The EIP-712 digest the qpuSigner signs for `a` on this chain and hook.
+    function attestationDigest(EntropyAttestation memory a) public view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(
+                abi.encode(
+                    ATTESTATION_TYPEHASH,
+                    a.entropyWad,
+                    a.relativeEntWad,
+                    a.toxicityScore,
+                    a.mpsCommitmentHash,
+                    a.timestamp
+                )
+            )
+        );
+    }
+
+    /// @notice True iff the qpuSigner signed `a` and it is at most ATTESTATION_MAX_AGE_SEC old (and not future-dated).
+    function isFreshAttestation(EntropyAttestation memory a, bytes memory signature) public view returns (bool) {
+        if (a.timestamp > block.timestamp || block.timestamp - a.timestamp > ATTESTATION_MAX_AGE_SEC) return false;
+        (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecover(attestationDigest(a), signature);
+        return err == ECDSA.RecoverError.NoError && signer == qpuSigner;
+    }
+
+    /// @notice Publishes a fresh attestation for `beforeSwap` pricing. Anyone may relay it; older ones are refused.
+    function postAttestation(EntropyAttestation calldata a, bytes calldata signature) external {
+        if (!isFreshAttestation(a, signature) || a.timestamp <= latestAttestedAt) revert InvalidAttestation();
+        latestEntropyWad = a.entropyWad;
+        latestAttestedAt = a.timestamp;
+        emit EntropyAttested(a.entropyWad, a.mpsCommitmentHash, a.timestamp);
+    }
+
+    /// @notice The entropy swaps are priced at now: the latest attestation while fresh, else ln 4 (base fee).
+    function currentEntropyWad() public view returns (uint256) {
+        if (latestAttestedAt == 0 || block.timestamp - latestAttestedAt > ATTESTATION_MAX_AGE_SEC) return LN_4_WAD;
+        return latestEntropyWad;
+    }
+
+    // ── Backrun ──
+
+    /// @inheritdoc IEntropyBackrun
+    /// @dev `data` = abi.encode(BackrunRoute, EntropyAttestation, bytes signature). The stake is pulled as
+    /// collateral; flash accounting nets the two legs, so only the agent's share is taken out of the PoolManager.
+    function executeEntropyBackrun(uint32 agentId, uint256 spendAmountUsdc, bytes calldata data)
+        external
+        nonReentrant
+    {
+        if (msg.sender != vault) revert NotVault();
+        (BackrunRoute memory route, EntropyAttestation memory a, bytes memory signature) =
+            abi.decode(data, (BackrunRoute, EntropyAttestation, bytes));
+        uint256 entropyWad = isFreshAttestation(a, signature) ? a.entropyWad : LN_4_WAD;
+        uint256 rebateBps = computeRebateBps(entropyWad);
+
+        IERC20(Currency.unwrap(usdc)).safeTransferFrom(vault, address(this), spendAmountUsdc);
+        (uint256 profit, uint256 lpRebate) = abi.decode(
+            poolManager.unlock(abi.encode(route, spendAmountUsdc, rebateBps, primeFeePips(entropyWad))),
+            (uint256, uint256)
+        );
+        uint256 agentShare = profit - lpRebate;
+        IERC20(Currency.unwrap(usdc)).safeTransfer(vault, spendAmountUsdc + agentShare);
+        emit MevRebated(agentId, route.entryPool.toId(), profit, rebateBps, lpRebate, agentShare, entropyWad);
+    }
+
+    /// @notice PoolManager callback for `executeEntropyBackrun`: two exact-input swaps, LP donation, settle.
+    function unlockCallback(bytes calldata data) external onlyPoolManager returns (bytes memory) {
+        (BackrunRoute memory route, uint256 spend, uint256 rebateBps, uint256 primeFee) =
+            abi.decode(data, (BackrunRoute, uint256, uint256, uint256));
+        (bool entryUsdcIs0, bool exitUsdcIs0) = _checkRoute(route);
+        _setPrimeFee(route.entryPool, primeFee);
+        _setPrimeFee(route.exitPool, primeFee);
+
+        // Our own swaps skip beforeSwap (Hooks.noSelfCall), so they pay the stored prime fee set above.
+        uint256 tokenOut = _swapExactIn(route.entryPool, entryUsdcIs0, spend);
+        uint256 usdcOut = _swapExactIn(route.exitPool, !exitUsdcIs0, tokenOut);
+        if (usdcOut <= spend) revert NoBackrunProfit(spend, usdcOut);
+
+        uint256 profit = usdcOut - spend;
+        uint256 lpRebate = profit * rebateBps / BPS_DENOMINATOR;
+        if (lpRebate != 0) {
+            poolManager.donate(route.entryPool, entryUsdcIs0 ? lpRebate : 0, entryUsdcIs0 ? 0 : lpRebate, "");
+        }
+        // Net USDC delta: −spend + usdcOut − lpRebate = profit − lpRebate > 0 (rebate < 100%).
+        poolManager.take(usdc, address(this), profit - lpRebate);
+        return abi.encode(profit, lpRebate);
+    }
+
+    /// @dev Both pools trade USDC against the same other token; returns where USDC sits in each.
+    function _checkRoute(BackrunRoute memory route) private view returns (bool entryUsdcIs0, bool exitUsdcIs0) {
+        PoolKey memory entry = route.entryPool;
+        PoolKey memory exit = route.exitPool;
+        entryUsdcIs0 = entry.currency0 == usdc;
+        exitUsdcIs0 = exit.currency0 == usdc;
+        Currency entryToken = entryUsdcIs0 ? entry.currency1 : entry.currency0;
+        Currency exitToken = exitUsdcIs0 ? exit.currency1 : exit.currency0;
+        bool entryHasUsdc = entryUsdcIs0 || entry.currency1 == usdc;
+        bool exitHasUsdc = exitUsdcIs0 || exit.currency1 == usdc;
+        bool samePool = PoolId.unwrap(entry.toId()) == PoolId.unwrap(exit.toId());
+        if (!entryHasUsdc || !exitHasUsdc || !(entryToken == exitToken) || samePool) {
+            revert InvalidRoute();
+        }
+    }
+
+    function _setPrimeFee(PoolKey memory key, uint256 primeFee) private {
+        if (address(key.hooks) == address(this) && LPFeeLibrary.isDynamicFee(key.fee)) {
+            poolManager.updateDynamicLPFee(key, uint24(primeFee));
+        }
+    }
+
+    /// @dev Exact-input swap of `amountIn`; returns the output amount owed to this hook.
+    function _swapExactIn(PoolKey memory key, bool zeroForOne, uint256 amountIn) private returns (uint256) {
+        BalanceDelta delta = poolManager.swap(
+            key,
+            SwapParams({
+                zeroForOne: zeroForOne,
+                amountSpecified: -int256(amountIn),
+                sqrtPriceLimitX96: zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
+            }),
+            ""
+        );
+        return uint256(int256(zeroForOne ? delta.amount1() : delta.amount0()));
+    }
+
+    // ── IHooks ──
+
+    /// @notice Prices every outside swap at the attested entropy's dynamic fee (dynamic-fee pools only).
+    function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+        external
+        view
+        onlyPoolManager
+        returns (bytes4, BeforeSwapDelta, uint24)
+    {
+        uint24 fee = uint24(dynamicFeePips(currentEntropyWad()));
+        return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, fee | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+    }
+
+    function beforeInitialize(address, PoolKey calldata, uint160) external pure returns (bytes4) {
+        revert HookNotImplemented();
+    }
+
+    function afterInitialize(address, PoolKey calldata, uint160, int24) external pure returns (bytes4) {
+        revert HookNotImplemented();
+    }
+
+    function beforeAddLiquidity(address, PoolKey calldata, ModifyLiquidityParams calldata, bytes calldata)
+        external
+        pure
+        returns (bytes4)
+    {
+        revert HookNotImplemented();
+    }
+
+    function afterAddLiquidity(
+        address,
+        PoolKey calldata,
+        ModifyLiquidityParams calldata,
+        BalanceDelta,
+        BalanceDelta,
+        bytes calldata
+    ) external pure returns (bytes4, BalanceDelta) {
+        revert HookNotImplemented();
+    }
+
+    function beforeRemoveLiquidity(address, PoolKey calldata, ModifyLiquidityParams calldata, bytes calldata)
+        external
+        pure
+        returns (bytes4)
+    {
+        revert HookNotImplemented();
+    }
+
+    function afterRemoveLiquidity(
+        address,
+        PoolKey calldata,
+        ModifyLiquidityParams calldata,
+        BalanceDelta,
+        BalanceDelta,
+        bytes calldata
+    ) external pure returns (bytes4, BalanceDelta) {
+        revert HookNotImplemented();
+    }
+
+    function afterSwap(address, PoolKey calldata, SwapParams calldata, BalanceDelta, bytes calldata)
+        external
+        pure
+        returns (bytes4, int128)
+    {
+        revert HookNotImplemented();
+    }
+
+    function beforeDonate(address, PoolKey calldata, uint256, uint256, bytes calldata) external pure returns (bytes4) {
+        revert HookNotImplemented();
+    }
+
+    function afterDonate(address, PoolKey calldata, uint256, uint256, bytes calldata) external pure returns (bytes4) {
+        revert HookNotImplemented();
+    }
+}

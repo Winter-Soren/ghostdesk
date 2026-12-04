@@ -48,7 +48,7 @@ export const ExecutionIntent = z.object({
   minProfit: Uint,
   deadline: UnixSeconds,
   data: Hex,
-  /** keccak256 of the ABI-encoded intent; the WOTS+ message. */
+  /** The WOTS+ message: `QAgentMerkleVault.intentHash`, abi.encode(chainid, vault, fields…, keccak256(data)). */
   intentHash: Bytes32,
 });
 export type ExecutionIntent = z.infer<typeof ExecutionIntent>;
