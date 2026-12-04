@@ -1,0 +1,16 @@
+[package]
+name = "quantum-core"
+version = "0.1.0"
+description = "ghost-desk pure-Rust quantum risk and post-quantum signing engine"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# rlib for Rust callers and tests, cdylib for the wasm-pack / napi-rs bindings (M1.5).
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+tiny-keccak = { version = "2.0.2", features = ["keccak"] }
+
+[dev-dependencies]
+serde_json = "1"
