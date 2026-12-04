@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - apps/*
+
+# esbuild (via vitest) ships its binary as an optional dep; its postinstall is not needed.
+allowBuilds:
+  esbuild: false
