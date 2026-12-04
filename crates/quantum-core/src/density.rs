@@ -32,6 +32,8 @@ pub const REBATE_SPAN_BPS: u32 = 1_500;
 /// Pre-crash alert fires when herding shows: coherence gap above or entropy below these (nats).
 pub const ALERT_COHERENCE_GAP: f64 = 0.25;
 pub const ALERT_ENTROPY: f64 = 0.65;
+/// A paid query whose |ΔS| is below this revealed nothing new: x402 charges zero / refunds.
+pub const STALE_SLA_DELTA_S: f64 = 1e-9;
 /// Off-diagonal order-flow coupling magnitude is clamped to this.
 pub const MAX_ORDER_FLOW_CORR: f64 = 2.5;
 /// Keeps `ln(|imbalance| + ε)` finite for a perfectly balanced pool.
@@ -241,6 +243,46 @@ pub fn luders_collapse(rho: &Mat4, projector: &Mat4) -> Result<Mat4, DensityErro
     Ok(hermitize(m.map(|z| z / prob)))
 }
 
+/// One paid x402 entropy-collapse query: the Lüders update plus what it revealed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LudersQuery {
+    pub rho_post: Mat4,
+    /// Born probability Tr(PρP) of the queried outcome.
+    pub probability: f64,
+    pub entropy_before: f64,
+    pub entropy_after: f64,
+    /// |S(ρ) − S(ρ')|
+    pub delta_s: f64,
+    /// Repeated or resold query: ΔS below `STALE_SLA_DELTA_S`, so the buyer is refunded.
+    pub is_stale_sla_violation: bool,
+}
+
+/// `luders_collapse` plus the before/after entropies the x402 SLA is judged on.
+pub fn luders_query(rho: &Mat4, projector: &Mat4) -> Result<LudersQuery, DensityError> {
+    let rho_post = luders_collapse(rho, projector)?;
+    let probability = (projector * rho * projector).trace().re;
+    let entropy_before = von_neumann_entropy(rho);
+    let entropy_after = von_neumann_entropy(&rho_post);
+    let delta_s = (entropy_before - entropy_after).abs();
+    Ok(LudersQuery {
+        rho_post,
+        probability,
+        entropy_before,
+        entropy_after,
+        delta_s,
+        is_stale_sla_violation: delta_s < STALE_SLA_DELTA_S,
+    })
+}
+
+/// |k⟩⟨k|: the projector for "which of the four books is the toxic-flow outcome".
+pub fn basis_projector(k: usize) -> Option<Mat4> {
+    (k < DIM).then(|| {
+        let mut p = Mat4::zeros();
+        p[(k, k)] = C64::new(1.0, 0.0);
+        p
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,6 +482,27 @@ mod tests {
             // A rank-2 projection leaves at most ln 2 of entropy.
             assert!(analyze(&once).entropy <= 2f64.ln() + 1e-9);
         }
+    }
+
+    #[test]
+    fn repeated_query_is_a_stale_sla_violation() {
+        let mut rng = Lcg(5);
+        let rho = gibbs_state(&random_hermitian(&mut rng, 2.0), 1.0).unwrap();
+        // Rank-2 projector so the post-state keeps entropy (rank-1 is pure on every call).
+        let mut p = basis_projector(0).unwrap();
+        p[(1, 1)] = C64::new(1.0, 0.0);
+        let first = luders_query(&rho, &p).unwrap();
+        assert!(first.delta_s > 1e-3, "ΔS = {}", first.delta_s);
+        assert!(!first.is_stale_sla_violation);
+        assert!(first.probability > 0.0 && first.probability <= 1.0);
+        let second = luders_query(&first.rho_post, &p).unwrap();
+        assert!(second.delta_s < STALE_SLA_DELTA_S);
+        assert!(second.is_stale_sla_violation);
+        assert!((second.probability - 1.0).abs() < 1e-9);
+        // A basis query collapses to a pure state: S after = 0.
+        let k = luders_query(&rho, &basis_projector(2).unwrap()).unwrap();
+        assert!(k.entropy_after < 1e-12);
+        assert_eq!(basis_projector(DIM), None);
     }
 
     #[test]
