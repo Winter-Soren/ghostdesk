@@ -169,10 +169,15 @@ export const DeploymentsConfig = z.object({
     chainId: z.number().int().positive(),
     deployedAtBlock: z.number().int().nonnegative().nullable(),
     qpuSigner: MaybeAddress,
+    /** Third-party contracts Deploy.s.sol builds on, from the sponsors' docs (decision 006). */
+    external: z.object({
+      PoolManager: Address,
+      USDC: Address,
+    }),
+    /** Written by Deploy.s.sol. WotsVerifier is an internal library compiled into the vault, so it has no address. */
     contracts: z.object({
       ERC8004Registries: MaybeAddress,
       QAgentMerkleVault: MaybeAddress,
-      WotsVerifier: MaybeAddress,
       EntropyRebateHook: MaybeAddress,
     }),
   }),

@@ -3,8 +3,15 @@ import { deployments, requireContract } from "./deployments";
 import { DeploymentsConfig } from "./schemas";
 
 describe("deployments", () => {
-  it("loads the placeholder deployments and fails loud on undeployed contracts", () => {
+  it("loads deployments.json and fails loud on an undeployed contract", () => {
     expect(DeploymentsConfig.parse(deployments)).toEqual(deployments);
-    expect(() => requireContract("EntropyRebateHook")).toThrow(/not deployed/);
+    const hook = deployments.evm.contracts.EntropyRebateHook;
+    if (hook) expect(requireContract("EntropyRebateHook")).toBe(hook);
+    else expect(() => requireContract("EntropyRebateHook")).toThrow(/not deployed/);
+  });
+
+  it("rejects a deployments file without the external v4 and USDC addresses", () => {
+    const { external: _, ...evm } = deployments.evm;
+    expect(DeploymentsConfig.safeParse({ ...deployments, evm }).success).toBe(false);
   });
 });
