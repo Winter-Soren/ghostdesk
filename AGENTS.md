@@ -5,6 +5,7 @@ Read this file before your first commit, and again whenever it changes. If a rul
 **Project:** ghost-desk (`*.ghostdesk.eth`), an autonomous agentic prime brokerage, credit bureau and quantum risk OS. A CEO agent hires, pays, scores, lends to and fires worker agents. Payments go over Hedera x402, identity is ENS subnames + ERC-8004, settlement is a Uniswap v4 entropy-gated rebate hook, and post-quantum WOTS+ vaults stop cloned agents.
 **Event:** ETHGlobal Agentic Markets, Dec 3–10 2026, **Classic "From Scratch" track** (Hedera, ENS, Uniswap Foundation, Top 10). Every line is written in this repo during the event. Never copy code from earlier repos, including our own (`ethglobalmumbai`).
 **Plan and status:** [`TASKS.md`](TASKS.md) · **Public status:** [`README.md`](README.md) · **Decisions:** [`docs/decisions/`](docs/decisions/).
+**Read in this order:** this file (rules) → [`ENGINEERING.md`](ENGINEERING.md) (what good code looks like here) → your task in `TASKS.md`. `CLAUDE.md` loads both for Claude Code; Codex and Cursor read this file directly.
 
 ---
 
@@ -14,7 +15,8 @@ Each path has exactly one owner lane. After M0, commit only inside your own lane
 
 ```
 ghost-desk/
-├── AGENTS.md  TASKS.md  README.md  .env.example  .gitignore   # root docs: any lane, docs:/chore: commits
+├── AGENTS.md  ENGINEERING.md  TASKS.md  README.md            # root docs: any lane, docs:/chore: commits
+├── CLAUDE.md  .claude/settings.json  .env.example  .gitignore # agent loader, shared agent settings, env template
 ├── package.json  pnpm-workspace.yaml  tsconfig.base.json      # root workspace: frozen after M0
 ├── crates/Cargo.toml  crates/Cargo.lock                        # cargo workspace (all Rust lives under crates/): frozen after M0
 ├── packages/shared/          lead → frozen after M0  TS types, Zod schemas, constants, IQuantumCore, MockQuantumCore,
@@ -105,6 +107,12 @@ Scopes: `shared`, `quantum-core`, `contracts`, `hedera`, `metabolic`, `ens`, `ce
 - **The README moves with the code** (§7): same commit, never a follow-up.
 - No `wip`, `fix stuff`, `update`, or unscoped subjects. No `--no-verify`. No backdated commits. No force-push to `main`.
 - **Name things once.** A rename touches every lane and needs a decision record first (see `docs/decisions/001-rename-to-ghost-desk.md`).
+- **Humans own the history.** The author and committer of every commit is the developer who made it, under their own git identity. No `Co-Authored-By` trailers for AI tools, no "Generated with …" lines, and no AI names in commit messages or PR bodies. `.claude/settings.json` turns Claude Code's attribution off for the repo; configure other tools the same way.
+
+## Commit Protocol Prompt
+
+> **Commit Protocol Prompt (run before every commit, human or AI):**
+> "Look at the working tree (`git status`, `git diff`). Split it into the smallest commits that each stand on their own: one coherent unit with its tests, in layer order (scaffold → primitive + tests → wiring → script → docs/evidence). For each commit: (1) stage only its files; (2) run the §6 gates for the touched languages and confirm they pass on that commit alone; (3) run the Craft Review Prompt from `ENGINEERING.md` on the staged diff; (4) write the message as `<type>(<scope>): <imperative lowercase summary>` (≤ 72 chars, no period), with a body that says why, plus `Task: <ID>` and `Verified: <command and result>`; (5) commit under the developer's own git identity, with no AI co-author trailer or attribution line; (6) update `README.md` in the same commit if status, scripts or deployments changed. Never commit failing code, never use `--no-verify`, never force-push `main`. Push only when the developer says to."
 
 ---
 
@@ -144,6 +152,7 @@ Every time anyone (developer or agent) finishes a milestone, merges a PR, or dep
 
 ## 8. Working agreements for AI agents (Codex / Claude / Cursor)
 
+- Write code to the standard in [`ENGINEERING.md`](ENGINEERING.md). Before each commit, run its Craft Review Prompt and then the Commit Protocol Prompt (§5).
 - Before you edit anything, state which lane and task ID you are working on. Refuse edits outside that lane, and propose a handoff instead.
 - If code and this file or the frozen `packages/shared` types disagree, stop and flag it. Don't silently pick one.
 - Note any new dependency in the PR body. For `pnpm-lock.yaml` conflicts, take `origin/main`'s copy, re-run `pnpm install`, and commit the regenerated file. Never hand-merge a lockfile.
