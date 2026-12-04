@@ -59,7 +59,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 - [x] **M2.3** `WotsVerifier.sol`: `test_WotsVerify_MatchesRustVector` reads `packages/shared/wots-test-vector.json`. **← M1.4**
 - [x] **M2.4** `QAgentMerkleVault.sol`: `executeWithWots()`, leaf burn bitmap, `agentUsdcBalance[agentId]`, clone-replay freeze, guillotine sweep. Tests `test_CloneReplay_FreezesVault`, `test_Guillotine_BurnsLeavesAndSweeps`.
 - [x] **M2.5** `EntropyRebateHook.sol`: `computeRebateBps` 8000 → 9500 as entropy drops, `qpuSigner` attestation check (stale → base), `executeEntropyBackrun()`, `MevRebated` event. Test `test_RebateHook_ScalesFrom80To95Percent`.
-- [ ] **M2.6** `Deploy.s.sol`: CREATE2 hook mining, derives `qpuSigner` from the CEO key, writes `packages/shared/deployments.json`. Update the README deployments table. *Script and tests done; fork dry run passes. Open: the Base Sepolia broadcast (needs `CEO_EVM_PRIVATE_KEY` funded with Base Sepolia ETH).*
+- [x] **M2.6** `Deploy.s.sol`: CREATE2 hook mining, derives `qpuSigner` from the CEO key, writes `packages/shared/deployments.json`. Update the README deployments table. *Deployed and verified on Base Sepolia, Dec 5 (block 67,526,370).*
 - [x] **M2.7** `FEEDBACK.md` (Uniswap prize requirement) + gas snapshot.
 
 ---
@@ -107,7 +107,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 | dev1 → dev3, dev4 | wasm bindings implementing `IQuantumCore` (M1.5): `await loadQuantumCore()` from `@ghostdesk/quantum-core` | ✅ Dec 5 |
 | dev1 → dev2 | EIP-712 attestation domain + `qpu-attestation-test-vector.json` (M1.6) | ✅ Dec 5 |
 | dev1 → dev2 | `entropy-test-vector.json` hook fees + OZ sorted-pair WOTS+ vector with `sigLeaf1` ([decision 004](docs/decisions/004-quantum-core-final-surface.md)) | ✅ Dec 5 |
-| dev2 → all | `deployments.json` on Base Sepolia (M2.6) | Dec 7 |
+| dev2 → all | `deployments.json` on Base Sepolia (M2.6) | ✅ Dec 5 |
 | dev3 → dev4 | `createX402GatewayRouter`, account factory, HCS publisher | Dec 7 |
 
 ## If time runs short (cut in this order)
