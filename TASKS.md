@@ -102,8 +102,8 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 
 | From → To | What | By |
 |---|---|---|
-| lead → all | M0 frozen types + `MockQuantumCore` | Dec 5 |
-| dev1 → dev2 | `wots-test-vector.json` (M1.4) | Dec 5 |
+| lead → all | M0 frozen types + `MockQuantumCore` | ✅ Dec 5 |
+| dev1 → dev2 | `wots-test-vector.json` (M1.4) | ✅ Dec 5 |
 | dev1 → dev3, dev4 | wasm bindings implementing `IQuantumCore` (M1.5): `await loadQuantumCore()` from `@ghostdesk/quantum-core` | ✅ Dec 5 |
 | dev1 → dev2 | EIP-712 attestation domain + `qpu-attestation-test-vector.json` (M1.6) | ✅ Dec 5 |
 | dev2 → all | `deployments.json` on Base Sepolia (M2.6) | Dec 7 |
