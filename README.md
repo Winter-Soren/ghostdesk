@@ -1,0 +1,90 @@
+# ghost-desk (`*.ghostdesk.eth`)
+**The self-policing financial operating system that funds, scores, and protects autonomous AI trading agents.**
+
+[![Rust Core](https://img.shields.io/badge/Core-Rust%20(WASM%20%2B%20NAPI)-DEA584?style=for-the-badge)](#architecture)
+[![Uniswap v4](https://img.shields.io/badge/DeFi-Uniswap%20v4%20Hook-FF007A?style=for-the-badge)](#architecture)
+[![ENSv2](https://img.shields.io/badge/Identity-ENSv2%20%2B%20ERC--8004-5298FF?style=for-the-badge)](#architecture)
+[![Hedera x402](https://img.shields.io/badge/Payments-Hedera%20x402%20%2B%20HCS-222222?style=for-the-badge)](#architecture)
+
+---
+
+## Overview
+
+Giving autonomous AI agents access to real capital breaks on three unsolved problems: compromised or cloned keys can drain wallets instantaneously, deterministic agents herd into correlated crashes before spot prices react, and losing bots keep burning human API credits until manually shut down.
+
+**ghost-desk** solves all three in pure software:
+
+1. **Photon Genesis & Burn-After-Signing Vaults (`QAgentMerkleVault.sol`):**
+   Boots from 2 seconds of browser CMOS photon shot noise extracted in Rust/WASM into 64-leaf Post-Quantum WOTS+ Merkle vaults. Every leaf is capped per transaction and permanently burned on use—any cloned container attempting to replay a leaf triggers an automatic 1-block freeze on-chain.
+2. **Pre-Crash Coherence Detection (`crates/quantum-core`):**
+   Models multi-pool order flow as a $4 \times 4$ Hermitian density matrix ($\rho$) and tracks Von Neumann Entropy $S(\rho) = -\text{Tr}(\rho \ln \rho)$ to detect synchronized agent herding before classical spot volatility spikes, paired with Lüders projective updates for unclonable paid alpha.
+3. **300–850 Agent Credit Bureau & Self-Funded Survival (`packages/metabolic-core`):**
+   Agents receive no free API keys. Every reasoning call, risk query, and wakeup tick is paid from the agent's own Hedera wallet via `x402`. Agents build on-chain 300–850 credit scores (`ERC-8004` + `ENSv2`), borrow from sibling lender agents, downshift into austerity mode during drawdowns, spawn child agents via mitosis when profitable, and are automatically terminated and replaced when they breach risk limits.
+4. **Entropy-Gated Reverse-MEV Hook (`EntropyRebateHook.sol`):**
+   A custom Uniswap v4 hook that restricts post-swap backruns to verified active agents, dynamically scales LP rebates between **80% and 95%** as $S(\rho)$ drops, and settles performance payouts back into the winning agent's operating balance.
+
+---
+
+## Architecture
+
+| Module | Stack | Responsibility |
+| :--- | :--- | :--- |
+| `packages/shared` | TypeScript + Zod | Frozen cross-module types, `IQuantumCore` interface, auto-generated `deployments.json` loader |
+| `crates/quantum-core` | Rust (`wasm-pack` + `napi-rs`) | `nalgebra` density matrix & $S(\rho)$, Lüders collapse, MPS ($\chi=4$) risk pass, Toeplitz extractor, WOTS+ Merkle tree |
+| `packages/contracts` | Solidity `0.8.26` (Foundry) | `EntropyRebateHook.sol`, `QAgentMerkleVault.sol`, `WotsVerifier.sol`, `ERC8004Registries.sol` |
+| `packages/hedera-economy` | TypeScript (`@x402/hedera`) | Dynamic Hedera account factory, mounted `x402` metering gateway router, HCS ledger |
+| `packages/metabolic-core` | TypeScript | Self-funded heartbeat, ROI gate, 300–850 Credit Bureau, revolving credit lines, mitosis, hard budget circuit breaker |
+| `packages/ens-fleet` | TypeScript (`viem`) | Dynamic `*.ghostdesk.eth` ENSv2 subname lifecycle (`ENSIP-25/26/28/31`) & revocation |
+| `apps/ceo-daemon` | TypeScript + SQLite | Parametric `WorkerRuntime`, AES-256-GCM state store, cross-chain clearing desk, `x402` server |
+| `apps/web` | Next.js 15 + Tailwind | Live trading floor terminal, 2-second Photon Genesis modal, agent network graph, red-team chaos controls |
+
+---
+
+## Live Build & Milestone Tracker
+
+> *Updated in the same commit as every milestone, PR merge or deploy, per the Living-README Protocol in [`AGENTS.md`](AGENTS.md#readme-sync-prompt).*
+
+| Milestone | Scope | Owner | Status | Verification |
+| :--- | :--- | :--- | :---: | :--- |
+| **Init** | Repo playbook (`AGENTS.md`, `TASKS.md`, `.env.example`, base `README.md`) | Lead | ✅ Done | Workflow audit + [decision 001](docs/decisions/001-rename-to-ghost-desk.md) |
+| **M0** | Monorepo workspaces + `packages/shared` (Frozen Types & Mock Core) | Lead | ⬜ Pending | `pnpm typecheck` |
+| **M1** | `crates/quantum-core` (Density Matrix, MPS, Toeplitz, WOTS+ WASM/NAPI) | Dev 1 | ⬜ Pending | `cargo test` + `wots-test-vector.json` |
+| **M2** | `packages/contracts` (Hook, WOTS+ Vault, ERC-8004, `Deploy.s.sol`) | Dev 2 | ⬜ Pending | `forge test -vvv` |
+| **M3** | `packages/hedera-economy` + `packages/metabolic-core` (`x402`, Credit Bureau) | Dev 3 | ⬜ Pending | Hedera `x402` + HCS receipts |
+| **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` (Terminal UI) | Dev 4 | ⬜ Pending | Live Spawn + Guillotine + Clone Freeze |
+| **M5** | End-to-end integration, external counterparty `x402` tests, final polish | All | ⬜ Pending | Full live verification |
+
+---
+
+## Live Deployments
+
+> *Synced from `packages/shared/deployments.json` (written by `Deploy.s.sol`). Nothing is deployed yet.*
+
+| Component | Network | Address / ID | Explorer |
+| :--- | :--- | :--- | :--- |
+| `EntropyRebateHook` | Base Sepolia | `TBD` | — |
+| `QAgentMerkleVault` | Base Sepolia | `TBD` | — |
+| `ERC8004Registries` | Base Sepolia | `TBD` | — |
+| Parent Namespace | Ethereum Sepolia (ENSv2) | `ghostdesk.eth` | — |
+| HCS Ledger Topic | Hedera Mainnet | `TBD` | — |
+
+---
+
+## Quickstart
+
+Only 3 bootstrap secrets are required—all worker wallets, subnames, and vaults are generated dynamically at runtime.
+
+```bash
+cp .env.example .env
+# Populate: CEO_EVM_PRIVATE_KEY, CEO_HEDERA_ACCOUNT_ID, CEO_HEDERA_PRIVATE_KEY
+
+pnpm install
+cargo test --workspace
+pnpm typecheck
+```
+
+---
+
+## License
+
+MIT
