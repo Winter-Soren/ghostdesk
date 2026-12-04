@@ -82,8 +82,8 @@ pnpm install
 pnpm typecheck && pnpm test     # frozen types, Zod schemas, MockQuantumCore
 pnpm verify:hygiene             # staged diff: no private keys or hardcoded addresses
 
-cargo test --workspace          # quantum-core; regenerates packages/shared/wots-test-vector.json
-cargo run --release -p quantum-core --example bench   # timings in the tracker above
+(cd crates && cargo test --workspace)          # quantum-core; regenerates packages/shared/wots-test-vector.json
+(cd crates && cargo run --release -p quantum-core --example bench)   # timings in the tracker above
 ```
 
 ---

@@ -16,7 +16,7 @@ Each path has exactly one owner lane. After M0, commit only inside your own lane
 ghost-desk/
 ├── AGENTS.md  TASKS.md  README.md  .env.example  .gitignore   # root docs: any lane, docs:/chore: commits
 ├── package.json  pnpm-workspace.yaml  tsconfig.base.json      # root workspace: frozen after M0
-├── Cargo.toml                                                  # root cargo workspace: frozen after M0
+├── crates/Cargo.toml  crates/Cargo.lock                        # cargo workspace (all Rust lives under crates/): frozen after M0
 ├── packages/shared/          lead → frozen after M0  TS types, Zod schemas, constants, IQuantumCore, MockQuantumCore,
 │                                                     deployments.json (written by Deploy.s.sol), wots-test-vector.json (written by dev1 tests)
 ├── crates/quantum-core/      dev1  Rust: density matrix, S(ρ), Lüders, MPS risk, photon Toeplitz extractor, WOTS+ Merkle
@@ -112,7 +112,7 @@ Scopes: `shared`, `quantum-core`, `contracts`, `hedera`, `metabolic`, `ens`, `ce
 
 ```bash
 # Rust (dev1)
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+cd crates && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cd -
 
 # Solidity (dev2)
 cd packages/contracts && forge fmt --check && forge build && forge test -vvv && cd -
