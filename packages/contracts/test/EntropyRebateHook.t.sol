@@ -150,6 +150,7 @@ contract EntropyRebateHookTest is Test, Deployers {
         string memory j = attestationJson;
         assertEq(vm.addr(qpuKey), vm.parseJsonAddress(j, ".qpuSigner"));
         assertEq(hook.ATTESTATION_TYPEHASH(), vm.parseJsonBytes32(j, ".typeHash"));
+        assertEq(hook.ATTESTATION_MAX_AGE_SEC(), vm.parseJsonUint(j, ".maxAgeSec")); // REBATE in constants.ts
 
         // Run the deployed hook's code at the vector's domain (chain + verifying contract).
         EntropyRebateHook atVector = EntropyRebateHook(vm.parseJsonAddress(j, ".domain.verifyingContract"));

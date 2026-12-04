@@ -19,5 +19,6 @@
     "timestamp": 1900000000
   },
   "digest": "0x26540589bedda409f5500bcd538b0f15637125759a94f044f00b7096bff99f7c",
-  "signature": "0x6d5d9395baeefb6758b190a41e63deece8aa18fb266fb685af02d78f95d9da3e0a7f82f430bdba960ddb66c94cf1a3f4d95ba1dbcb8523474ba5c4d31b9d2e291b"
+  "signature": "0x6d5d9395baeefb6758b190a41e63deece8aa18fb266fb685af02d78f95d9da3e0a7f82f430bdba960ddb66c94cf1a3f4d95ba1dbcb8523474ba5c4d31b9d2e291b",
+  "maxAgeSec": 120
 }
