@@ -29,3 +29,7 @@ remappings = [
 
 [fmt]
 line_length = 120
+
+[lint]
+# ERC-8004 fixes names like agentURI; inline-asm keccak is kept for hot paths only (WotsVerifier.chainHash).
+exclude_lints = ["mixed-case-variable", "mixed-case-function", "asm-keccak256"]

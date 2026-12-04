@@ -15,7 +15,7 @@ library WotsVerifier {
     uint256 internal constant L = L1 + L2;
     uint256 internal constant SIG_BYTES = L * N;
     uint256 internal constant TREE_HEIGHT = 6;
-    uint256 internal constant LEAVES = 1 << TREE_HEIGHT;
+    uint256 internal constant LEAVES = 2 ** TREE_HEIGHT;
 
     /// @notice What one leaf may authorize; it is hashed into the leaf, so it cannot be swapped after vault creation.
     struct LeafPolicy {
