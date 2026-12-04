@@ -536,6 +536,16 @@ mod tests {
             Err(DensityError::NotDensityMatrix)
         );
 
+        // NaN anywhere fails the tolerance checks instead of slipping through them.
+        let mut nan = Mat4::identity();
+        nan[(2, 2)] = C64::new(f64::NAN, 0.0);
+        assert_eq!(gibbs_state(&nan, 1.0), Err(DensityError::NotHermitian));
+        assert_eq!(
+            luders_collapse(&nan, &Mat4::identity()),
+            Err(DensityError::NotDensityMatrix)
+        );
+        assert_eq!(luders_collapse(&rho, &nan), Err(DensityError::NotProjector));
+
         let pure = gibbs_state(&diag_hamiltonian([0.0, 50.0, 50.0, 50.0]), 10.0).unwrap();
         let mut p3 = Mat4::zeros();
         p3[(3, 3)] = C64::new(1.0, 0.0);

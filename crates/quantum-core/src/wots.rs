@@ -413,6 +413,16 @@ mod tests {
             &msg,
             &tampered
         ));
+        let mut bad_proof = sig.clone();
+        bad_proof.proof[TREE_HEIGHT - 1][0] ^= 1;
+        assert!(!verify(
+            &vault.root(),
+            AGENT,
+            LEAF,
+            &policies[LEAF],
+            &msg,
+            &bad_proof
+        ));
         tampered.signature.truncate(SIG_BYTES - 1);
         assert!(!verify(
             &vault.root(),
