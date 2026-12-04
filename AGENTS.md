@@ -20,7 +20,7 @@ ghost-desk/
 ├── package.json  pnpm-workspace.yaml  tsconfig.base.json      # root workspace: frozen after M0
 ├── crates/Cargo.toml  crates/Cargo.lock                        # cargo workspace (all Rust lives under crates/): frozen after M0
 ├── packages/shared/          lead → frozen after M0  TS types, Zod schemas, constants, IQuantumCore, MockQuantumCore,
-│                                                     deployments.json (written by Deploy.s.sol), wots-test-vector.json (written by dev1 tests)
+│                                                     deployments.json (written by Deploy.s.sol), wots-test-vector.json + entropy-test-vector.json (written by quantum-core tests)
 ├── crates/quantum-core/      dev1  Rust: density matrix, S(ρ), Lüders, MPS risk, photon Toeplitz extractor, WOTS+ Merkle
 ├── packages/quantum-core/    dev1  TS: wasm build of the crate as IQuantumCore (`loadQuantumCore`), EIP-712 qpuSigner
 ├── packages/contracts/       dev2  Foundry: ERC8004Registries, QAgentMerkleVault, WotsVerifier, EntropyRebateHook, Deploy.s.sol, FEEDBACK.md
@@ -41,7 +41,7 @@ ghost-desk/
 | Photon Toeplitz seed extractor | `crates/quantum-core/src/photon.rs` | unit tests |
 | WOTS+ sign/verify, policy leaves, Merkle proofs | `crates/quantum-core/src/wots.rs` | `packages/shared/wots-test-vector.json` → `WotsVerifier.sol` and the wasm build |
 | qpuSigner key + EIP-712 `EntropyAttestation` domain | `packages/quantum-core/src/qpu-signer.ts` | `packages/quantum-core/qpu-attestation-test-vector.json` → `EntropyRebateHook.sol` |
-| Rebate bps from entropy (8000 → 9500) | `EntropyRebateHook.computeRebateBps` | forge tests |
+| Hook fees from `entropyWad`: rebate bps (8000 → 9500), dynamic + prime fee pips ([decision 004](docs/decisions/004-quantum-core-final-surface.md)) | `crates/quantum-core/src/density.rs` (`hook_fees`) | `packages/shared/entropy-test-vector.json` → `EntropyRebateHook.sol` |
 | Credit score, ROI gate, survival modes | `packages/metabolic-core` | unit tests |
 | Constants (WOTS params, tiers, budget, bps…) | `packages/shared/src/constants.ts` | Rust/Solidity tests assert the same values |
 | Cross-module shapes | `packages/shared/src/schemas.ts` (Zod) | `z.infer` types only, never hand-copied interfaces |

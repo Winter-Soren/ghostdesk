@@ -22,7 +22,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 |---|---|
 | root config, `packages/shared/src/**` | lead until M0 is merged, then frozen (changes need a `docs:` PR acked by all 4) |
 | `packages/shared/deployments.json` | written only by dev2's `Deploy.s.sol` |
-| `packages/shared/wots-test-vector.json` | written only by dev1's `writes_wots_test_vector` test |
+| `packages/shared/wots-test-vector.json`, `entropy-test-vector.json` | written only by quantum-core's `writes_wots_test_vector` / `writes_entropy_test_vector` tests |
 | `crates/quantum-core/**`, `packages/quantum-core/**` | dev1 |
 | `packages/contracts/**` | dev2 |
 | `packages/hedera-economy/**`, `packages/metabolic-core/**` | dev3 |
@@ -42,10 +42,10 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 
 ## M1: dev1 `dev1/quantum-core` (pure Rust, no I/O, no Web3)
 
-- [x] **M1.1** density matrix: Hermitian H → Gibbs ρ, S(ρ), Shannon H of the diagonal, coherence gap D(ρ‖ρ_diag), Lüders collapse, wad encoding. Tests `entropy_bounded_zero_to_ln4`, `klein_inequality_strict_when_coherent`, `luders_repeat_measurement_is_idempotent`.
-- [x] **M1.2** MPS risk: 2-site χ = 4, 24 params → `toxicityScore` 0..100 + `mpsCommitmentHash` (`keccak256(abi.encode(int256[24], uint256[4], uint256))`).
-- [x] **M1.3** photon extractor: frame bytes → Fano factor, MCV min-entropy, 256 × 2048 GF(2) Toeplitz → 32-byte `masterSeed`. Fails closed below the entropy floor.
-- [x] **M1.4** WOTS+ (w = 16, L = 67, 2,144-byte sig) + 64-leaf policy Merkle tree + 6-sibling proofs. Test `writes_wots_test_vector` writes `packages/shared/wots-test-vector.json`. **→ dev2 M2.3**
+- [x] **M1.1** density matrix: market H (pool imbalances + lead-lag flow) → Gibbs ρ, S(ρ), Shannon H of the diagonal, coherence gap D(ρ‖ρ_diag), pre-crash alert, Lüders query with ΔS stale-SLA flag, wad encoding, hook fees (`hook_fees`: rebate bps, dynamic + prime fee pips). Tests `entropy_bounded_zero_to_ln4`, `klein_inequality_strict_when_coherent`, `luders_repeat_measurement_is_idempotent`, `repeated_query_is_a_stale_sla_violation`; `writes_entropy_test_vector` writes `packages/shared/entropy-test-vector.json`. **→ dev2 M2.5**
+- [x] **M1.2** MPS risk: 2-site χ = 4, 24 params → `toxicityScore` 0..100 + `mpsCommitmentHash` (`keccak256(abi.encode(int256[24], uint256[4], uint256))`), action bands (HALT ≥ 75, HEDGE ≥ 45) and `verify_mps_adherence`.
+- [x] **M1.3** photon extractor: frame bytes → temporal (multi-frame) or spatial Fano factor, MCV min-entropy, 16-bin histogram, 256 × 2048 GF(2) Toeplitz → 32-byte `masterSeed`. Fails closed below the entropy floor and on saturated exposure. Deterministic 30-frame lab CMOS fallback.
+- [x] **M1.4** WOTS+ (w = 16, L = 67, 2,144-byte sig) + 64-leaf policy Merkle tree with OpenZeppelin sorted-pair nodes + 6-sibling proofs (`MerkleProof.verify`), plus `sigLeaf1` in the vector. Test `writes_wots_test_vector` writes `packages/shared/wots-test-vector.json`. **→ dev2 M2.3**
 - [x] **M1.5** bindings: one `wasm-pack --target web` build for the browser and Node, wrapped by `@ghostdesk/quantum-core` (`packages/quantum-core`) as `WasmQuantumCore implements IQuantumCore`. napi-rs was dropped: wasm is fast enough ([decision 003](docs/decisions/003-quantum-core-wasm-bindings-and-qpu-signer.md)). The wasm build reproduces `wots-test-vector.json` byte for byte. **→ dev4 M4.4, M4.7**
 - [x] **M1.6** qpuSigner: `@ghostdesk/quantum-core/qpu-signer` signs `(entropyWad, relativeEntWad, toxicityScore, mpsCommitmentHash, timestamp)` as EIP-712 `EntropyAttestation` with the domain proposed in decision 003, and writes `qpu-attestation-test-vector.json`. **→ dev2 M2.5 mirrors the domain; dev3 M3.4 mounts it on `/entropy-collapse`**
 
@@ -106,6 +106,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 | dev1 → dev2 | `wots-test-vector.json` (M1.4) | ✅ Dec 5 |
 | dev1 → dev3, dev4 | wasm bindings implementing `IQuantumCore` (M1.5): `await loadQuantumCore()` from `@ghostdesk/quantum-core` | ✅ Dec 5 |
 | dev1 → dev2 | EIP-712 attestation domain + `qpu-attestation-test-vector.json` (M1.6) | ✅ Dec 5 |
+| dev1 → dev2 | `entropy-test-vector.json` hook fees + OZ sorted-pair WOTS+ vector with `sigLeaf1` ([decision 004](docs/decisions/004-quantum-core-final-surface.md)) | ✅ Dec 5 |
 | dev2 → all | `deployments.json` on Base Sepolia (M2.6) | Dec 7 |
 | dev3 → dev4 | `createX402GatewayRouter`, account factory, HCS publisher | Dec 7 |
 
@@ -113,3 +114,23 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 
 1. Mitosis → 2. revolving credit lines (keep the score) → 3. Validation registry (keep Identity) → 4. live webcam (keep a pre-captured frame).
 **Never cut:** the 3-secret bootstrap, a real x402 payment, the v4 rebate hook, the ENS guillotine + respawn, WOTS clone freeze.
+
+---
+
+## Current Handoff State
+
+*Dec 5 2026 · branch `feat/quantum-core-engines` · quantum-core head `7b367cb`.*
+
+M1 is closed and `crates/quantum-core` is frozen: reopen it only for a bug, and only with a failing test first. Next up is **M2 `packages/contracts`**.
+
+| Check | Result |
+|---|---|
+| `cd crates && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings` | clean (native and `wasm32-unknown-unknown --features wasm`) |
+| `cd crates && cargo test --workspace --release` | 34 passed (32 unit, entropy vector, keccak KAT) |
+| `pnpm typecheck && pnpm test` | clean · 30 passed (shared 11, quantum-core 19, wasm loaded in Node) |
+| `pnpm verify:hygiene` | clean |
+
+Fixtures for Solidity:
+- [`packages/shared/wots-test-vector.json`](packages/shared/wots-test-vector.json): the `WotsVerifier` + `MerkleProof.verify` round trip (leaf 5), and `sigLeaf1` for a second execution and burned-leaf replay.
+- [`packages/shared/entropy-test-vector.json`](packages/shared/entropy-test-vector.json): `computeRebateBps`, dynamic and prime fee pips, 3 regimes plus 6 boundaries.
+- [`packages/quantum-core/qpu-attestation-test-vector.json`](packages/quantum-core/qpu-attestation-test-vector.json): EIP-712 `EntropyAttestation` digest, signature and `qpuSigner`.
