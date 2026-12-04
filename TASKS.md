@@ -42,10 +42,10 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 
 ## M1: dev1 `dev1/quantum-core` (pure Rust, no I/O, no Web3)
 
-- [ ] **M1.1** density matrix: Hermitian H → Gibbs ρ, S(ρ), Shannon H of the diagonal, coherence gap D(ρ‖ρ_diag), Lüders collapse, wad encoding. Tests `entropy_bounded_zero_to_ln4`, `klein_inequality_strict_when_coherent`, `luders_repeat_measurement_is_idempotent`.
-- [ ] **M1.2** MPS risk: 2-site χ = 4, 24 params → `toxicityScore` 0..100 + `mpsCommitmentHash` (`keccak256(abi.encode(int256[24], uint256[4], uint256))`).
-- [ ] **M1.3** photon extractor: frame bytes → Fano factor, MCV min-entropy, 256 × 2048 GF(2) Toeplitz → 32-byte `masterSeed`. Fails closed below the entropy floor.
-- [ ] **M1.4** WOTS+ (w = 16, L = 67, 2,144-byte sig) + 64-leaf policy Merkle tree + 6-sibling proofs. Test `writes_wots_test_vector` writes `packages/shared/wots-test-vector.json`. **→ dev2 M2.3**
+- [x] **M1.1** density matrix: Hermitian H → Gibbs ρ, S(ρ), Shannon H of the diagonal, coherence gap D(ρ‖ρ_diag), Lüders collapse, wad encoding. Tests `entropy_bounded_zero_to_ln4`, `klein_inequality_strict_when_coherent`, `luders_repeat_measurement_is_idempotent`.
+- [x] **M1.2** MPS risk: 2-site χ = 4, 24 params → `toxicityScore` 0..100 + `mpsCommitmentHash` (`keccak256(abi.encode(int256[24], uint256[4], uint256))`).
+- [x] **M1.3** photon extractor: frame bytes → Fano factor, MCV min-entropy, 256 × 2048 GF(2) Toeplitz → 32-byte `masterSeed`. Fails closed below the entropy floor.
+- [x] **M1.4** WOTS+ (w = 16, L = 67, 2,144-byte sig) + 64-leaf policy Merkle tree + 6-sibling proofs. Test `writes_wots_test_vector` writes `packages/shared/wots-test-vector.json`. **→ dev2 M2.3**
 - [ ] **M1.5** bindings: `wasm-pack` (browser Photon Genesis, Node via `--target nodejs`) and `napi-rs`, implementing `IQuantumCore` from `@ghostdesk/shared`. **→ dev4 M4.4, M4.7**
 - [ ] **M1.6** QPU signer service route: sign `(entropyWad, relativeEntWad, toxicityScore, mpsCommitmentHash, timestamp)` with `qpuSigner`. **← needs M2.5 EIP-712 domain**
 
