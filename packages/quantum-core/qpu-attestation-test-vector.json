@@ -12,12 +12,12 @@
   "typeString": "EntropyAttestation(uint256 entropyWad,uint256 relativeEntWad,uint8 toxicityScore,bytes32 mpsCommitmentHash,uint64 timestamp)",
   "typeHash": "0x8a70fe1a2036eabaa7e64b32d3facf1db98fdd85810e37bff30b2b8468af0c9f",
   "message": {
-    "entropyWad": "885536781670519168",
-    "relativeEntWad": "137418329269393680",
+    "entropyWad": "885536781671000000",
+    "relativeEntWad": "137418329269000000",
     "toxicityScore": 66,
-    "mpsCommitmentHash": "0x808c4a58c3abd1c06c38e98a7c3dedbbd7f37e66cc458f13376f6e12cecfcbfa",
+    "mpsCommitmentHash": "0xf0cbbbec22a001d241716a162ce0835c8a9c2343dd74fc61bbb0c4dbc8c5111e",
     "timestamp": 1900000000
   },
-  "digest": "0x4e0e406c82f76d8908945f0f37e0a9276d6afa40593dd054cf568e68b84ee877",
-  "signature": "0x12b060f88b88151b63965e903ea4da0745d05234b7260b85a8e90cc741f0d6af24e1c8be76b65a5fb081fca486454a8b1bfb5e054e5cb66d210602e9e1c29aab1c"
+  "digest": "0x26540589bedda409f5500bcd538b0f15637125759a94f044f00b7096bff99f7c",
+  "signature": "0x6d5d9395baeefb6758b190a41e63deece8aa18fb266fb685af02d78f95d9da3e0a7f82f430bdba960ddb66c94cf1a3f4d95ba1dbcb8523474ba5c4d31b9d2e291b"
 }

@@ -30,6 +30,14 @@ export const PHOTON = {
   SEED_BYTES: 32,
   /** Extractor input must carry at least this much min-entropy (256 out + 2·64 security). */
   MIN_ENTROPY_BITS: 384,
+  /** One 32×32 green-channel frame. */
+  FRAME_PIXELS: 1024,
+  /** Mean brightness outside [MIN, MAX] is crushed or blown out: extraction fails closed. */
+  MIN_MEAN_BRIGHTNESS: 15,
+  MAX_MEAN_BRIGHTNESS: 240,
+  HISTOGRAM_BINS: 16,
+  /** Frames in the deterministic "Use Lab CMOS Sample" fallback. */
+  LAB_FRAMES: 30,
 } as const;
 
 /** Density-matrix risk engine and 2-site MPS policy. */
@@ -38,17 +46,39 @@ export const QUANTUM = {
   /** Max von Neumann entropy for a 4×4 density matrix: ln 4. */
   MAX_ENTROPY: Math.log(4),
   WAD: 10n ** 18n,
+  /** ⌊ln 4 · 1e18⌋: entropyWad is clamped here, the hook divides by it. */
+  LN_4_WAD: 1_386_294_361_119_890_618n,
+  /** Off-diagonal order-flow coupling κ is clamped to 0..this. */
+  MAX_ORDER_FLOW_CORR: 2.5,
+  /** preCrashAlert = coherenceGap > PRE_CRASH_COHERENCE_GAP || entropy < PRE_CRASH_ENTROPY (nats). */
+  PRE_CRASH_COHERENCE_GAP: 0.25,
+  PRE_CRASH_ENTROPY: 0.65,
+  /** A paid Lüders query with |ΔS| below this revealed nothing: x402 refunds it. */
+  STALE_SLA_DELTA_S: 1e-9,
   MPS_BOND_DIM: 4,
   MPS_PARAMS: 24,
   MPS_FEATURES: 4,
   TOXICITY_MAX: 100,
 } as const;
 
+/** MPS action bands, highest first: a toxicity at or above `minToxicity` caps bid aggression. */
+export const MPS_BANDS = [
+  { action: "HALT_AND_REBATE_95", minToxicity: 75, maxBidAggression: 0.15 },
+  { action: "HEDGE_ONLY", minToxicity: 45, maxBidAggression: 0.5 },
+  { action: "ALLOW_AGGRESSIVE", minToxicity: 0, maxBidAggression: 1 },
+] as const;
+export const MPS_ACTIONS = ["HALT_AND_REBATE_95", "HEDGE_ONLY", "ALLOW_AGGRESSIVE"] as const;
+
 /** EntropyRebateHook: LP rebate scales from base to max as entropy falls from ln 4 to 0. */
 export const REBATE = {
   BASE_BPS: 8000,
   MAX_BPS: 9500,
   BPS_DENOMINATOR: 10_000,
+  /** beforeSwap dynamic fee in pips: BASE at max entropy, BASE + SPAN at full collapse. */
+  BASE_FEE_PIPS: 500,
+  FEE_SPAN_PIPS: 9500,
+  /** Verified AAA/AA agents pay dynamicFee / PRIME_FEE_DIVISOR. */
+  PRIME_FEE_DIVISOR: 2,
   ATTESTATION_MAX_AGE_SEC: 120,
 } as const;
 

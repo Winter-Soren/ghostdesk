@@ -5,7 +5,10 @@
 //! - Chain step: `keccak256(x ‖ uint32 agentId ‖ uint16 leafIndex ‖ uint8 chainIndex ‖ uint8 step)`.
 //! - Leaf: `keccak256(abi.encode(bytes32 wotsPkHash, uint256 agentId, uint256 leafIndex,
 //!   uint256 maxSpendUsdc, address allowedTarget, uint256 expiry))`.
-//! - Parent: `keccak256(left ‖ right)`; a leaf's index bits choose the side.
+//! - Secrets: `leafSeed = keccak256(masterSeed ‖ uint32 agentId ‖ uint16 leafIndex)`,
+//!   `sk[c] = keccak256(leafSeed ‖ uint8 c)`.
+//! - Parent: `keccak256(min(a, b) ‖ max(a, b))`, OpenZeppelin `MerkleProof` sorted-pair
+//!   hashing, so `MerkleProof.verify(proof, root, leaf)` checks a proof with no index bits.
 //!
 //! Each leaf is one-time: signing two messages with one leaf leaks key material.
 //! `QAgentMerkleVault` burns a leaf on first use and freezes on replay.
@@ -22,7 +25,6 @@ pub const L: usize = L1 + L2;
 pub const SIG_BYTES: usize = L * N;
 pub const TREE_HEIGHT: usize = 6;
 pub const LEAVES: usize = 1 << TREE_HEIGHT;
-const SK_TAG: &[u8] = b"GHOSTDESK_WOTS_SK";
 
 pub type Hash = [u8; N];
 
@@ -83,44 +85,49 @@ pub fn message_digits(msg: &Hash) -> [u8; L] {
     d
 }
 
-fn secret(seed: &Hash, agent_id: u32, leaf_index: u16, chain_index: u8) -> Hash {
-    keccak256(&[
-        SK_TAG,
-        seed,
-        &agent_id.to_be_bytes(),
-        &leaf_index.to_be_bytes(),
-        &[chain_index],
-    ])
+/// Per-leaf secret seed; wiped on drop so no copy outlives the call.
+struct LeafSeed(Hash);
+
+impl Drop for LeafSeed {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl LeafSeed {
+    fn new(master_seed: &Hash, agent_id: u32, leaf_index: u16) -> Self {
+        Self(keccak256(&[
+            master_seed,
+            &agent_id.to_be_bytes(),
+            &leaf_index.to_be_bytes(),
+        ]))
+    }
+
+    fn secret(&self, chain_index: u8) -> Hash {
+        keccak256(&[&self.0, &[chain_index]])
+    }
 }
 
 /// keccak256 of the 67 concatenated chain ends.
 pub fn wots_pk_hash(seed: &Hash, agent_id: u32, leaf_index: u16) -> Hash {
+    let leaf_seed = LeafSeed::new(seed, agent_id, leaf_index);
     let mut pk = Vec::with_capacity(SIG_BYTES);
     for c in 0..L as u8 {
-        pk.extend_from_slice(&chain(
-            secret(seed, agent_id, leaf_index, c),
-            0,
-            W - 1,
-            agent_id,
-            leaf_index,
-            c,
-        ));
+        let mut sk = leaf_seed.secret(c);
+        pk.extend_from_slice(&chain(sk, 0, W - 1, agent_id, leaf_index, c));
+        sk.zeroize();
     }
     keccak256(&[&pk])
 }
 
 pub fn wots_sign(seed: &Hash, agent_id: u32, leaf_index: u16, msg: &Hash) -> Vec<u8> {
+    let leaf_seed = LeafSeed::new(seed, agent_id, leaf_index);
     let mut sig = Vec::with_capacity(SIG_BYTES);
     for (c, &d) in message_digits(msg).iter().enumerate() {
         let c = c as u8;
-        sig.extend_from_slice(&chain(
-            secret(seed, agent_id, leaf_index, c),
-            0,
-            d,
-            agent_id,
-            leaf_index,
-            c,
-        ));
+        let mut sk = leaf_seed.secret(c);
+        sig.extend_from_slice(&chain(sk, 0, d, agent_id, leaf_index, c));
+        sk.zeroize();
     }
     sig
 }
@@ -165,8 +172,13 @@ pub fn leaf_hash(pk_hash: &Hash, agent_id: u32, leaf_index: u16, policy: &LeafPo
     ])
 }
 
-pub fn merkle_parent(left: &Hash, right: &Hash) -> Hash {
-    keccak256(&[left, right])
+/// OpenZeppelin `Hashes.commutativeKeccak256`: the smaller hash goes first.
+pub fn merkle_parent(a: &Hash, b: &Hash) -> Hash {
+    if a <= b {
+        keccak256(&[a, b])
+    } else {
+        keccak256(&[b, a])
+    }
 }
 
 /// The 64 leaves are independent (≈ 1,072 keccaks each), so native builds spread them over
@@ -279,7 +291,7 @@ impl WotsVault {
 }
 
 /// What `WotsVerifier.sol` does: rebuild the pk from the signature, bind it to the policy,
-/// and walk the proof to the root.
+/// and fold the proof to the root (`MerkleProof.verify`).
 pub fn verify(
     root: &Hash,
     agent_id: u32,
@@ -295,15 +307,11 @@ pub fn verify(
     else {
         return false;
     };
-    let mut node = leaf_hash(&pk_hash, agent_id, leaf_index as u16, policy);
-    for (level, sibling) in sig.proof.iter().enumerate() {
-        node = if (leaf_index >> level) & 1 == 0 {
-            merkle_parent(&node, sibling)
-        } else {
-            merkle_parent(sibling, &node)
-        };
-    }
-    node == *root
+    let leaf = leaf_hash(&pk_hash, agent_id, leaf_index as u16, policy);
+    sig.proof
+        .iter()
+        .fold(leaf, |node, sibling| merkle_parent(&node, sibling))
+        == *root
 }
 
 #[cfg(test)]
@@ -342,6 +350,14 @@ mod tests {
     fn checksum_digits_cover_extremes() {
         assert_eq!(message_digits(&[0u8; 32])[L1..], [0x3, 0xc, 0x0]); // 64·15 = 960 = 0x3c0
         assert_eq!(message_digits(&[0xff; 32])[L1..], [0, 0, 0]);
+    }
+
+    #[test]
+    fn merkle_parent_is_commutative_sorted_pair() {
+        let (a, b) = (keccak256(&[b"a"]), keccak256(&[b"b"]));
+        let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+        assert_eq!(merkle_parent(&a, &b), merkle_parent(&b, &a));
+        assert_eq!(merkle_parent(&a, &b), keccak256(&[&lo, &hi]));
     }
 
     #[test]
@@ -396,6 +412,16 @@ mod tests {
             &policies[LEAF],
             &msg,
             &tampered
+        ));
+        let mut bad_proof = sig.clone();
+        bad_proof.proof[TREE_HEIGHT - 1][0] ^= 1;
+        assert!(!verify(
+            &vault.root(),
+            AGENT,
+            LEAF,
+            &policies[LEAF],
+            &msg,
+            &bad_proof
         ));
         tampered.signature.truncate(SIG_BYTES - 1);
         assert!(!verify(
@@ -457,6 +483,19 @@ mod tests {
         let p = &policies[LEAF];
         let pk_hash = wots_pk_hash(&seed, AGENT, LEAF as u16);
         let chain_in = keccak256(&[b"ghostdesk:chain-input"]);
+        // A second, independent leaf: valid execution after leaf 5 is burned, and the
+        // fixture for replaying a burned leaf (clone freeze).
+        const LEAF1: usize = 1;
+        let sig1 = vault.sign(LEAF1, &msg).unwrap();
+        assert!(verify(
+            &vault.root(),
+            AGENT,
+            LEAF1,
+            &policies[LEAF1],
+            &msg,
+            &sig1
+        ));
+        let p1 = &policies[LEAF1];
 
         let vector = json!({
             "description": "ghost-desk WOTS+ cross-verification vector. Generated by crates/quantum-core `writes_wots_test_vector`; do not edit by hand. Public test seed only.",
@@ -464,10 +503,11 @@ mod tests {
             "encoding": {
                 "chainHash": "keccak256(x || uint32 agentId || uint16 leafIndex || uint8 chainIndex || uint8 step)",
                 "messageDigits": "64 nibbles of message (high first) || 3 nibbles of sum(15 - d) (high first)",
+                "secrets": "leafSeed = keccak256(masterSeed || uint32 agentId || uint16 leafIndex); sk_c = keccak256(leafSeed || uint8 c)",
                 "wotsPkHash": "keccak256(pk_0 || ... || pk_66)",
                 "leaf": "keccak256(abi.encode(bytes32 wotsPkHash, uint256 agentId, uint256 leafIndex, uint256 maxSpendUsdc, address allowedTarget, uint256 expiry))",
-                "node": "keccak256(left || right); bit k of leafIndex = 1 means the node is the right child at level k",
-                "proof": "siblings from leaf level to just below the root"
+                "node": "keccak256(min(a, b) || max(a, b)), OpenZeppelin MerkleProof sorted-pair hashing",
+                "proof": "siblings from leaf level to just below the root; MerkleProof.verify(proof, root, leaf)"
             },
             "chainHashExample": {
                 "input": to_hex(&chain_in), "agentId": AGENT, "leafIndex": LEAF, "chainIndex": 3, "step": 9,
@@ -484,7 +524,16 @@ mod tests {
             "leaf": to_hex(&vault.leaves()[LEAF]),
             "signature": to_hex(&sig.signature),
             "proof": sig.proof.iter().map(|h| to_hex(h)).collect::<Vec<_>>(),
-            "leaves": vault.leaves().iter().map(|h| to_hex(h)).collect::<Vec<_>>()
+            "leaves": vault.leaves().iter().map(|h| to_hex(h)).collect::<Vec<_>>(),
+            "sigLeaf1": {
+                "leafIndex": LEAF1,
+                "policy": { "maxSpendUsdc": p1.max_spend_usdc.to_string(), "allowedTarget": to_hex(&p1.allowed_target), "expiry": p1.expiry },
+                "message": to_hex(&msg),
+                "wotsPkHash": to_hex(&wots_pk_hash(&seed, AGENT, LEAF1 as u16)),
+                "leaf": to_hex(&vault.leaves()[LEAF1]),
+                "signature": to_hex(&sig1.signature),
+                "proof": sig1.proof.iter().map(|h| to_hex(h)).collect::<Vec<_>>()
+            }
         });
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),

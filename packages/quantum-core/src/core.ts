@@ -6,11 +6,15 @@ import {
   Bytes32,
   Hex,
   LeafIndex,
+  MarketState,
+  MpsAction,
+  QUANTUM,
   Uint,
   UnixSeconds,
   WOTS,
   type EntropyReport,
   type IQuantumCore,
+  type LudersReport,
   type LeafPolicy,
   type Matrix4,
   type MpsFeatures,
@@ -35,6 +39,11 @@ function take<T extends Owned, R>(owned: T, read: (o: T) => R): R {
 const bytes32 = (value: string) => hexToBytes(Bytes32.parse(value));
 const agent = (id: number) => AgentIdU32.parse(id);
 const flatten = (m: Matrix4) => Float64Array.from(m.flat(2));
+const DIM = QUANTUM.DIM;
+/** Inverse of `flatten`: 32 row-major f64 → 4×4 of [re, im]. */
+const unflatten = (v: ArrayLike<number>): [number, number][][] =>
+  Array.from({ length: DIM }, (_, i) => Array.from({ length: DIM }, (_, j): [number, number] => [v[2 * (i * DIM + j)] ?? 0, v[2 * (i * DIM + j) + 1] ?? 0]));
+const four = (v: ArrayLike<number>): [number, number, number, number] => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 0];
 
 /** 44 bytes: uint128 maxSpendUsdc ‖ address allowedTarget ‖ uint64 expiry (matches `wasm.rs`). */
 export function packPolicy(p: LeafPolicy): Uint8Array {
@@ -51,11 +60,18 @@ function packPolicies(policies: LeafPolicy[]): Uint8Array {
 }
 
 const readReport = (r: Bindings.EntropyReport): EntropyReport => ({
+  rho: unflatten(r.rho),
+  eigenvalues: four(r.eigenvalues),
   entropy: r.entropy,
   shannon: r.shannon,
   coherenceGap: r.coherenceGap,
   entropyWad: r.entropyWad,
   relativeEntWad: r.relativeEntWad,
+  preCrashAlert: r.preCrashAlert,
+  collapseRatioWad: r.collapseRatioWad,
+  dynamicFeePips: r.dynamicFeePips,
+  primeFeePips: r.primeFeePips,
+  rebateBps: r.rebateBps,
 });
 
 const readSignature = (s: Bindings.WotsSignature): WotsSignature => ({
@@ -70,16 +86,43 @@ export class WasmQuantumCore implements IQuantumCore {
     return take(this.wasm.entropy(flatten(hamiltonian), beta), readReport);
   }
 
-  async ludersCollapse(hamiltonian: Matrix4, beta: number, projector: Matrix4) {
-    return take(this.wasm.ludersCollapse(flatten(hamiltonian), beta, flatten(projector)), readReport);
+  async marketEntropy(market: MarketState) {
+    const m = MarketState.parse(market);
+    const report = this.wasm.marketEntropy(
+      Float64Array.from(m.poolImbalances),
+      Float64Array.from(m.orderFlowCorr.flat()),
+      Float64Array.from(m.orderFlowPhase.flat()),
+      m.liquidityTempB,
+    );
+    return take(report, readReport);
+  }
+
+  async ludersCollapse(rho: Matrix4, projector: Matrix4): Promise<LudersReport> {
+    const q = take(this.wasm.ludersQuery(flatten(rho), flatten(projector)), (q) => ({
+      rhoPost: q.rhoPost,
+      probability: q.probability,
+      entropyBefore: q.entropyBefore,
+      deltaS: q.deltaS,
+      isStaleSlaViolation: q.isStaleSlaViolation,
+    }));
+    const after = take(this.wasm.analyzeDensity(q.rhoPost), readReport);
+    const { rhoPost: _, ...revealed } = q;
+    return { ...after, ...revealed };
   }
 
   async mpsRisk(f: MpsFeatures) {
     const features = Float64Array.of(f.swapSizeNorm, f.poolImbalance, f.entropy, f.coherenceGap);
     return take(this.wasm.mpsRisk(features), (r) => ({
       toxicityScore: r.toxicityScore,
+      recommendedAction: MpsAction.parse(r.recommendedAction),
       mpsCommitmentHash: r.mpsCommitmentHash as Hex,
     }));
+  }
+
+  async verifyMpsAdherence(toxicityScore: number, executedBidAggression: number) {
+    // Rust takes u8: anything that is not a 0..100 integer would wrap, so it fails closed here.
+    if (!Number.isInteger(toxicityScore) || toxicityScore < 0 || toxicityScore > QUANTUM.TOXICITY_MAX) return false;
+    return this.wasm.verifyMpsAdherence(toxicityScore, executedBidAggression);
   }
 
   async extractPhotonSeed(samples: Uint8Array) {
@@ -87,7 +130,14 @@ export class WasmQuantumCore implements IQuantumCore {
       masterSeed: s.masterSeed as Hex,
       fanoFactor: s.fanoFactor,
       minEntropyBits: s.minEntropyBits,
+      frameCount: s.frameCount,
+      meanBrightness: s.meanBrightness,
+      histogram: Array.from(s.histogram),
     }));
+  }
+
+  async labCmosFrames() {
+    return this.wasm.labCmosFrames();
   }
 
   async buildWotsVault(masterSeed: Hex, agentId: number, policies: LeafPolicy[]) {

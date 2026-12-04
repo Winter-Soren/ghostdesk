@@ -1,11 +1,13 @@
 //! CMOS photon shot-noise seed extractor (Photon Genesis).
 //!
-//! Raw sensor samples → empirical Fano factor (shot noise ⇒ ≈ 1) and a NIST SP 800-90B
+//! Raw sensor samples (one or more 32×32 green-channel frames) → saturation check →
+//! empirical Fano factor (shot noise ⇒ ≈ 1) and a NIST SP 800-90B
 //! Most-Common-Value min-entropy estimate → XOR-fold into one 2048-bit block → a
 //! 256 × 2048 binary Toeplitz matrix-vector product (mod 2) → a 32-byte `masterSeed`.
 //! Fails closed if the block carries less than `MIN_ENTROPY_BITS`.
 
 use crate::keccak256;
+use crate::testutil::Lcg;
 
 pub const TOEPLITZ_ROWS: usize = 256;
 pub const TOEPLITZ_COLS: usize = 2048;
@@ -18,10 +20,20 @@ const MCV_Z: f64 = 2.576;
 /// Public Toeplitz seed: 256 + 2048 − 1 = 2303 bits, expanded from this tag.
 const TOEPLITZ_TAG: &[u8] = b"GHOSTDESK_TOEPLITZ_V1";
 const TOEPLITZ_SEED_BYTES: usize = (TOEPLITZ_ROWS + TOEPLITZ_COLS).div_ceil(8);
+/// One 32×32 green-channel frame.
+pub const FRAME_PIXELS: usize = 32 * 32;
+/// Mean brightness outside this range means the sensor is crushed or blown out, where
+/// clipping hides the shot noise.
+pub const MIN_MEAN_BRIGHTNESS: f64 = 15.0;
+pub const MAX_MEAN_BRIGHTNESS: f64 = 240.0;
+pub const HISTOGRAM_BINS: usize = 16;
+/// Frames in the deterministic lab CMOS fallback (≈ 1 s at 30 fps).
+pub const LAB_FRAMES: usize = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PhotonError {
     TooFewSamples { got: usize, need: usize },
+    Saturated { mean_brightness: f64 },
     InsufficientEntropy { bits: f64 },
 }
 
@@ -33,28 +45,70 @@ pub struct PhotonSeed {
     pub min_entropy_per_sample: f64,
     /// Credited min-entropy of the 2048-bit extractor input.
     pub min_entropy_bits: f64,
+    /// Whole 32×32 frames in the input; 0 for a raw sample buffer.
+    pub frame_count: usize,
+    pub mean_brightness: f64,
+    /// Sample counts per 16-level brightness bin, for the Photon Genesis modal.
+    pub histogram: [u32; HISTOGRAM_BINS],
 }
 
+/// Σs, exact: u8 sums stay far below 2^53, so `as f64` loses nothing.
+fn sum(samples: &[u8]) -> u64 {
+    samples.iter().map(|&s| u64::from(s)).sum()
+}
+
+/// Spatial σ²/μ (population variance) of one buffer.
 pub fn fano_factor(samples: &[u8]) -> f64 {
-    let n = samples.len() as f64;
-    let mean = samples.iter().map(|&s| f64::from(s)).sum::<f64>() / n;
-    if mean <= 0.0 {
+    let (n, s) = (samples.len() as u64, sum(samples));
+    if s == 0 {
         return 0.0;
     }
-    let var = samples
-        .iter()
-        .map(|&s| (f64::from(s) - mean).powi(2))
-        .sum::<f64>()
-        / n;
-    var / mean
+    let q: u64 = samples.iter().map(|&x| u64::from(x).pow(2)).sum();
+    // σ²/μ = (n·Σs² − (Σs)²) / (n·Σs) from exact moments; n·Σs² passes u64 above ~16M samples.
+    let (n, s, q) = (u128::from(n), u128::from(s), u128::from(q));
+    (n * q - s * s) as f64 / (n * s) as f64
 }
 
-/// NIST SP 800-90B §6.3.1 Most Common Value estimate, in bits per sample.
-pub fn mcv_min_entropy(samples: &[u8]) -> f64 {
-    let mut hist = [0usize; 256];
-    samples.iter().for_each(|&s| hist[s as usize] += 1);
-    let n = samples.len() as f64;
-    let p = *hist.iter().max().unwrap_or(&0) as f64 / n;
+/// Mean over pixels of each pixel's temporal σ²/μ across frames: shot noise is Poisson per
+/// pixel, so this is ≈ 1 regardless of scene. `None` for fewer than two whole frames.
+pub fn temporal_fano_factor(samples: &[u8]) -> Option<f64> {
+    let frames = samples.len() / FRAME_PIXELS;
+    if frames < 2 || !samples.len().is_multiple_of(FRAME_PIXELS) {
+        return None;
+    }
+    // Frame-major accumulation keeps reads sequential; u64 moments are exact.
+    let (mut s, mut q) = ([0u64; FRAME_PIXELS], [0u64; FRAME_PIXELS]);
+    for frame in samples.as_chunks::<FRAME_PIXELS>().0 {
+        for (px, &v) in frame.iter().enumerate() {
+            s[px] += u64::from(v);
+            q[px] += u64::from(v).pow(2);
+        }
+    }
+    let n = frames as u64;
+    let (total, lit) = s.iter().zip(&q).filter(|&(&s, _)| s > 0).fold(
+        (0.0, 0usize),
+        // Sample variance over mean: (n·Σv² − (Σv)²) / ((n − 1)·Σv).
+        |(total, lit), (&s, &q)| {
+            (
+                total + (n * q - s * s) as f64 / ((n - 1) * s) as f64,
+                lit + 1,
+            )
+        },
+    );
+    Some(if lit == 0 { 0.0 } else { total / lit as f64 })
+}
+
+/// How many samples take each byte value: one pass feeds the mean, MCV and histogram.
+fn byte_counts(samples: &[u8]) -> [usize; 256] {
+    let mut counts = [0usize; 256];
+    samples.iter().for_each(|&s| counts[usize::from(s)] += 1);
+    counts
+}
+
+/// NIST SP 800-90B §6.3.1 Most Common Value estimate, in bits per sample, from `byte_counts`.
+pub fn mcv_min_entropy(counts: &[usize; 256]) -> f64 {
+    let n = counts.iter().sum::<usize>() as f64;
+    let p = *counts.iter().max().unwrap_or(&0) as f64 / n;
     let p_upper = (p + MCV_Z * (p * (1.0 - p) / (n - 1.0)).sqrt()).min(1.0);
     -p_upper.log2()
 }
@@ -66,7 +120,14 @@ pub fn extract_seed(samples: &[u8]) -> Result<PhotonSeed, PhotonError> {
             need: BLOCK_BYTES,
         });
     }
-    let h = mcv_min_entropy(samples);
+    let counts = byte_counts(samples);
+    // u64: wasm32's 32-bit usize would wrap Σ v·count past ~16.8M samples and fake the mean.
+    let total: u64 = (0u64..).zip(counts).map(|(v, c)| v * c as u64).sum();
+    let mean_brightness = total as f64 / samples.len() as f64;
+    if !(MIN_MEAN_BRIGHTNESS..=MAX_MEAN_BRIGHTNESS).contains(&mean_brightness) {
+        return Err(PhotonError::Saturated { mean_brightness });
+    }
+    let h = mcv_min_entropy(&counts);
     // Each block byte XORs ≥ 1 independent sample, which never lowers its min-entropy,
     // so we credit only one sample's worth per byte.
     let bits = BLOCK_BYTES as f64 * h;
@@ -74,15 +135,52 @@ pub fn extract_seed(samples: &[u8]) -> Result<PhotonSeed, PhotonError> {
         return Err(PhotonError::InsufficientEntropy { bits });
     }
     let mut block = [0u8; BLOCK_BYTES];
-    for (i, &s) in samples.iter().enumerate() {
-        block[i % BLOCK_BYTES] ^= s;
+    for chunk in samples.chunks(BLOCK_BYTES) {
+        block.iter_mut().zip(chunk).for_each(|(b, &s)| *b ^= s);
     }
+    let bin_width = 256 / HISTOGRAM_BINS;
+    let histogram =
+        std::array::from_fn(|b| counts[b * bin_width..][..bin_width].iter().sum::<usize>() as u32);
+    let frame_count = if samples.len().is_multiple_of(FRAME_PIXELS) {
+        samples.len() / FRAME_PIXELS
+    } else {
+        0
+    };
     Ok(PhotonSeed {
         master_seed: toeplitz_extract(&block),
-        fano_factor: fano_factor(samples),
+        fano_factor: temporal_fano_factor(samples).unwrap_or_else(|| fano_factor(samples)),
         min_entropy_per_sample: h,
         min_entropy_bits: bits,
+        frame_count,
+        mean_brightness,
+        histogram,
     })
+}
+
+/// Deterministic "Use Lab CMOS Sample" input: `LAB_FRAMES` frames of Poisson shot noise
+/// (mid exposure, λ = 60 photo-electrons) plus Gaussian read noise (σ = 2 DN). Public and
+/// reproducible, so seeds from it are demo-only, never for real funds.
+pub fn lab_cmos_frames() -> Vec<u8> {
+    const LAMBDA: f64 = 60.0;
+    const READ_NOISE: f64 = 2.0;
+    let mut rng = Lcg(0x6c61_625f_636d_6f73); // "lab_cmos"
+    let floor = (-LAMBDA).exp();
+    (0..LAB_FRAMES * FRAME_PIXELS)
+        .map(|_| {
+            // Knuth Poisson, then Box–Muller read noise.
+            let (mut k, mut p) = (0u32, 1.0);
+            loop {
+                p *= rng.unit();
+                if p <= floor {
+                    break;
+                }
+                k += 1;
+            }
+            let (u1, u2) = (rng.unit().max(f64::MIN_POSITIVE), rng.unit());
+            let noise = READ_NOISE * (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos();
+            (f64::from(k) + noise).round().clamp(0.0, 255.0) as u8
+        })
+        .collect()
 }
 
 fn toeplitz_seed() -> [u8; TOEPLITZ_SEED_BYTES] {
@@ -219,7 +317,7 @@ mod tests {
             Err(PhotonError::InsufficientEntropy { .. })
         ));
         let two_level: Vec<u8> = (0..1024)
-            .map(|i| if i % 3 == 0 { 10 } else { 11 })
+            .map(|i| if i % 3 == 0 { 100 } else { 101 })
             .collect();
         assert!(matches!(
             extract_seed(&two_level),
@@ -229,6 +327,100 @@ mod tests {
             extract_seed(&[1u8; 10]),
             Err(PhotonError::TooFewSamples { got: 10, need: 256 })
         );
+        // One sample short of a block fails; exactly one block of shot noise is enough.
+        let block = poisson_frame(4, BLOCK_BYTES, 60.0);
+        assert_eq!(
+            extract_seed(&block[1..]),
+            Err(PhotonError::TooFewSamples {
+                got: BLOCK_BYTES - 1,
+                need: BLOCK_BYTES
+            })
+        );
+        assert!(extract_seed(&block).is_ok());
+    }
+
+    #[test]
+    fn fails_closed_on_crushed_or_blown_out_exposure() {
+        // Noisy but clipped: mean ≈ 5 (crushed) and ≈ 250 (blown out).
+        let dark = poisson_frame(3, 2048, 5.0);
+        let bright: Vec<u8> = dark.iter().map(|&s| 255 - s).collect();
+        for frame in [dark, bright] {
+            assert!(matches!(
+                extract_seed(&frame),
+                Err(PhotonError::Saturated { .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn lab_cmos_sample_is_shot_noise_limited_and_deterministic() {
+        let frames = lab_cmos_frames();
+        assert_eq!(frames.len(), LAB_FRAMES * FRAME_PIXELS);
+        assert_eq!(frames, lab_cmos_frames());
+        let s = extract_seed(&frames).unwrap();
+        assert_eq!(s.frame_count, LAB_FRAMES);
+        // Var = λ + σ² over mean λ: (60 + 4) / 60 ≈ 1.07.
+        assert!(
+            (0.95..1.2).contains(&s.fano_factor),
+            "fano = {}",
+            s.fano_factor
+        );
+        assert!((55.0..65.0).contains(&s.mean_brightness));
+        assert_eq!(s.histogram.iter().sum::<u32>() as usize, frames.len());
+        assert!(s.min_entropy_bits >= MIN_ENTROPY_BITS);
+    }
+
+    /// The textbook two-pass float definitions the integer-moment versions must match.
+    fn fano_reference(v: &[f64], sample_variance: bool) -> Option<f64> {
+        let n = v.len() as f64;
+        let mean = v.iter().sum::<f64>() / n;
+        let dof = if sample_variance { n - 1.0 } else { n };
+        (mean > 0.0).then(|| v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / dof / mean)
+    }
+
+    #[test]
+    fn integer_moment_fano_matches_two_pass_definition() {
+        for frames in [lab_cmos_frames(), poisson_frame(5, 2 * FRAME_PIXELS, 3.0)] {
+            let all: Vec<f64> = frames.iter().map(|&s| f64::from(s)).collect();
+            let spatial = fano_reference(&all, false).unwrap();
+            assert!((fano_factor(&frames) - spatial).abs() < 1e-9 * spatial);
+            let per_pixel: Vec<f64> = (0..FRAME_PIXELS)
+                .filter_map(|px| {
+                    let v: Vec<f64> = all.iter().skip(px).step_by(FRAME_PIXELS).copied().collect();
+                    fano_reference(&v, true)
+                })
+                .collect();
+            let temporal = per_pixel.iter().sum::<f64>() / per_pixel.len() as f64;
+            assert!((temporal_fano_factor(&frames).unwrap() - temporal).abs() < 1e-9 * temporal);
+        }
+        assert_eq!(fano_factor(&[0; 8]), 0.0);
+        // n·Σs² ≈ 2.6e19 here, past u64: σ²/μ of a 254/255 alternation is 0.25 / 254.5.
+        let bright: Vec<u8> = (0..20_000_000).map(|i| 254 + (i % 2) as u8).collect();
+        assert!((fano_factor(&bright) - 0.25 / 254.5).abs() < 1e-12);
+        assert_eq!(temporal_fano_factor(&[0; 2 * FRAME_PIXELS]), Some(0.0));
+    }
+
+    #[test]
+    fn temporal_fano_ignores_fixed_pattern_scene_structure() {
+        // Each pixel has its own brightness (a scene), plus per-frame Poisson noise:
+        // spatial variance is dominated by the scene, temporal stays ≈ 1.
+        let mut rng = Lcg(21);
+        let scene: Vec<f64> = (0..FRAME_PIXELS)
+            .map(|_| 30.0 + rng.unit() * 150.0)
+            .collect();
+        let frames: Vec<u8> = (0..LAB_FRAMES)
+            .flat_map(|f| {
+                scene
+                    .iter()
+                    .enumerate()
+                    .map(move |(i, &l)| poisson_frame((f * FRAME_PIXELS + i) as u64, 1, l)[0])
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let t = temporal_fano_factor(&frames).unwrap();
+        assert!((0.8..1.2).contains(&t), "temporal = {t}");
+        assert!(fano_factor(&frames) > 10.0);
+        assert_eq!(temporal_fano_factor(&frames[..FRAME_PIXELS]), None);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // IQuantumCore: the TS face of crates/quantum-core. dev1's wasm/napi bindings implement it (M1.5);
 // until then MockQuantumCore lets dev3/dev4 build against stable, deterministic outputs.
-import { PHOTON, QUANTUM, WOTS } from "./constants";
-import type { EntropyReport, Hex } from "./schemas";
+import { MPS_BANDS, PHOTON, QUANTUM, REBATE, WOTS } from "./constants";
+import type { EntropyReport, Hex, LudersReport, MarketState, MpsAction } from "./schemas";
 
 /** [re, im] */
 export type Complex = readonly [number, number];
@@ -17,12 +17,19 @@ export interface MpsFeatures {
 }
 export interface MpsRisk {
   toxicityScore: number;
+  recommendedAction: MpsAction;
   mpsCommitmentHash: Hex;
 }
 export interface PhotonSeed {
   masterSeed: Hex;
+  /** Per-pixel temporal σ²/μ for ≥ 2 whole frames, spatial otherwise; ≈ 1 for shot noise. */
   fanoFactor: number;
   minEntropyBits: number;
+  /** Whole 32×32 frames in the input; 0 for a raw sample buffer. */
+  frameCount: number;
+  meanBrightness: number;
+  /** PHOTON.HISTOGRAM_BINS counts over 16-level brightness bins. */
+  histogram: number[];
 }
 export interface LeafPolicy {
   maxSpendUsdc: string;
@@ -40,14 +47,31 @@ export interface WotsSignature {
   proof: Hex[];
 }
 
+/** |k⟩⟨k|: the Lüders projector for "book k is where the toxic flow is". */
+export function basisProjector(k: number): Matrix4 {
+  if (!Number.isInteger(k) || k < 0 || k >= QUANTUM.DIM) throw new Error(`basisProjector: k must be 0..${QUANTUM.DIM - 1}, got ${k}`);
+  return Array.from({ length: QUANTUM.DIM }, (_, i) =>
+    Array.from({ length: QUANTUM.DIM }, (_, j): Complex => (i === k && j === k ? [1, 0] : [0, 0])),
+  );
+}
+
 export interface IQuantumCore {
-  /** Gibbs state ρ = e^{-βH}/Z of a Hermitian H, then S(ρ), Shannon H, coherence gap. */
+  /** Gibbs state ρ = e^{-βH}/Z of a Hermitian H, then S(ρ), Shannon H, coherence gap, hook fees. */
   entropy(hamiltonian: Matrix4, beta: number): Promise<EntropyReport>;
-  /** Lüders update ρ' = PρP / Tr(PρP) of the Gibbs state; repeating it changes nothing. */
-  ludersCollapse(hamiltonian: Matrix4, beta: number, projector: Matrix4): Promise<EntropyReport>;
+  /** ρ from observed pool imbalances and lead-lag order flow (the production input). */
+  marketEntropy(market: MarketState): Promise<EntropyReport>;
+  /**
+   * Lüders update ρ' = PρP / Tr(PρP) of a density matrix (e.g. `report.rho`). Querying the
+   * returned `rho` again with the same P gives ΔS ≈ 0 and `isStaleSlaViolation`.
+   */
+  ludersCollapse(rho: Matrix4, projector: Matrix4): Promise<LudersReport>;
   mpsRisk(features: MpsFeatures): Promise<MpsRisk>;
-  /** Fails (rejects) when the frame carries less than PHOTON.MIN_ENTROPY_BITS. */
+  /** Did an executed bid stay within the MPS band for this toxicity? Out-of-range fails closed. */
+  verifyMpsAdherence(toxicityScore: number, executedBidAggression: number): Promise<boolean>;
+  /** Fails (rejects) on crushed/blown-out exposure or less than PHOTON.MIN_ENTROPY_BITS. */
   extractPhotonSeed(samples: Uint8Array): Promise<PhotonSeed>;
+  /** Deterministic PHOTON.LAB_FRAMES-frame CMOS sample for the "Use Lab CMOS Sample" toggle (demo-only seeds). */
+  labCmosFrames(): Promise<Uint8Array>;
   buildWotsVault(masterSeed: Hex, agentId: number, policies: LeafPolicy[]): Promise<WotsVault>;
   wotsSign(masterSeed: Hex, agentId: number, policies: LeafPolicy[], leafIndex: number, message: Hex): Promise<WotsSignature>;
   wotsVerify(root: Hex, agentId: number, leafIndex: number, policy: LeafPolicy, message: Hex, sig: WotsSignature): Promise<boolean>;
@@ -70,31 +94,85 @@ const mockHex = (key: string, n = 32): Hex => toHex(mockBytes(key, n));
 const mockUnit = (key: string): number => (mockBytes(key, 4).reduce((a, b) => a * 256 + b, 0) >>> 0) / 2 ** 32;
 const wad = (x: number): string => (BigInt(Math.round(x * 1e9)) * 10n ** 9n).toString();
 
-function mockReport(key: string): EntropyReport {
+const quarter: Matrix4 = basisProjector(0).map((row, i) => row.map((_, j): Complex => (i === j ? [0.25, 0] : [0, 0])));
+
+function mockReport(key: string, rho: Matrix4 = quarter): EntropyReport {
   const entropy = mockUnit(`${key}:S`) * QUANTUM.MAX_ENTROPY;
   const coherenceGap = mockUnit(`${key}:D`) * (QUANTUM.MAX_ENTROPY - entropy);
-  return { entropy, shannon: entropy + coherenceGap, coherenceGap, entropyWad: wad(entropy), relativeEntWad: wad(coherenceGap) };
+  const entropyWad = BigInt(wad(entropy)) < QUANTUM.LN_4_WAD ? BigInt(wad(entropy)) : QUANTUM.LN_4_WAD;
+  // Same shape as the Rust hook math; mock only, the pinned values live in entropy-test-vector.json.
+  const collapse = QUANTUM.WAD - (entropyWad * QUANTUM.WAD) / QUANTUM.LN_4_WAD;
+  const dynamicFeePips = REBATE.BASE_FEE_PIPS + Number((BigInt(REBATE.FEE_SPAN_PIPS) * collapse) / QUANTUM.WAD);
+  return {
+    rho: rho.map((row) => row.map(([re, im]): [number, number] => [re, im])),
+    eigenvalues: [0.25, 0.25, 0.25, 0.25],
+    entropy,
+    shannon: entropy + coherenceGap,
+    coherenceGap,
+    entropyWad: entropyWad.toString(),
+    relativeEntWad: wad(coherenceGap),
+    preCrashAlert: coherenceGap > QUANTUM.PRE_CRASH_COHERENCE_GAP || entropy < QUANTUM.PRE_CRASH_ENTROPY,
+    collapseRatioWad: collapse.toString(),
+    dynamicFeePips,
+    primeFeePips: Math.floor(dynamicFeePips / REBATE.PRIME_FEE_DIVISOR),
+    rebateBps: REBATE.BASE_BPS + Number((BigInt(REBATE.MAX_BPS - REBATE.BASE_BPS) * collapse) / QUANTUM.WAD),
+  };
 }
+
+/** A score below every band (negative, NaN) gets the strictest one: fail closed. */
+const mpsBand = (toxicityScore: number) => MPS_BANDS.find((b) => toxicityScore >= b.minToxicity) ?? MPS_BANDS[0];
 
 export class MockQuantumCore implements IQuantumCore {
   async entropy(hamiltonian: Matrix4, beta: number) {
     return mockReport(JSON.stringify([hamiltonian, beta]));
   }
 
-  async ludersCollapse(hamiltonian: Matrix4, beta: number, projector: Matrix4) {
-    return mockReport(JSON.stringify([hamiltonian, beta, projector]));
+  async marketEntropy(market: MarketState) {
+    return mockReport(JSON.stringify(market));
+  }
+
+  /** Mock ρ' is P / Tr P, so querying the returned rho again is stale, like the real collapse. */
+  async ludersCollapse(rho: Matrix4, projector: Matrix4) {
+    const trace = projector.reduce((t, row, i) => t + (row[i]?.[0] ?? 0), 0);
+    const post: Matrix4 = projector.map((row) => row.map(([re, im]): Complex => [re / trace, im / trace]));
+    const stale = JSON.stringify(rho) === JSON.stringify(post);
+    const key = JSON.stringify([rho, projector]);
+    const after = mockReport(key, post);
+    const deltaS = stale ? 0 : mockUnit(`${key}:dS`) * QUANTUM.MAX_ENTROPY;
+    return { ...after, probability: stale ? 1 : mockUnit(`${key}:p`), entropyBefore: after.entropy + deltaS, deltaS, isStaleSlaViolation: stale };
   }
 
   async mpsRisk(f: MpsFeatures) {
     const key = JSON.stringify(f);
-    return { toxicityScore: Math.floor(mockUnit(key) * (QUANTUM.TOXICITY_MAX + 1)), mpsCommitmentHash: mockHex(`mps:${key}`) };
+    const toxicityScore = Math.floor(mockUnit(key) * (QUANTUM.TOXICITY_MAX + 1));
+    return { toxicityScore, recommendedAction: mpsBand(toxicityScore).action, mpsCommitmentHash: mockHex(`mps:${key}`) };
+  }
+
+  async verifyMpsAdherence(toxicityScore: number, executedBidAggression: number) {
+    return executedBidAggression >= 0 && executedBidAggression <= mpsBand(toxicityScore).maxBidAggression;
   }
 
   async extractPhotonSeed(samples: Uint8Array) {
     const distinct = new Set(samples).size;
     const minEntropyBits = distinct > 1 ? Math.min(samples.length, PHOTON.TOEPLITZ_COLS / 8) * Math.log2(distinct) : 0;
     if (minEntropyBits < PHOTON.MIN_ENTROPY_BITS) throw new Error(`photon: min-entropy ${minEntropyBits} < ${PHOTON.MIN_ENTROPY_BITS} bits`);
-    return { masterSeed: mockHex(`seed:${samples.join(",")}`), fanoFactor: 1, minEntropyBits };
+    const histogram = Array<number>(PHOTON.HISTOGRAM_BINS).fill(0);
+    samples.forEach((s) => {
+      const bin = (s * PHOTON.HISTOGRAM_BINS) >> 8;
+      histogram[bin] = (histogram[bin] ?? 0) + 1;
+    });
+    return {
+      masterSeed: mockHex(`seed:${samples.join(",")}`),
+      fanoFactor: 1,
+      minEntropyBits,
+      frameCount: samples.length % PHOTON.FRAME_PIXELS === 0 ? samples.length / PHOTON.FRAME_PIXELS : 0,
+      meanBrightness: samples.reduce((a, b) => a + b, 0) / samples.length,
+      histogram,
+    };
+  }
+
+  async labCmosFrames() {
+    return mockBytes("lab-cmos", PHOTON.LAB_FRAMES * PHOTON.FRAME_PIXELS);
   }
 
   async buildWotsVault(masterSeed: Hex, agentId: number, policies: LeafPolicy[]) {

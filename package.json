@@ -4,6 +4,8 @@
   "packageManager": "pnpm@11.1.2",
   "engines": { "node": ">=22" },
   "scripts": {
+    "build:rust": "cd crates && cargo build --workspace --release",
+    "build:wasm": "pnpm --filter @ghostdesk/quantum-core build:wasm",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "verify:hygiene": "sh scripts/check-hygiene.sh"

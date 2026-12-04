@@ -49,7 +49,7 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 | :--- | :--- | :--- | :---: | :--- |
 | **Init** | Repo playbook (`AGENTS.md`, `TASKS.md`, `.env.example`, base `README.md`) | Lead | ✅ Done | Workflow audit + [decision 001](docs/decisions/001-rename-to-ghost-desk.md) |
 | **M0** | Monorepo workspaces + `packages/shared` (Frozen Types & Mock Core) | Lead | ✅ Done | `pnpm typecheck` clean · `pnpm test` 7/7 passed |
-| **M1** | `crates/quantum-core` (Density Matrix, MPS, Toeplitz, WOTS+) + `packages/quantum-core` (wasm `IQuantumCore`, qpuSigner) | Dev 1 | ✅ Done | `cargo test` 21/21, fmt + clippy clean · release (Apple M4): Gibbs + S(ρ) + D 1.2 µs, Lüders 0.62 µs, MPS 0.26 µs, photon seed 3.1 µs, 64-leaf WOTS+ vault 2.0 ms (10 cores), sign 0.08 ms / verify 0.07 ms · [`wots-test-vector.json`](packages/shared/wots-test-vector.json) cross-checked with `cast` · **M1.5** wasm bindings (`@ghostdesk/quantum-core`, 124 KB): `pnpm test` 13/13, seeds wiped from wasm and JS buffers after use, wasm reproduces the native WOTS+ vector byte for byte; Node 22: entropy 4 µs, vault 13 ms, verify 0.085 ms · **M1.6** EIP-712 qpuSigner + [`qpu-attestation-test-vector.json`](packages/quantum-core/qpu-attestation-test-vector.json), digest recomputed with `cast` · napi-rs dropped ([decision 003](docs/decisions/003-quantum-core-wasm-bindings-and-qpu-signer.md)) |
+| **M1** | `crates/quantum-core` (Density Matrix, MPS, Toeplitz, WOTS+) + `packages/quantum-core` (wasm `IQuantumCore`, qpuSigner) | Dev 1 | ✅ Done | `cargo test --release` 35/35, fmt + clippy clean (native + wasm32) · release (Apple M4): market H → ρ + S + D + hook fees 2.1 µs, Lüders query (ΔS + SLA) 1.3 µs, MPS 0.27 µs, photon seed 2.0 µs (30-frame temporal Fano + seed 21 µs), 64-leaf WOTS+ vault 2.1 ms (10 cores), sign 0.08 ms / verify 0.08 ms · Solidity fixtures: [`wots-test-vector.json`](packages/shared/wots-test-vector.json) (OZ sorted-pair Merkle, proofs re-folded independently in viem), [`entropy-test-vector.json`](packages/shared/entropy-test-vector.json) (hook fees, recomputed in Python integers) · **M1.5** wasm bindings (`@ghostdesk/quantum-core`, 149 KB, fat LTO): `pnpm test` 30/30, wasm reproduces both native vectors bit for bit, seeds wiped after use · **M1.6** EIP-712 qpuSigner + [`qpu-attestation-test-vector.json`](packages/quantum-core/qpu-attestation-test-vector.json), signature reproduced with `cast wallet sign` · napi-rs dropped ([decision 003](docs/decisions/003-quantum-core-wasm-bindings-and-qpu-signer.md)); final surface in [decision 004](docs/decisions/004-quantum-core-final-surface.md) |
 | **M2** | `packages/contracts` (Hook, WOTS+ Vault, ERC-8004, `Deploy.s.sol`) | Dev 2 | ⬜ Pending | `forge test -vvv` |
 | **M3** | `packages/hedera-economy` + `packages/metabolic-core` (`x402`, Credit Bureau) | Dev 3 | ⬜ Pending | Hedera `x402` + HCS receipts |
 | **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` (Terminal UI) | Dev 4 | ⬜ Pending | Live Spawn + Guillotine + Clone Freeze |
@@ -83,9 +83,9 @@ pnpm install
 pnpm typecheck && pnpm test     # shared types + schemas, wasm quantum core, qpuSigner (writes its test vector)
 pnpm verify:hygiene             # staged diff: no private keys or hardcoded addresses
 
-(cd crates && cargo test --workspace)          # quantum-core; regenerates packages/shared/wots-test-vector.json
+(cd crates && cargo test --workspace)          # quantum-core; regenerates packages/shared/{wots,entropy}-test-vector.json
 (cd crates && cargo run --release -p quantum-core --example bench)   # timings in the tracker above
-pnpm --filter @ghostdesk/quantum-core build:wasm   # after any Rust change: rebuild the committed wasm (needs wasm-pack)
+pnpm build:wasm                                # after any Rust change: rebuild the committed wasm (needs wasm-pack)
 ```
 
 ---

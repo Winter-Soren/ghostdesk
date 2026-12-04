@@ -6,10 +6,34 @@ export class EntropyReport {
     free(): void;
     [Symbol.dispose](): void;
     coherenceGap: number;
+    collapseRatioWad: string;
+    dynamicFeePips: number;
+    get eigenvalues(): Float64Array;
+    set eigenvalues(value: Float64Array | number[]);
     entropyWad: string;
     entropy: number;
+    preCrashAlert: boolean;
+    primeFeePips: number;
+    rebateBps: number;
     relativeEntWad: string;
+    get rho(): Float64Array;
+    set rho(value: Float64Array | number[]);
     shannon: number;
+}
+
+/**
+ * What one Lüders query revealed; the post-state's full report comes from `analyzeDensity(rhoPost)`.
+ */
+export class LudersQuery {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    deltaS: number;
+    entropyBefore: number;
+    isStaleSlaViolation: boolean;
+    probability: number;
+    get rhoPost(): Float64Array;
+    set rhoPost(value: Float64Array | number[]);
 }
 
 export class MpsRisk {
@@ -17,6 +41,7 @@ export class MpsRisk {
     free(): void;
     [Symbol.dispose](): void;
     mpsCommitmentHash: string;
+    recommendedAction: string;
     toxicityScore: number;
 }
 
@@ -25,7 +50,11 @@ export class PhotonSeed {
     free(): void;
     [Symbol.dispose](): void;
     fanoFactor: number;
+    frameCount: number;
+    get histogram(): Uint32Array;
+    set histogram(value: Uint32Array | number[]);
     masterSeed: string;
+    meanBrightness: number;
     minEntropyBits: number;
 }
 
@@ -45,6 +74,11 @@ export class WotsVaultInfo {
     root: string;
 }
 
+/**
+ * Entropy report of a caller-supplied density matrix (validated first).
+ */
+export function analyzeDensity(rho: Float64Array | number[]): EntropyReport;
+
 export function buildWotsVault(master_seed: Uint8Array, agent_id: number, policies: Uint8Array | number[]): WotsVaultInfo;
 
 /**
@@ -53,19 +87,28 @@ export function buildWotsVault(master_seed: Uint8Array, agent_id: number, polici
 export function entropy(hamiltonian: Float64Array | number[], beta: number): EntropyReport;
 
 /**
- * Fails closed below `photon::MIN_ENTROPY_BITS`.
+ * Fails closed on saturated exposure or below `photon::MIN_ENTROPY_BITS`.
  */
 export function extractPhotonSeed(samples: Uint8Array | number[]): PhotonSeed;
 
+export function labCmosFrames(): Uint8Array;
+
 /**
- * Lüders update of the Gibbs state by `projector`, then its entropy report.
+ * Lüders update of `rho` by `projector`, with ΔS and the stale-SLA flag.
  */
-export function ludersCollapse(hamiltonian: Float64Array | number[], beta: number, projector: Float64Array | number[]): EntropyReport;
+export function ludersQuery(rho: Float64Array | number[], projector: Float64Array | number[]): LudersQuery;
+
+/**
+ * ρ from market observation: `imbalances` 4, `corr` and `phase` 4×4 real, `liquidity_temp_b` > 0.
+ */
+export function marketEntropy(imbalances: Float64Array | number[], corr: Float64Array | number[], phase: Float64Array | number[], liquidity_temp_b: number): EntropyReport;
 
 /**
  * `features = [swapSizeNorm, poolImbalance, entropy (nats), coherenceGap (nats)]`.
  */
 export function mpsRisk(features: Float64Array | number[]): MpsRisk;
+
+export function verifyMpsAdherence(toxicity_score: number, executed_bid_aggression: number): boolean;
 
 export function wotsSign(master_seed: Uint8Array, agent_id: number, policies: Uint8Array | number[], leaf_index: number, message: Uint8Array | number[]): WotsSignature;
 
@@ -80,30 +123,63 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_entropyreport_free: (a: number, b: number) => void;
     readonly __wbg_get_entropyreport_coherenceGap: (a: number) => number;
+    readonly __wbg_get_entropyreport_collapseRatioWad: (a: number) => [number, number];
+    readonly __wbg_get_entropyreport_dynamicFeePips: (a: number) => number;
+    readonly __wbg_get_entropyreport_eigenvalues: (a: number) => [number, number];
     readonly __wbg_get_entropyreport_entropy: (a: number) => number;
     readonly __wbg_get_entropyreport_entropyWad: (a: number) => [number, number];
+    readonly __wbg_get_entropyreport_preCrashAlert: (a: number) => number;
+    readonly __wbg_get_entropyreport_primeFeePips: (a: number) => number;
+    readonly __wbg_get_entropyreport_rebateBps: (a: number) => number;
     readonly __wbg_get_entropyreport_relativeEntWad: (a: number) => [number, number];
+    readonly __wbg_get_entropyreport_rho: (a: number) => [number, number];
     readonly __wbg_get_entropyreport_shannon: (a: number) => number;
+    readonly __wbg_get_ludersquery_deltaS: (a: number) => number;
+    readonly __wbg_get_ludersquery_entropyBefore: (a: number) => number;
+    readonly __wbg_get_ludersquery_isStaleSlaViolation: (a: number) => number;
+    readonly __wbg_get_ludersquery_probability: (a: number) => number;
+    readonly __wbg_get_ludersquery_rhoPost: (a: number) => [number, number];
     readonly __wbg_get_mpsrisk_mpsCommitmentHash: (a: number) => [number, number];
+    readonly __wbg_get_mpsrisk_recommendedAction: (a: number) => [number, number];
     readonly __wbg_get_mpsrisk_toxicityScore: (a: number) => number;
     readonly __wbg_get_photonseed_fanoFactor: (a: number) => number;
+    readonly __wbg_get_photonseed_frameCount: (a: number) => number;
+    readonly __wbg_get_photonseed_histogram: (a: number) => [number, number];
     readonly __wbg_get_photonseed_masterSeed: (a: number) => [number, number];
+    readonly __wbg_get_photonseed_meanBrightness: (a: number) => number;
     readonly __wbg_get_photonseed_minEntropyBits: (a: number) => number;
     readonly __wbg_get_wotssignature_proof: (a: number) => [number, number];
     readonly __wbg_get_wotssignature_signature: (a: number) => [number, number];
     readonly __wbg_get_wotsvaultinfo_leaves: (a: number) => [number, number];
     readonly __wbg_get_wotsvaultinfo_root: (a: number) => [number, number];
+    readonly __wbg_ludersquery_free: (a: number, b: number) => void;
     readonly __wbg_mpsrisk_free: (a: number, b: number) => void;
     readonly __wbg_photonseed_free: (a: number, b: number) => void;
     readonly __wbg_set_entropyreport_coherenceGap: (a: number, b: number) => void;
+    readonly __wbg_set_entropyreport_collapseRatioWad: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_entropyreport_dynamicFeePips: (a: number, b: number) => void;
+    readonly __wbg_set_entropyreport_eigenvalues: (a: number, b: number, c: number) => void;
     readonly __wbg_set_entropyreport_entropy: (a: number, b: number) => void;
     readonly __wbg_set_entropyreport_entropyWad: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_entropyreport_preCrashAlert: (a: number, b: number) => void;
+    readonly __wbg_set_entropyreport_primeFeePips: (a: number, b: number) => void;
+    readonly __wbg_set_entropyreport_rebateBps: (a: number, b: number) => void;
     readonly __wbg_set_entropyreport_relativeEntWad: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_entropyreport_rho: (a: number, b: number, c: number) => void;
     readonly __wbg_set_entropyreport_shannon: (a: number, b: number) => void;
+    readonly __wbg_set_ludersquery_deltaS: (a: number, b: number) => void;
+    readonly __wbg_set_ludersquery_entropyBefore: (a: number, b: number) => void;
+    readonly __wbg_set_ludersquery_isStaleSlaViolation: (a: number, b: number) => void;
+    readonly __wbg_set_ludersquery_probability: (a: number, b: number) => void;
+    readonly __wbg_set_ludersquery_rhoPost: (a: number, b: number, c: number) => void;
     readonly __wbg_set_mpsrisk_mpsCommitmentHash: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_mpsrisk_recommendedAction: (a: number, b: number, c: number) => void;
     readonly __wbg_set_mpsrisk_toxicityScore: (a: number, b: number) => void;
     readonly __wbg_set_photonseed_fanoFactor: (a: number, b: number) => void;
+    readonly __wbg_set_photonseed_frameCount: (a: number, b: number) => void;
+    readonly __wbg_set_photonseed_histogram: (a: number, b: number, c: number) => void;
     readonly __wbg_set_photonseed_masterSeed: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_photonseed_meanBrightness: (a: number, b: number) => void;
     readonly __wbg_set_photonseed_minEntropyBits: (a: number, b: number) => void;
     readonly __wbg_set_wotssignature_proof: (a: number, b: number, c: number) => void;
     readonly __wbg_set_wotssignature_signature: (a: number, b: number, c: number) => void;
@@ -111,11 +187,15 @@ export interface InitOutput {
     readonly __wbg_set_wotsvaultinfo_root: (a: number, b: number, c: number) => void;
     readonly __wbg_wotssignature_free: (a: number, b: number) => void;
     readonly __wbg_wotsvaultinfo_free: (a: number, b: number) => void;
+    readonly analyzeDensity: (a: number, b: number) => [number, number, number];
     readonly buildWotsVault: (a: number, b: number, c: any, d: number, e: number, f: number) => [number, number, number];
     readonly entropy: (a: number, b: number, c: number) => [number, number, number];
     readonly extractPhotonSeed: (a: number, b: number) => [number, number, number];
-    readonly ludersCollapse: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly labCmosFrames: () => [number, number];
+    readonly ludersQuery: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly marketEntropy: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly mpsRisk: (a: number, b: number) => [number, number, number];
+    readonly verifyMpsAdherence: (a: number, b: number) => number;
     readonly wotsSign: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
     readonly wotsVerify: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;

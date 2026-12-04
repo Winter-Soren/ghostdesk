@@ -26,14 +26,34 @@ fn main() {
     let mut p = density::Mat4::zeros();
     p[(0, 0)] = density::C64::new(1.0, 0.0);
     p[(1, 1)] = density::C64::new(1.0, 0.0);
+    let mut corr = [[0.0; 4]; 4];
+    let mut phase = [[0.0; 4]; 4];
+    for i in 0..4 {
+        for j in i + 1..4 {
+            corr[i][j] = 0.3;
+            phase[i][j] = 0.2;
+        }
+    }
+    let market = density::MarketState {
+        pool_imbalances: [0.3, 0.1, 0.05, 0.2],
+        order_flow_corr: corr,
+        order_flow_phase: phase,
+        liquidity_temp_b: 1.0,
+    };
+    time(
+        "density: market H → ρ + S + D + hook fees",
+        "µs",
+        20_000,
+        || density::analyze(&density::market_state(&market).unwrap()),
+    );
     time(
         "density: gibbs + S(ρ) + H_Sh + D(ρ‖ρ_diag)",
         "µs",
         20_000,
         || density::analyze(&density::gibbs_state(&h, 1.0).unwrap()),
     );
-    time("density: Lüders collapse", "µs", 20_000, || {
-        density::luders_collapse(&rho, &p).unwrap()
+    time("density: Lüders query (ΔS + SLA)", "µs", 20_000, || {
+        density::luders_query(&rho, &p).unwrap()
     });
     time(
         "mps: 2-site χ=4 forward + commitment",
@@ -50,6 +70,13 @@ fn main() {
         "µs",
         20_000,
         || photon::extract_seed(&frame).unwrap(),
+    );
+    let lab = photon::lab_cmos_frames();
+    time(
+        "photon: 30 frames → temporal Fano + seed",
+        "µs",
+        2_000,
+        || photon::extract_seed(&lab).unwrap(),
     );
 
     let seed = keccak256(&[b"bench"]);
