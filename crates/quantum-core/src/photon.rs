@@ -52,18 +52,20 @@ pub struct PhotonSeed {
     pub histogram: [u32; HISTOGRAM_BINS],
 }
 
+/// Σs, exact: u8 sums stay far below 2^53, so `as f64` loses nothing.
+fn sum(samples: &[u8]) -> u64 {
+    samples.iter().map(|&s| u64::from(s)).sum()
+}
+
+/// Spatial σ²/μ (population variance) of one buffer.
 pub fn fano_factor(samples: &[u8]) -> f64 {
-    let n = samples.len() as f64;
-    let mean = samples.iter().map(|&s| f64::from(s)).sum::<f64>() / n;
-    if mean <= 0.0 {
+    let (n, s) = (samples.len() as u64, sum(samples));
+    if s == 0 {
         return 0.0;
     }
-    let var = samples
-        .iter()
-        .map(|&s| (f64::from(s) - mean).powi(2))
-        .sum::<f64>()
-        / n;
-    var / mean
+    let q: u64 = samples.iter().map(|&x| u64::from(x).pow(2)).sum();
+    // σ²/μ = (n·Σs² − (Σs)²) / (n·Σs), from exact integer moments in one pass.
+    (n * q - s * s) as f64 / (n * s) as f64
 }
 
 /// Mean over pixels of each pixel's temporal σ²/μ across frames: shot noise is Poisson per
@@ -73,31 +75,39 @@ pub fn temporal_fano_factor(samples: &[u8]) -> Option<f64> {
     if frames < 2 || !samples.len().is_multiple_of(FRAME_PIXELS) {
         return None;
     }
-    let n = frames as f64;
-    let (sum, lit) = (0..FRAME_PIXELS).fold((0.0, 0usize), |(sum, lit), px| {
-        let values = || {
-            samples
-                .iter()
-                .skip(px)
-                .step_by(FRAME_PIXELS)
-                .map(|&s| f64::from(s))
-        };
-        let mean = values().sum::<f64>() / n;
-        if mean <= 0.0 {
-            return (sum, lit);
+    // Frame-major accumulation keeps reads sequential; u64 moments are exact.
+    let (mut s, mut q) = ([0u64; FRAME_PIXELS], [0u64; FRAME_PIXELS]);
+    for frame in samples.as_chunks::<FRAME_PIXELS>().0 {
+        for (px, &v) in frame.iter().enumerate() {
+            s[px] += u64::from(v);
+            q[px] += u64::from(v).pow(2);
         }
-        let var = values().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0);
-        (sum + var / mean, lit + 1)
-    });
-    Some(if lit == 0 { 0.0 } else { sum / lit as f64 })
+    }
+    let n = frames as u64;
+    let (total, lit) = s.iter().zip(&q).filter(|&(&s, _)| s > 0).fold(
+        (0.0, 0usize),
+        // Sample variance over mean: (n·Σv² − (Σv)²) / ((n − 1)·Σv).
+        |(total, lit), (&s, &q)| {
+            (
+                total + (n * q - s * s) as f64 / ((n - 1) * s) as f64,
+                lit + 1,
+            )
+        },
+    );
+    Some(if lit == 0 { 0.0 } else { total / lit as f64 })
 }
 
-/// NIST SP 800-90B §6.3.1 Most Common Value estimate, in bits per sample.
-pub fn mcv_min_entropy(samples: &[u8]) -> f64 {
-    let mut hist = [0usize; 256];
-    samples.iter().for_each(|&s| hist[s as usize] += 1);
-    let n = samples.len() as f64;
-    let p = *hist.iter().max().unwrap_or(&0) as f64 / n;
+/// How many samples take each byte value: one pass feeds the mean, MCV and histogram.
+fn byte_counts(samples: &[u8]) -> [usize; 256] {
+    let mut counts = [0usize; 256];
+    samples.iter().for_each(|&s| counts[usize::from(s)] += 1);
+    counts
+}
+
+/// NIST SP 800-90B §6.3.1 Most Common Value estimate, in bits per sample, from `byte_counts`.
+pub fn mcv_min_entropy(counts: &[usize; 256]) -> f64 {
+    let n = counts.iter().sum::<usize>() as f64;
+    let p = *counts.iter().max().unwrap_or(&0) as f64 / n;
     let p_upper = (p + MCV_Z * (p * (1.0 - p) / (n - 1.0)).sqrt()).min(1.0);
     -p_upper.log2()
 }
@@ -109,11 +119,13 @@ pub fn extract_seed(samples: &[u8]) -> Result<PhotonSeed, PhotonError> {
             need: BLOCK_BYTES,
         });
     }
-    let mean_brightness = samples.iter().map(|&s| f64::from(s)).sum::<f64>() / samples.len() as f64;
+    let counts = byte_counts(samples);
+    let total: usize = counts.iter().enumerate().map(|(v, &c)| v * c).sum();
+    let mean_brightness = total as f64 / samples.len() as f64;
     if !(MIN_MEAN_BRIGHTNESS..=MAX_MEAN_BRIGHTNESS).contains(&mean_brightness) {
         return Err(PhotonError::Saturated { mean_brightness });
     }
-    let h = mcv_min_entropy(samples);
+    let h = mcv_min_entropy(&counts);
     // Each block byte XORs ≥ 1 independent sample, which never lowers its min-entropy,
     // so we credit only one sample's worth per byte.
     let bits = BLOCK_BYTES as f64 * h;
@@ -121,13 +133,12 @@ pub fn extract_seed(samples: &[u8]) -> Result<PhotonSeed, PhotonError> {
         return Err(PhotonError::InsufficientEntropy { bits });
     }
     let mut block = [0u8; BLOCK_BYTES];
-    for (i, &s) in samples.iter().enumerate() {
-        block[i % BLOCK_BYTES] ^= s;
+    for chunk in samples.chunks(BLOCK_BYTES) {
+        block.iter_mut().zip(chunk).for_each(|(b, &s)| *b ^= s);
     }
-    let mut histogram = [0u32; HISTOGRAM_BINS];
-    samples
-        .iter()
-        .for_each(|&s| histogram[usize::from(s) * HISTOGRAM_BINS / 256] += 1);
+    let bin_width = 256 / HISTOGRAM_BINS;
+    let histogram =
+        std::array::from_fn(|b| counts[b * bin_width..][..bin_width].iter().sum::<usize>() as u32);
     let frame_count = if samples.len().is_multiple_of(FRAME_PIXELS) {
         samples.len() / FRAME_PIXELS
     } else {
@@ -345,6 +356,33 @@ mod tests {
         assert!((55.0..65.0).contains(&s.mean_brightness));
         assert_eq!(s.histogram.iter().sum::<u32>() as usize, frames.len());
         assert!(s.min_entropy_bits >= MIN_ENTROPY_BITS);
+    }
+
+    /// The textbook two-pass float definitions the integer-moment versions must match.
+    fn fano_reference(v: &[f64], sample_variance: bool) -> Option<f64> {
+        let n = v.len() as f64;
+        let mean = v.iter().sum::<f64>() / n;
+        let dof = if sample_variance { n - 1.0 } else { n };
+        (mean > 0.0).then(|| v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / dof / mean)
+    }
+
+    #[test]
+    fn integer_moment_fano_matches_two_pass_definition() {
+        for frames in [lab_cmos_frames(), poisson_frame(5, 2 * FRAME_PIXELS, 3.0)] {
+            let all: Vec<f64> = frames.iter().map(|&s| f64::from(s)).collect();
+            let spatial = fano_reference(&all, false).unwrap();
+            assert!((fano_factor(&frames) - spatial).abs() < 1e-9 * spatial);
+            let per_pixel: Vec<f64> = (0..FRAME_PIXELS)
+                .filter_map(|px| {
+                    let v: Vec<f64> = all.iter().skip(px).step_by(FRAME_PIXELS).copied().collect();
+                    fano_reference(&v, true)
+                })
+                .collect();
+            let temporal = per_pixel.iter().sum::<f64>() / per_pixel.len() as f64;
+            assert!((temporal_fano_factor(&frames).unwrap() - temporal).abs() < 1e-9 * temporal);
+        }
+        assert_eq!(fano_factor(&[0; 8]), 0.0);
+        assert_eq!(temporal_fano_factor(&[0; 2 * FRAME_PIXELS]), Some(0.0));
     }
 
     #[test]
