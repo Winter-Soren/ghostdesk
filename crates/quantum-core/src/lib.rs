@@ -4,6 +4,7 @@
 //! `wasm-pack` (browser) and `napi-rs` (Node) bindings in M1.5 stay thin wrappers.
 
 pub mod density;
+pub mod mps;
 
 use tiny_keccak::{Hasher, Keccak};
 
