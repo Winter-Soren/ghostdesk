@@ -1,0 +1,47 @@
+# ── Secrets / env ──────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+keystore/
+
+# ── Runtime state (minted worker keys, Hedera fleet IDs, topic IDs) ──
+# Written by the CEO daemon at genesis. Never committed.
+.ghostshell/
+
+# ── Local-chain deploy output (anvil / hardhat chain 31337) ────
+deployments/31337.json
+deployments/*.local.json
+
+# ── Foundry ────────────────────────────────────────────────────
+**/cache/
+**/out/
+**/broadcast/
+
+# ── Rust ───────────────────────────────────────────────────────
+target/
+**/*.rs.bk
+
+# ── Node / Next / Turbo ────────────────────────────────────────
+node_modules/
+dist/
+build/
+.next/
+.turbo/
+.vercel/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+
+# ── Scratch / reference clones ─────────────────────────────────
+tmp/
+*.bak
+*.bak-*
+
+# ── IDE / OS ───────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
