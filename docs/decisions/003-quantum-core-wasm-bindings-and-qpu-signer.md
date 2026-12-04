@@ -18,7 +18,7 @@ M1.5 asked for two bindings of `crates/quantum-core`: `wasm-pack` for the browse
 - Entry points:
   - `@ghostdesk/quantum-core` resolves to `src/node.ts` in Node and to `src/browser.ts` under the `browser` export condition. Both export `loadQuantumCore(): Promise<IQuantumCore>`.
   - `@ghostdesk/quantum-core/qpu-signer` is server-only, so the browser bundle never contains key-handling code.
-- The generated `wasm/` output (122 KB) is committed, so TS-only lanes need no Rust toolchain.
+- The generated `wasm/` output (about 124 KB) is committed, so TS-only lanes need no Rust toolchain.
   - Run `pnpm --filter @ghostdesk/quantum-core build:wasm` after any Rust change.
   - Staleness is caught by `core.test.ts`: the wasm build must reproduce the native `wots-test-vector.json` byte for byte.
 
