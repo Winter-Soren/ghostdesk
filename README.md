@@ -48,7 +48,7 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 | :--- | :--- | :--- | :---: | :--- |
 | **Init** | Repo playbook (`AGENTS.md`, `TASKS.md`, `.env.example`, base `README.md`) | Lead | ✅ Done | Workflow audit + [decision 001](docs/decisions/001-rename-to-ghost-desk.md) |
 | **M0** | Monorepo workspaces + `packages/shared` (Frozen Types & Mock Core) | Lead | ✅ Done | `pnpm typecheck` clean · `pnpm test` 7/7 passed |
-| **M1** | `crates/quantum-core` (Density Matrix, MPS, Toeplitz, WOTS+) | Dev 1 | ✅ Done | `cargo test` 19/19, fmt + clippy clean · release: Gibbs + S(ρ) + D 2.34 µs, Lüders 0.82 µs, MPS 1.27 µs, photon seed 0.13 ms, 64-leaf WOTS+ vault 12.21 ms, sign 0.10 ms / verify 0.09 ms · [`wots-test-vector.json`](packages/shared/wots-test-vector.json) cross-checked with `cast` · wasm/napi bindings pending (M1.5) |
+| **M1** | `crates/quantum-core` (Density Matrix, MPS, Toeplitz, WOTS+) | Dev 1 | ✅ Done | `cargo test` 21/21, fmt + clippy clean · release (Apple M4): Gibbs + S(ρ) + D 1.2 µs, Lüders 0.62 µs, MPS 0.26 µs, photon seed 3.1 µs, 64-leaf WOTS+ vault 2.0 ms (10 cores), sign 0.08 ms / verify 0.07 ms · [`wots-test-vector.json`](packages/shared/wots-test-vector.json) cross-checked with `cast` · wasm/napi bindings pending (M1.5) |
 | **M2** | `packages/contracts` (Hook, WOTS+ Vault, ERC-8004, `Deploy.s.sol`) | Dev 2 | ⬜ Pending | `forge test -vvv` |
 | **M3** | `packages/hedera-economy` + `packages/metabolic-core` (`x402`, Credit Bureau) | Dev 3 | ⬜ Pending | Hedera `x402` + HCS receipts |
 | **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` (Terminal UI) | Dev 4 | ⬜ Pending | Live Spawn + Guillotine + Clone Freeze |

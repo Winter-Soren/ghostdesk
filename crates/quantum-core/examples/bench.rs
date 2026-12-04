@@ -47,8 +47,8 @@ fn main() {
         .collect();
     time(
         "photon: 32×32 frame → Toeplitz masterSeed",
-        "ms",
-        200,
+        "µs",
+        20_000,
         || photon::extract_seed(&frame).unwrap(),
     );
 
