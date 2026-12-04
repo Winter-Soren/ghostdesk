@@ -1,0 +1,143 @@
+// Frozen cross-module contracts (M0). Every package validates at its trust boundary
+// with these schemas and uses the inferred types; never hand-copy an interface.
+import { z } from "zod";
+import { CREDIT, STRATEGY_ROLES, SURVIVAL_MODES, WOTS } from "./constants";
+
+// ── Primitives ─────────────────────────────────────────────────
+export const Hex = z.string().regex(/^0x[0-9a-fA-F]*$/, "expected 0x-prefixed hex").transform((s) => s as `0x${string}`);
+export type Hex = `0x${string}`;
+export const Bytes32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/, "expected bytes32").transform((s) => s as `0x${string}`);
+export const Address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "expected address").transform((s) => s as `0x${string}`);
+/** uint256 as a decimal string (JSON cannot carry bigint). */
+export const Uint = z.string().regex(/^\d+$/, "expected decimal uint string");
+/** Hedera entity ID (account or topic): shard.realm.num */
+export const HederaEntityId = z.string().regex(/^\d+\.\d+\.\d+$/, "expected shard.realm.num");
+export const HederaTxId = z.string().min(1);
+export const UnixSeconds = z.number().int().nonnegative();
+export const AgentId = z.number().int().nonnegative();
+export const LeafIndex = z.number().int().min(0).max(WOTS.LEAVES - 1);
+export const StrategyRole = z.enum(STRATEGY_ROLES);
+export const SurvivalMode = z.enum(SURVIVAL_MODES);
+export const CreditTier = z.enum(CREDIT.TIERS.map((t) => t.tier) as [string, ...string[]]);
+const Unit = z.number().min(0).max(1);
+
+// ── AgentGenome: the only thing that differs between workers ──
+export const AgentGenome = z.object({
+  version: z.literal(1),
+  role: StrategyRole,
+  /** ENS label under the parent domain, e.g. "backrun-g2" → backrun-g2.ghostdesk.eth */
+  label: z.string().regex(/^[a-z0-9-]{1,32}$/),
+  generation: z.number().int().nonnegative(),
+  parentAgentId: AgentId.nullable(),
+  params: z.object({
+    riskAppetite: Unit,
+    toxicityThreshold: z.number().int().min(0).max(100),
+    maxSlippageBps: z.number().int().min(0).max(10_000),
+    maxSpendUsdcPerLeaf: Uint,
+    heartbeatMs: z.number().int().positive(),
+  }),
+});
+export type AgentGenome = z.infer<typeof AgentGenome>;
+
+// ── ExecutionIntent: what a worker asks the vault to do with one WOTS leaf ──
+export const ExecutionIntent = z.object({
+  agentId: AgentId,
+  leafIndex: LeafIndex,
+  target: Address,
+  spendAmount: Uint,
+  minProfit: Uint,
+  deadline: UnixSeconds,
+  data: Hex,
+  /** keccak256 of the ABI-encoded intent; the WOTS+ message. */
+  intentHash: Bytes32,
+});
+export type ExecutionIntent = z.infer<typeof ExecutionIntent>;
+
+// ── EntropyAttestation: signed by qpuSigner, checked by EntropyRebateHook ──
+export const EntropyAttestation = z.object({
+  entropyWad: Uint,
+  relativeEntWad: Uint,
+  toxicityScore: z.number().int().min(0).max(100),
+  mpsCommitmentHash: Bytes32,
+  timestamp: UnixSeconds,
+  signer: Address,
+  signature: Hex,
+});
+export type EntropyAttestation = z.infer<typeof EntropyAttestation>;
+
+// ── CreditProfile: 300–850 five-factor bureau record ──
+export const CreditProfile = z.object({
+  agentId: AgentId,
+  score: z.number().int().min(CREDIT.MIN_SCORE).max(CREDIT.MAX_SCORE),
+  tier: CreditTier,
+  factors: z.object({
+    paymentHistory: Unit,
+    utilization: Unit,
+    historyLength: Unit,
+    strategyMix: Unit,
+    recentInquiries: Unit,
+  }),
+  creditLimitUsdc: Uint,
+  outstandingUsdc: Uint,
+  survivalMode: SurvivalMode,
+  updatedAt: UnixSeconds,
+});
+export type CreditProfile = z.infer<typeof CreditProfile>;
+
+// ── HcsLedgerMessage: every economic event, published to the HCS topic ──
+const hcsBase = { v: z.literal(1), ts: UnixSeconds, agentId: AgentId };
+export const HcsLedgerMessage = z.discriminatedUnion("type", [
+  z.object({ ...hcsBase, type: z.literal("SPAWN"), ensName: z.string(), hederaAccount: HederaEntityId, genome: AgentGenome }),
+  z.object({ ...hcsBase, type: z.literal("X402_PAYMENT"), route: z.string(), amountUsdc: Uint, payTo: HederaEntityId, hederaTx: HederaTxId }),
+  z.object({ ...hcsBase, type: z.literal("PERFORMANCE_PAYOUT"), amountUsdc: Uint, evmTx: Bytes32, hederaTx: HederaTxId }),
+  z.object({ ...hcsBase, type: z.literal("CREDIT_UPDATE"), score: z.number().int(), tier: CreditTier, survivalMode: SurvivalMode }),
+  z.object({ ...hcsBase, type: z.literal("GUILLOTINE"), reason: z.string(), sweptUsdc: Uint, hederaTx: HederaTxId }),
+  z.object({ ...hcsBase, type: z.literal("MITOSIS"), childAgentId: AgentId, childGenome: AgentGenome }),
+  z.object({ ...hcsBase, type: z.literal("CLONE_FROZEN"), leafIndex: LeafIndex, evmTx: Bytes32 }),
+  z.object({ ...hcsBase, type: z.literal("BUDGET_MODE"), mode: z.enum(["NORMAL", "ECO_DEMO"]), spentUsd: z.number().nonnegative() }),
+]);
+export type HcsLedgerMessage = z.infer<typeof HcsLedgerMessage>;
+
+// ── WsEvent: ceo-daemon → apps/web bus ──
+export const EntropyReport = z.object({
+  entropy: z.number(),
+  shannon: z.number(),
+  coherenceGap: z.number(),
+  entropyWad: Uint,
+  relativeEntWad: Uint,
+});
+export type EntropyReport = z.infer<typeof EntropyReport>;
+
+export const WsEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("AGENT_SPAWNED"), agentId: AgentId, ensName: z.string(), genome: AgentGenome }),
+  z.object({ type: z.literal("CREDIT_UPDATED"), profile: CreditProfile }),
+  z.object({ type: z.literal("ENTROPY_TICK"), ts: UnixSeconds, report: EntropyReport, toxicityScore: z.number().int().min(0).max(100) }),
+  z.object({ type: z.literal("HCS_MESSAGE"), sequence: z.number().int().nonnegative(), message: HcsLedgerMessage }),
+  z.object({ type: z.literal("PHOTON_GENESIS"), fanoFactor: z.number(), minEntropyBits: z.number(), vaultRoot: Bytes32 }),
+  z.object({ type: z.literal("GUILLOTINE"), agentId: AgentId, reason: z.string() }),
+  z.object({ type: z.literal("CLONE_FROZEN"), agentId: AgentId, leafIndex: LeafIndex }),
+  z.object({ type: z.literal("BUDGET_MODE"), mode: z.enum(["NORMAL", "ECO_DEMO"]), spentUsd: z.number().nonnegative() }),
+]);
+export type WsEvent = z.infer<typeof WsEvent>;
+
+// ── DeploymentsConfig: shape of packages/shared/deployments.json ──
+const MaybeAddress = Address.nullable();
+export const DeploymentsConfig = z.object({
+  version: z.literal(1),
+  evm: z.object({
+    chainId: z.number().int().positive(),
+    deployedAtBlock: z.number().int().nonnegative().nullable(),
+    qpuSigner: MaybeAddress,
+    contracts: z.object({
+      ERC8004Registries: MaybeAddress,
+      QAgentMerkleVault: MaybeAddress,
+      WotsVerifier: MaybeAddress,
+      EntropyRebateHook: MaybeAddress,
+    }),
+  }),
+  hedera: z.object({
+    network: z.enum(["mainnet", "testnet"]),
+    hcsTopicId: HederaEntityId.nullable(),
+  }),
+});
+export type DeploymentsConfig = z.infer<typeof DeploymentsConfig>;
