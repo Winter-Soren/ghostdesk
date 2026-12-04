@@ -16,6 +16,10 @@ pub const PHYS_DIM: usize = 3;
 pub const N_PARAMS: usize = 2 * PHYS_DIM * BOND_DIM;
 pub const N_FEATURES: usize = 4;
 pub const TOXICITY_MAX: u8 = 100;
+/// Toxicity at or above this halts the worker and routes the max (95%) rebate.
+pub const HALT_TOXICITY: u8 = 75;
+/// Toxicity at or above this (and below `HALT_TOXICITY`) allows hedging only.
+pub const HEDGE_TOXICITY: u8 = 45;
 const WAD: f64 = 1e18;
 const WAD_U: u64 = 1_000_000_000_000_000_000;
 
@@ -35,6 +39,51 @@ pub const PARAMS_WAD: [i64; N_PARAMS] = [
 ];
 const WAD_I: i64 = WAD_U as i64;
 
+/// Deterministic action band for a toxicity score; the policy a worker must follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MpsAction {
+    HaltAndRebate95,
+    HedgeOnly,
+    AllowAggressive,
+}
+
+impl MpsAction {
+    pub fn for_toxicity(score: u8) -> Self {
+        if score >= HALT_TOXICITY {
+            Self::HaltAndRebate95
+        } else if score >= HEDGE_TOXICITY {
+            Self::HedgeOnly
+        } else {
+            Self::AllowAggressive
+        }
+    }
+
+    /// Largest bid aggression (0..=1) the band permits.
+    pub fn max_bid_aggression(self) -> f64 {
+        match self {
+            Self::HaltAndRebate95 => 0.15,
+            Self::HedgeOnly => 0.50,
+            Self::AllowAggressive => 1.00,
+        }
+    }
+
+    /// Wire name shared with TS (`MPS_ACTIONS` in `constants.ts`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::HaltAndRebate95 => "HALT_AND_REBATE_95",
+            Self::HedgeOnly => "HEDGE_ONLY",
+            Self::AllowAggressive => "ALLOW_AGGRESSIVE",
+        }
+    }
+}
+
+/// Process-verified credit check: did the executed bid stay within the band the MPS
+/// prescribed? Non-finite or out-of-range aggression fails closed.
+pub fn verify_mps_adherence(toxicity_score: u8, executed_bid_aggression: f64) -> bool {
+    (0.0..=1.0).contains(&executed_bid_aggression)
+        && executed_bid_aggression <= MpsAction::for_toxicity(toxicity_score).max_bid_aggression()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MpsError {
     NonFiniteFeature(usize),
@@ -43,6 +92,7 @@ pub enum MpsError {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MpsRisk {
     pub toxicity_score: u8,
+    pub action: MpsAction,
     pub commitment_hash: [u8; 32],
     /// The normalized, clamped features actually contracted (wad, 0..=1e18).
     pub features_wad: [u64; N_FEATURES],
@@ -85,6 +135,7 @@ pub fn mps_risk(features: [f64; N_FEATURES]) -> Result<MpsRisk, MpsError> {
 
     Ok(MpsRisk {
         toxicity_score,
+        action: MpsAction::for_toxicity(toxicity_score),
         commitment_hash: commitment(&features_wad, toxicity_score),
         features_wad,
         logit,
@@ -178,6 +229,37 @@ mod tests {
         buf.extend_from_slice(&uint256(u64::from(r.toxicity_score)));
         assert_eq!(buf.len(), (N_PARAMS + N_FEATURES + 1) * 32);
         assert_eq!(r.commitment_hash, crate::keccak256(&[&buf]));
+    }
+
+    #[test]
+    fn action_bands_switch_at_45_and_75() {
+        use MpsAction::*;
+        let bands = [
+            (0, AllowAggressive),
+            (44, AllowAggressive),
+            (45, HedgeOnly),
+            (74, HedgeOnly),
+            (75, HaltAndRebate95),
+            (100, HaltAndRebate95),
+        ];
+        for (score, action) in bands {
+            assert_eq!(MpsAction::for_toxicity(score), action, "score {score}");
+        }
+        let herd = mps_risk([0.9, 0.8, 0.2 * LN4, 0.6 * LN4]).unwrap();
+        assert_eq!(herd.action, HaltAndRebate95);
+    }
+
+    #[test]
+    fn adherence_caps_bid_aggression_per_band() {
+        assert!(verify_mps_adherence(80, 0.15));
+        assert!(!verify_mps_adherence(80, 0.150_001));
+        assert!(verify_mps_adherence(50, 0.5));
+        assert!(!verify_mps_adherence(50, 0.51));
+        assert!(verify_mps_adherence(10, 1.0));
+        assert!(verify_mps_adherence(10, 0.0));
+        for bad in [-0.01, 1.01, f64::NAN, f64::INFINITY] {
+            assert!(!verify_mps_adherence(10, bad), "{bad}");
+        }
     }
 
     #[test]
