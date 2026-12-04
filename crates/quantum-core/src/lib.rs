@@ -5,6 +5,7 @@
 
 pub mod density;
 pub mod mps;
+pub mod photon;
 
 use tiny_keccak::{Hasher, Keccak};
 
