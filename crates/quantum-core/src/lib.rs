@@ -8,17 +8,15 @@ pub mod mps;
 pub mod photon;
 pub mod wots;
 
-use tiny_keccak::{Hasher, Keccak};
+use sha3::{Digest, Keccak256};
 
 /// Keccak-256 over the concatenation of `parts` (Ethereum's `keccak256(abi.encodePacked(...))`).
 pub fn keccak256(parts: &[&[u8]]) -> [u8; 32] {
-    let mut k = Keccak::v256();
+    let mut k = Keccak256::new();
     for p in parts {
         k.update(p);
     }
-    let mut out = [0u8; 32];
-    k.finalize(&mut out);
-    out
+    k.finalize().into()
 }
 
 /// `0x`-prefixed lowercase hex.

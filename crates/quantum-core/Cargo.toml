@@ -11,7 +11,8 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 nalgebra = "0.35"
-tiny-keccak = { version = "2.0.2", features = ["keccak"] }
+# asm: ARMv8 SHA3 instructions when the CPU has them, portable code otherwise (wasm).
+sha3 = { version = "0.10", features = ["asm"] }
 
 [dev-dependencies]
 serde_json = "1"
