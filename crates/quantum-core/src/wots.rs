@@ -168,6 +168,38 @@ pub fn merkle_parent(left: &Hash, right: &Hash) -> Hash {
     keccak256(&[left, right])
 }
 
+/// The 64 leaves are independent (≈ 1,072 keccaks each), so native builds spread them over
+/// all cores. wasm32 has no `std::thread`, so it stays sequential.
+fn leaf_hashes(seed: &Hash, agent_id: u32, policies: &[LeafPolicy]) -> Vec<Hash> {
+    let leaf = |i: usize| {
+        let idx = i as u16;
+        leaf_hash(
+            &wots_pk_hash(seed, agent_id, idx),
+            agent_id,
+            idx,
+            &policies[i],
+        )
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(LEAVES));
+        let per = LEAVES.div_ceil(threads);
+        let mut out = vec![[0u8; N]; LEAVES];
+        std::thread::scope(|s| {
+            for (c, chunk) in out.chunks_mut(per).enumerate() {
+                s.spawn(move || {
+                    for (k, h) in chunk.iter_mut().enumerate() {
+                        *h = leaf(c * per + k);
+                    }
+                });
+            }
+        });
+        out
+    }
+    #[cfg(target_arch = "wasm32")]
+    (0..LEAVES).map(leaf).collect()
+}
+
 /// A worker's 64-leaf vault. Holds the master seed, so it lives only inside ceo-daemon state.
 pub struct WotsVault {
     master_seed: Hash,
@@ -185,19 +217,7 @@ impl WotsVault {
         if policies.len() != LEAVES {
             return Err(WotsError::WrongPolicyCount(policies.len()));
         }
-        let leaves: Vec<Hash> = policies
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                leaf_hash(
-                    &wots_pk_hash(master_seed, agent_id, i as u16),
-                    agent_id,
-                    i as u16,
-                    p,
-                )
-            })
-            .collect();
-        let mut layers = vec![leaves];
+        let mut layers = vec![leaf_hashes(master_seed, agent_id, policies)];
         while layers.last().is_some_and(|l| l.len() > 1) {
             let next = layers[layers.len() - 1]
                 .as_chunks::<2>()
