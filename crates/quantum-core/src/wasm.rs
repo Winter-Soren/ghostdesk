@@ -3,11 +3,12 @@
 //! fixed-size byte arrays here; this module only checks lengths and maps errors.
 //!
 //! Wire formats:
-//! - a 4×4 complex matrix is 32 `f64`s, row-major `[re, im]` pairs;
+//! - a 4×4 complex matrix is 32 `f64`s, row-major `[re, im]` pairs (out as well as in);
+//! - a 4×4 real matrix is 16 `f64`s, row-major;
 //! - a leaf policy is `POLICY_BYTES`: `uint128 maxSpendUsdc ‖ address allowedTarget ‖ uint64 expiry`, big-endian;
 //! - hashes and signatures go out as `0x` hex, wad values as decimal strings.
 
-use crate::density::{self, C64, Mat4};
+use crate::density::{self, C64, MarketState, Mat4};
 use crate::wots::{self, Hash, LEAVES, LeafPolicy, TREE_HEIGHT, WotsVault};
 use crate::{mps, photon, to_hex};
 use wasm_bindgen::prelude::*;
@@ -18,6 +19,8 @@ pub const POLICY_BYTES: usize = 44;
 
 #[wasm_bindgen(getter_with_clone)]
 pub struct EntropyReport {
+    pub rho: Vec<f64>,
+    pub eigenvalues: Vec<f64>,
     pub entropy: f64,
     pub shannon: f64,
     #[wasm_bindgen(js_name = coherenceGap)]
@@ -26,12 +29,38 @@ pub struct EntropyReport {
     pub entropy_wad: String,
     #[wasm_bindgen(js_name = relativeEntWad)]
     pub relative_ent_wad: String,
+    #[wasm_bindgen(js_name = preCrashAlert)]
+    pub pre_crash_alert: bool,
+    #[wasm_bindgen(js_name = collapseRatioWad)]
+    pub collapse_ratio_wad: String,
+    #[wasm_bindgen(js_name = dynamicFeePips)]
+    pub dynamic_fee_pips: u32,
+    #[wasm_bindgen(js_name = primeFeePips)]
+    pub prime_fee_pips: u32,
+    #[wasm_bindgen(js_name = rebateBps)]
+    pub rebate_bps: u32,
+}
+
+/// What one Lüders query revealed; the post-state's full report comes from `analyzeDensity(rhoPost)`.
+#[wasm_bindgen(getter_with_clone)]
+pub struct LudersQuery {
+    #[wasm_bindgen(js_name = rhoPost)]
+    pub rho_post: Vec<f64>,
+    pub probability: f64,
+    #[wasm_bindgen(js_name = entropyBefore)]
+    pub entropy_before: f64,
+    #[wasm_bindgen(js_name = deltaS)]
+    pub delta_s: f64,
+    #[wasm_bindgen(js_name = isStaleSlaViolation)]
+    pub is_stale_sla_violation: bool,
 }
 
 #[wasm_bindgen(getter_with_clone)]
 pub struct MpsRisk {
     #[wasm_bindgen(js_name = toxicityScore)]
     pub toxicity_score: u8,
+    #[wasm_bindgen(js_name = recommendedAction)]
+    pub recommended_action: String,
     #[wasm_bindgen(js_name = mpsCommitmentHash)]
     pub mps_commitment_hash: String,
 }
@@ -44,6 +73,11 @@ pub struct PhotonSeed {
     pub fano_factor: f64,
     #[wasm_bindgen(js_name = minEntropyBits)]
     pub min_entropy_bits: f64,
+    #[wasm_bindgen(js_name = frameCount)]
+    pub frame_count: usize,
+    #[wasm_bindgen(js_name = meanBrightness)]
+    pub mean_brightness: f64,
+    pub histogram: Vec<u32>,
 }
 
 #[wasm_bindgen(getter_with_clone)]
@@ -76,6 +110,22 @@ fn matrix(values: &[f64], what: &str) -> Result<Mat4, JsError> {
             .iter()
             .map(|[re, im]| C64::new(*re, *im)),
     ))
+}
+
+fn flat(m: &Mat4) -> Vec<f64> {
+    // nalgebra iterates column-major; the wire format is row-major.
+    m.transpose().iter().flat_map(|z| [z.re, z.im]).collect()
+}
+
+fn real4x4(values: &[f64], what: &str) -> Result<[[f64; 4]; 4], JsError> {
+    let (rows, rest) = values.as_chunks::<4>();
+    match <[[f64; 4]; 4]>::try_from(rows) {
+        Ok(m) if rest.is_empty() => Ok(m),
+        _ => Err(err(
+            what,
+            format!("expected 16 f64 (4×4), got {}", values.len()),
+        )),
+    }
 }
 
 fn hash(bytes: &[u8], what: &str) -> Result<Hash, JsError> {
@@ -116,11 +166,18 @@ fn policies(bytes: &[u8]) -> Result<Vec<LeafPolicy>, JsError> {
 fn report(rho: &Mat4) -> EntropyReport {
     let r = density::analyze(rho);
     EntropyReport {
+        rho: flat(rho),
+        eigenvalues: r.eigenvalues.to_vec(),
         entropy: r.entropy,
         shannon: r.shannon,
         coherence_gap: r.coherence_gap,
         entropy_wad: r.entropy_wad.to_string(),
         relative_ent_wad: r.relative_ent_wad.to_string(),
+        pre_crash_alert: r.pre_crash_alert,
+        collapse_ratio_wad: r.fees.collapse_ratio_wad.to_string(),
+        dynamic_fee_pips: r.fees.dynamic_fee_pips,
+        prime_fee_pips: r.fees.prime_fee_pips,
+        rebate_bps: r.fees.rebate_bps,
     }
 }
 
@@ -132,18 +189,49 @@ pub fn entropy(hamiltonian: &[f64], beta: f64) -> Result<EntropyReport, JsError>
     Ok(report(&rho))
 }
 
-/// Lüders update of the Gibbs state by `projector`, then its entropy report.
-#[wasm_bindgen(js_name = ludersCollapse)]
-pub fn luders_collapse(
-    hamiltonian: &[f64],
-    beta: f64,
-    projector: &[f64],
+/// ρ from market observation: `imbalances` 4, `corr` and `phase` 4×4 real, `liquidity_temp_b` > 0.
+#[wasm_bindgen(js_name = marketEntropy)]
+pub fn market_entropy(
+    imbalances: &[f64],
+    corr: &[f64],
+    phase: &[f64],
+    liquidity_temp_b: f64,
 ) -> Result<EntropyReport, JsError> {
-    let h = matrix(hamiltonian, "hamiltonian")?;
-    let p = matrix(projector, "projector")?;
-    let rho = density::gibbs_state(&h, beta).map_err(|e| err("gibbs", e))?;
-    let collapsed = density::luders_collapse(&rho, &p).map_err(|e| err("luders", e))?;
-    Ok(report(&collapsed))
+    let market = MarketState {
+        pool_imbalances: imbalances.try_into().map_err(|_| {
+            err(
+                "market",
+                format!("expected 4 imbalances, got {}", imbalances.len()),
+            )
+        })?,
+        order_flow_corr: real4x4(corr, "orderFlowCorr")?,
+        order_flow_phase: real4x4(phase, "orderFlowPhase")?,
+        liquidity_temp_b,
+    };
+    let rho = density::market_state(&market).map_err(|e| err("market", e))?;
+    Ok(report(&rho))
+}
+
+/// Entropy report of a caller-supplied density matrix (validated first).
+#[wasm_bindgen(js_name = analyzeDensity)]
+pub fn analyze_density(rho: &[f64]) -> Result<EntropyReport, JsError> {
+    let rho = matrix(rho, "rho")?;
+    density::validate_density(&rho).map_err(|e| err("rho", e))?;
+    Ok(report(&rho))
+}
+
+/// Lüders update of `rho` by `projector`, with ΔS and the stale-SLA flag.
+#[wasm_bindgen(js_name = ludersQuery)]
+pub fn luders_query(rho: &[f64], projector: &[f64]) -> Result<LudersQuery, JsError> {
+    let q = density::luders_query(&matrix(rho, "rho")?, &matrix(projector, "projector")?)
+        .map_err(|e| err("luders", e))?;
+    Ok(LudersQuery {
+        rho_post: flat(&q.rho_post),
+        probability: q.probability,
+        entropy_before: q.entropy_before,
+        delta_s: q.delta_s,
+        is_stale_sla_violation: q.is_stale_sla_violation,
+    })
 }
 
 /// `features = [swapSizeNorm, poolImbalance, entropy (nats), coherenceGap (nats)]`.
@@ -162,11 +250,17 @@ pub fn mps_risk(features: &[f64]) -> Result<MpsRisk, JsError> {
     let r = mps::mps_risk(f).map_err(|e| err("mps", e))?;
     Ok(MpsRisk {
         toxicity_score: r.toxicity_score,
+        recommended_action: r.action.as_str().to_owned(),
         mps_commitment_hash: to_hex(&r.commitment_hash),
     })
 }
 
-/// Fails closed below `photon::MIN_ENTROPY_BITS`.
+#[wasm_bindgen(js_name = verifyMpsAdherence)]
+pub fn verify_mps_adherence(toxicity_score: u8, executed_bid_aggression: f64) -> bool {
+    mps::verify_mps_adherence(toxicity_score, executed_bid_aggression)
+}
+
+/// Fails closed on saturated exposure or below `photon::MIN_ENTROPY_BITS`.
 #[wasm_bindgen(js_name = extractPhotonSeed)]
 pub fn extract_photon_seed(samples: &[u8]) -> Result<PhotonSeed, JsError> {
     let s = photon::extract_seed(samples).map_err(|e| err("photon", e))?;
@@ -174,7 +268,15 @@ pub fn extract_photon_seed(samples: &[u8]) -> Result<PhotonSeed, JsError> {
         master_seed: to_hex(&s.master_seed),
         fano_factor: s.fano_factor,
         min_entropy_bits: s.min_entropy_bits,
+        frame_count: s.frame_count,
+        mean_brightness: s.mean_brightness,
+        histogram: s.histogram.to_vec(),
     })
+}
+
+#[wasm_bindgen(js_name = labCmosFrames)]
+pub fn lab_cmos_frames() -> Vec<u8> {
+    photon::lab_cmos_frames()
 }
 
 /// Wipes `seed` before returning: `&mut [u8]` makes wasm-bindgen copy the zeros back into the

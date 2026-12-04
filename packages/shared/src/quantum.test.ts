@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { QUANTUM, WOTS } from "./constants";
-import { MockQuantumCore, type LeafPolicy } from "./quantum";
+import { EntropyReport, LudersReport } from "./schemas";
+import { basisProjector, MockQuantumCore, type LeafPolicy } from "./quantum";
 
 describe("MockQuantumCore", () => {
   const q = new MockQuantumCore();
@@ -11,7 +12,7 @@ describe("MockQuantumCore", () => {
 
   it("is deterministic and bounded", async () => {
     const h = [[[1, 0], [0, 0], [0, 0], [0, 0]], [[0, 0], [2, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [3, 0], [0, 0]], [[0, 0], [0, 0], [0, 0], [4, 0]]] as const;
-    const a = await q.entropy(h, 1);
+    const a = EntropyReport.parse(await q.entropy(h, 1));
     expect(await q.entropy(h, 1)).toEqual(a);
     expect(a.entropy).toBeGreaterThanOrEqual(0);
     expect(a.shannon).toBeLessThanOrEqual(QUANTUM.MAX_ENTROPY + 1e-12);
@@ -27,6 +28,23 @@ describe("MockQuantumCore", () => {
     expect(sig.signature.length).toBe(2 + WOTS.SIG_BYTES * 2);
     expect(await q.wotsVerify(root, 7, 3, policies[3]!, msg, sig)).toBe(true);
     expect(await q.wotsVerify(root, 7, 3, policies[3]!, `0x${"cd".repeat(32)}`, sig)).toBe(false);
+  });
+
+  it("collapses to a stale repeat and gives schema-valid reports", async () => {
+    const p = basisProjector(1);
+    const first = LudersReport.parse(await q.ludersCollapse((await q.entropy(basisProjector(0), 1)).rho, p));
+    expect(first.isStaleSlaViolation).toBe(false);
+    const second = await q.ludersCollapse(first.rho, p);
+    expect(second.isStaleSlaViolation).toBe(true);
+    expect(second.deltaS).toBe(0);
+    expect(() => basisProjector(4)).toThrow();
+  });
+
+  it("caps bid aggression by the MPS band", async () => {
+    expect(await q.verifyMpsAdherence(80, 0.15)).toBe(true);
+    expect(await q.verifyMpsAdherence(80, 0.2)).toBe(false);
+    expect(await q.verifyMpsAdherence(10, 1)).toBe(true);
+    expect(await q.verifyMpsAdherence(10, Number.NaN)).toBe(false);
   });
 
   it("fails closed on a flat photon frame", async () => {

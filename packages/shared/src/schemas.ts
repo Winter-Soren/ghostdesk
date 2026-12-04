@@ -1,7 +1,7 @@
 // Frozen cross-module contracts (M0). Every package validates at its trust boundary
 // with these schemas and uses the inferred types; never hand-copy an interface.
 import { z } from "zod";
-import { CREDIT, STRATEGY_ROLES, SURVIVAL_MODES, WOTS } from "./constants";
+import { CREDIT, MPS_ACTIONS, REBATE, STRATEGY_ROLES, SURVIVAL_MODES, WOTS } from "./constants";
 
 // ── Primitives ─────────────────────────────────────────────────
 export const Hex = z.string().regex(/^0x[0-9a-fA-F]*$/, "expected 0x-prefixed hex").transform((s) => s as `0x${string}`);
@@ -99,14 +99,55 @@ export const HcsLedgerMessage = z.discriminatedUnion("type", [
 export type HcsLedgerMessage = z.infer<typeof HcsLedgerMessage>;
 
 // ── WsEvent: ceo-daemon → apps/web bus ──
+const Real4 = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+/** 4×4 row-major complex matrix, entries `[re, im]`. */
+export const ComplexMatrix4 = z.array(z.array(z.tuple([z.number(), z.number()])).length(4)).length(4);
+const Matrix4Of = <T extends z.ZodType>(entry: T) => z.tuple([entry, entry, entry, entry]);
+
+/** Observed flow on `[ETH/USDC v4, WBTC/USDC, HBAR/USDC (HTS), toxic-flow regime]`. Only i < j of the matrices is read. */
+export const MarketState = z.object({
+  poolImbalances: Real4,
+  /** κ_ij, clamped to 0..QUANTUM.MAX_ORDER_FLOW_CORR */
+  orderFlowCorr: Matrix4Of(Real4),
+  /** θ_ij lead-lag phase, radians */
+  orderFlowPhase: Matrix4Of(Real4),
+  liquidityTempB: z.number().positive(),
+});
+export type MarketState = z.infer<typeof MarketState>;
+
 export const EntropyReport = z.object({
+  rho: ComplexMatrix4,
+  eigenvalues: Real4,
   entropy: z.number(),
   shannon: z.number(),
   coherenceGap: z.number(),
+  /** S in wad, ≤ QUANTUM.LN_4_WAD */
   entropyWad: Uint,
   relativeEntWad: Uint,
+  preCrashAlert: z.boolean(),
+  /** EntropyRebateHook values, integer math on entropyWad (entropy-test-vector.json). */
+  collapseRatioWad: Uint,
+  dynamicFeePips: z.number().int().min(REBATE.BASE_FEE_PIPS).max(REBATE.BASE_FEE_PIPS + REBATE.FEE_SPAN_PIPS),
+  primeFeePips: z.number().int().nonnegative(),
+  rebateBps: z.number().int().min(REBATE.BASE_BPS).max(REBATE.MAX_BPS),
 });
 export type EntropyReport = z.infer<typeof EntropyReport>;
+
+/** One paid Lüders query: the post-measurement report plus what the query revealed. */
+export const LudersReport = EntropyReport.extend({
+  /** Born probability Tr(PρP) */
+  probability: z.number().min(0).max(1),
+  entropyBefore: z.number(),
+  /** |S(ρ) − S(ρ')| */
+  deltaS: z.number().nonnegative(),
+  /** ΔS < QUANTUM.STALE_SLA_DELTA_S: a repeated or resold query; x402 charges zero. */
+  isStaleSlaViolation: z.boolean(),
+});
+export type LudersReport = z.infer<typeof LudersReport>;
+
+export const MpsAction = z.enum(MPS_ACTIONS);
+export type MpsAction = z.infer<typeof MpsAction>;
+
 
 export const WsEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("AGENT_SPAWNED"), agentId: AgentId, ensName: z.string(), genome: AgentGenome }),

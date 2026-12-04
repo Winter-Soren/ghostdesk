@@ -27,6 +27,37 @@ export class EntropyReport {
     /**
      * @returns {string}
      */
+    get collapseRatioWad() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.__wbg_get_entropyreport_collapseRatioWad(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {number}
+     */
+    get dynamicFeePips() {
+        const ret = wasm.__wbg_get_entropyreport_dynamicFeePips(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    get eigenvalues() {
+        const ret = wasm.__wbg_get_entropyreport_eigenvalues(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {string}
+     */
     get entropyWad() {
         let deferred1_0;
         let deferred1_1;
@@ -47,6 +78,27 @@ export class EntropyReport {
         return ret;
     }
     /**
+     * @returns {boolean}
+     */
+    get preCrashAlert() {
+        const ret = wasm.__wbg_get_entropyreport_preCrashAlert(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get primeFeePips() {
+        const ret = wasm.__wbg_get_entropyreport_primeFeePips(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get rebateBps() {
+        const ret = wasm.__wbg_get_entropyreport_rebateBps(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * @returns {string}
      */
     get relativeEntWad() {
@@ -60,6 +112,15 @@ export class EntropyReport {
         } finally {
             wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
         }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    get rho() {
+        const ret = wasm.__wbg_get_entropyreport_rho(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
     }
     /**
      * @returns {number}
@@ -77,6 +138,28 @@ export class EntropyReport {
     /**
      * @param {string} arg0
      */
+    set collapseRatioWad(arg0) {
+        const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_entropyreport_collapseRatioWad(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set dynamicFeePips(arg0) {
+        wasm.__wbg_set_entropyreport_dynamicFeePips(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {Float64Array | number[]} arg0
+     */
+    set eigenvalues(arg0) {
+        const ptr0 = passArrayF64ToWasm0(arg0, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_entropyreport_eigenvalues(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {string} arg0
+     */
     set entropyWad(arg0) {
         const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
@@ -89,12 +172,38 @@ export class EntropyReport {
         wasm.__wbg_set_entropyreport_entropy(this.__wbg_ptr, arg0);
     }
     /**
+     * @param {boolean} arg0
+     */
+    set preCrashAlert(arg0) {
+        wasm.__wbg_set_entropyreport_preCrashAlert(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set primeFeePips(arg0) {
+        wasm.__wbg_set_entropyreport_primeFeePips(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set rebateBps(arg0) {
+        wasm.__wbg_set_entropyreport_rebateBps(this.__wbg_ptr, arg0);
+    }
+    /**
      * @param {string} arg0
      */
     set relativeEntWad(arg0) {
         const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.__wbg_set_entropyreport_relativeEntWad(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {Float64Array | number[]} arg0
+     */
+    set rho(arg0) {
+        const ptr0 = passArrayF64ToWasm0(arg0, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_entropyreport_rho(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * @param {number} arg0
@@ -104,6 +213,98 @@ export class EntropyReport {
     }
 }
 if (Symbol.dispose) EntropyReport.prototype[Symbol.dispose] = EntropyReport.prototype.free;
+
+/**
+ * What one Lüders query revealed; the post-state's full report comes from `analyzeDensity(rhoPost)`.
+ */
+export class LudersQuery {
+    static __wrap(ptr) {
+        const obj = Object.create(LudersQuery.prototype);
+        obj.__wbg_ptr = ptr;
+        LudersQueryFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LudersQueryFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_ludersquery_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    get deltaS() {
+        const ret = wasm.__wbg_get_ludersquery_deltaS(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    get entropyBefore() {
+        const ret = wasm.__wbg_get_ludersquery_entropyBefore(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {boolean}
+     */
+    get isStaleSlaViolation() {
+        const ret = wasm.__wbg_get_ludersquery_isStaleSlaViolation(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get probability() {
+        const ret = wasm.__wbg_get_ludersquery_probability(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    get rhoPost() {
+        const ret = wasm.__wbg_get_ludersquery_rhoPost(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {number} arg0
+     */
+    set deltaS(arg0) {
+        wasm.__wbg_set_ludersquery_deltaS(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set entropyBefore(arg0) {
+        wasm.__wbg_set_ludersquery_entropyBefore(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {boolean} arg0
+     */
+    set isStaleSlaViolation(arg0) {
+        wasm.__wbg_set_ludersquery_isStaleSlaViolation(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set probability(arg0) {
+        wasm.__wbg_set_ludersquery_probability(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {Float64Array | number[]} arg0
+     */
+    set rhoPost(arg0) {
+        const ptr0 = passArrayF64ToWasm0(arg0, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_ludersquery_rhoPost(this.__wbg_ptr, ptr0, len0);
+    }
+}
+if (Symbol.dispose) LudersQuery.prototype[Symbol.dispose] = LudersQuery.prototype.free;
 
 export class MpsRisk {
     static __wrap(ptr) {
@@ -138,6 +339,21 @@ export class MpsRisk {
         }
     }
     /**
+     * @returns {string}
+     */
+    get recommendedAction() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.__wbg_get_mpsrisk_recommendedAction(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * @returns {number}
      */
     get toxicityScore() {
@@ -151,6 +367,14 @@ export class MpsRisk {
         const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.__wbg_set_mpsrisk_mpsCommitmentHash(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {string} arg0
+     */
+    set recommendedAction(arg0) {
+        const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_mpsrisk_recommendedAction(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * @param {number} arg0
@@ -186,6 +410,22 @@ export class PhotonSeed {
         return ret;
     }
     /**
+     * @returns {number}
+     */
+    get frameCount() {
+        const ret = wasm.__wbg_get_photonseed_frameCount(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    get histogram() {
+        const ret = wasm.__wbg_get_photonseed_histogram(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @returns {string}
      */
     get masterSeed() {
@@ -203,6 +443,13 @@ export class PhotonSeed {
     /**
      * @returns {number}
      */
+    get meanBrightness() {
+        const ret = wasm.__wbg_get_photonseed_meanBrightness(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
     get minEntropyBits() {
         const ret = wasm.__wbg_get_photonseed_minEntropyBits(this.__wbg_ptr);
         return ret;
@@ -214,12 +461,32 @@ export class PhotonSeed {
         wasm.__wbg_set_photonseed_fanoFactor(this.__wbg_ptr, arg0);
     }
     /**
+     * @param {number} arg0
+     */
+    set frameCount(arg0) {
+        wasm.__wbg_set_photonseed_frameCount(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {Uint32Array | number[]} arg0
+     */
+    set histogram(arg0) {
+        const ptr0 = passArray32ToWasm0(arg0, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_photonseed_histogram(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * @param {string} arg0
      */
     set masterSeed(arg0) {
         const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.__wbg_set_photonseed_masterSeed(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set meanBrightness(arg0) {
+        wasm.__wbg_set_photonseed_meanBrightness(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number} arg0
@@ -351,6 +618,21 @@ export class WotsVaultInfo {
 if (Symbol.dispose) WotsVaultInfo.prototype[Symbol.dispose] = WotsVaultInfo.prototype.free;
 
 /**
+ * Entropy report of a caller-supplied density matrix (validated first).
+ * @param {Float64Array | number[]} rho
+ * @returns {EntropyReport}
+ */
+export function analyzeDensity(rho) {
+    const ptr0 = passArrayF64ToWasm0(rho, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.analyzeDensity(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return EntropyReport.__wrap(ret[0]);
+}
+
+/**
  * @param {Uint8Array} master_seed
  * @param {number} agent_id
  * @param {Uint8Array | number[]} policies
@@ -394,7 +676,7 @@ export function entropy(hamiltonian, beta) {
 }
 
 /**
- * Fails closed below `photon::MIN_ENTROPY_BITS`.
+ * Fails closed on saturated exposure or below `photon::MIN_ENTROPY_BITS`.
  * @param {Uint8Array | number[]} samples
  * @returns {PhotonSeed}
  */
@@ -409,17 +691,25 @@ export function extractPhotonSeed(samples) {
 }
 
 /**
- * Lüders update of the Gibbs state by `projector`, then its entropy report.
- * @param {Float64Array | number[]} hamiltonian
- * @param {number} beta
- * @param {Float64Array | number[]} projector
- * @returns {EntropyReport}
+ * @returns {Uint8Array}
  */
-export function ludersCollapse(hamiltonian, beta, projector) {
-    const val3 = +beta;
+export function labCmosFrames() {
+    const ret = wasm.labCmosFrames();
+    var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v1;
+}
+
+/**
+ * Lüders update of `rho` by `projector`, with ΔS and the stale-SLA flag.
+ * @param {Float64Array | number[]} rho
+ * @param {Float64Array | number[]} projector
+ * @returns {LudersQuery}
+ */
+export function ludersQuery(rho, projector) {
     let ptr0, len0, ptr1, len1;
     try {
-        ptr0 = passArrayF64ToWasm0(hamiltonian, wasm.__wbindgen_malloc);
+        ptr0 = passArrayF64ToWasm0(rho, wasm.__wbindgen_malloc);
         len0 = WASM_VECTOR_LEN;
         ptr1 = passArrayF64ToWasm0(projector, wasm.__wbindgen_malloc);
         len1 = WASM_VECTOR_LEN;
@@ -428,7 +718,38 @@ export function ludersCollapse(hamiltonian, beta, projector) {
         if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
         throw e;
     }
-    const ret = wasm.ludersCollapse(ptr0, len0, val3, ptr1, len1);
+    const ret = wasm.ludersQuery(ptr0, len0, ptr1, len1);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return LudersQuery.__wrap(ret[0]);
+}
+
+/**
+ * ρ from market observation: `imbalances` 4, `corr` and `phase` 4×4 real, `liquidity_temp_b` > 0.
+ * @param {Float64Array | number[]} imbalances
+ * @param {Float64Array | number[]} corr
+ * @param {Float64Array | number[]} phase
+ * @param {number} liquidity_temp_b
+ * @returns {EntropyReport}
+ */
+export function marketEntropy(imbalances, corr, phase, liquidity_temp_b) {
+    const val4 = +liquidity_temp_b;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(imbalances, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(corr, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(phase, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.marketEntropy(ptr0, len0, ptr1, len1, ptr2, len2, val4);
     if (ret[2]) {
         throw takeFromExternrefTable0(ret[1]);
     }
@@ -448,6 +769,16 @@ export function mpsRisk(features) {
         throw takeFromExternrefTable0(ret[1]);
     }
     return MpsRisk.__wrap(ret[0]);
+}
+
+/**
+ * @param {number} toxicity_score
+ * @param {number} executed_bid_aggression
+ * @returns {boolean}
+ */
+export function verifyMpsAdherence(toxicity_score, executed_bid_aggression) {
+    const ret = wasm.verifyMpsAdherence(toxicity_score, executed_bid_aggression);
+    return ret !== 0;
 }
 
 /**
@@ -566,6 +897,9 @@ function __wbg_get_imports() {
 const EntropyReportFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_entropyreport_free(ptr, 1));
+const LudersQueryFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_ludersquery_free(ptr, 1));
 const MpsRiskFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_mpsrisk_free(ptr, 1));
@@ -585,6 +919,11 @@ function addToExternrefTable0(obj) {
     return idx;
 }
 
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
 function getArrayJsValueFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     const mem = getDataViewMemory0();
@@ -594,6 +933,11 @@ function getArrayJsValueFromWasm0(ptr, len) {
     }
     wasm.__externref_drop_slice(ptr, len);
     return result;
+}
+
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
 function getArrayU8FromWasm0(ptr, len) {
@@ -622,6 +966,14 @@ function getStringFromWasm0(ptr, len) {
     return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
+let cachedUint32ArrayMemory0 = null;
+function getUint32ArrayMemory0() {
+    if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
+        cachedUint32ArrayMemory0 = new Uint32Array(wasm.memory.buffer);
+    }
+    return cachedUint32ArrayMemory0;
+}
+
 let cachedUint8ArrayMemory0 = null;
 function getUint8ArrayMemory0() {
     if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
@@ -632,6 +984,13 @@ function getUint8ArrayMemory0() {
 
 function isLikeNone(x) {
     return x === undefined || x === null;
+}
+
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArray8ToWasm0(arg, malloc) {
@@ -737,6 +1096,7 @@ function __wbg_finalize_init(instance, module) {
     wasmModule = module;
     cachedDataViewMemory0 = null;
     cachedFloat64ArrayMemory0 = null;
+    cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;
