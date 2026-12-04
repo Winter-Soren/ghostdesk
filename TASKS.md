@@ -54,7 +54,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 
 ## M2: dev2 `dev2/contracts` (Foundry, solc 0.8.26, Base Sepolia)
 
-- [ ] **M2.1** scaffold Foundry with pinned v4-core, v4-periphery, OZ 5.x, forge-std.
+- [x] **M2.1** scaffold Foundry with pinned v4-core, v4-periphery, OZ 5.x, forge-std.
 - [ ] **M2.2** `ERC8004Registries.sol`: Identity, Reputation, Validation registries + `getAllAgents()`.
 - [ ] **M2.3** `WotsVerifier.sol`: `test_WotsVerify_MatchesRustVector` reads `packages/shared/wots-test-vector.json`. **← M1.4**
 - [ ] **M2.4** `QAgentMerkleVault.sol`: `executeWithWots()`, leaf burn bitmap, `agentUsdcBalance[agentId]`, clone-replay freeze, guillotine sweep. Tests `test_CloneReplay_FreezesVault`, `test_Guillotine_BurnsLeavesAndSweeps`.
