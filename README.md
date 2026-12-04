@@ -47,7 +47,7 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 | Milestone | Scope | Owner | Status | Verification |
 | :--- | :--- | :--- | :---: | :--- |
 | **Init** | Repo playbook (`AGENTS.md`, `TASKS.md`, `.env.example`, base `README.md`) | Lead | ✅ Done | Workflow audit + [decision 001](docs/decisions/001-rename-to-ghost-desk.md) |
-| **M0** | Monorepo workspaces + `packages/shared` (Frozen Types & Mock Core) | Lead | ⬜ Pending | `pnpm typecheck` |
+| **M0** | Monorepo workspaces + `packages/shared` (Frozen Types & Mock Core) | Lead | ✅ Done | `pnpm typecheck` clean · `pnpm test` 7/7 passed |
 | **M1** | `crates/quantum-core` (Density Matrix, MPS, Toeplitz, WOTS+ WASM/NAPI) | Dev 1 | ⬜ Pending | `cargo test` + `wots-test-vector.json` |
 | **M2** | `packages/contracts` (Hook, WOTS+ Vault, ERC-8004, `Deploy.s.sol`) | Dev 2 | ⬜ Pending | `forge test -vvv` |
 | **M3** | `packages/hedera-economy` + `packages/metabolic-core` (`x402`, Credit Bureau) | Dev 3 | ⬜ Pending | Hedera `x402` + HCS receipts |
@@ -79,8 +79,8 @@ cp .env.example .env
 # Populate: CEO_EVM_PRIVATE_KEY, CEO_HEDERA_ACCOUNT_ID, CEO_HEDERA_PRIVATE_KEY
 
 pnpm install
-cargo test --workspace
-pnpm typecheck
+pnpm typecheck && pnpm test     # frozen types, Zod schemas, MockQuantumCore
+pnpm verify:hygiene             # staged diff: no private keys or hardcoded addresses
 ```
 
 ---

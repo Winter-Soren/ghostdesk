@@ -34,7 +34,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 ## M0: workspace skeleton (lead, `main`)
 
 - [x] **M0.1** playbook: `AGENTS.md`, `TASKS.md`, `.env.example`, `.gitignore`, hygiene script, base `README.md`
-- [ ] **M0.2** workspaces + shared contracts: `pnpm-workspace.yaml`, root `package.json`, `tsconfig.base.json`, `Cargo.toml`; `packages/shared` with Zod schemas, constants, `IQuantumCore`, `MockQuantumCore`, placeholder `deployments.json`.
+- [x] **M0.2** workspaces + shared contracts: `pnpm-workspace.yaml`, root `package.json`, `tsconfig.base.json`, `Cargo.toml`; `packages/shared` with Zod schemas, constants, `IQuantumCore`, `MockQuantumCore`, placeholder `deployments.json`.
   *Done when:* `pnpm typecheck && pnpm test` is green on a clean clone.
 
 ---
