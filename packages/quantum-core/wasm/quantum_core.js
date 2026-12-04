@@ -351,7 +351,7 @@ export class WotsVaultInfo {
 if (Symbol.dispose) WotsVaultInfo.prototype[Symbol.dispose] = WotsVaultInfo.prototype.free;
 
 /**
- * @param {Uint8Array | number[]} master_seed
+ * @param {Uint8Array} master_seed
  * @param {number} agent_id
  * @param {Uint8Array | number[]} policies
  * @returns {WotsVaultInfo}
@@ -369,7 +369,7 @@ export function buildWotsVault(master_seed, agent_id, policies) {
         if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
         throw e;
     }
-    const ret = wasm.buildWotsVault(ptr0, len0, val3, ptr1, len1);
+    const ret = wasm.buildWotsVault(ptr0, len0, master_seed, val3, ptr1, len1);
     if (ret[2]) {
         throw takeFromExternrefTable0(ret[1]);
     }
@@ -451,7 +451,7 @@ export function mpsRisk(features) {
 }
 
 /**
- * @param {Uint8Array | number[]} master_seed
+ * @param {Uint8Array} master_seed
  * @param {number} agent_id
  * @param {Uint8Array | number[]} policies
  * @param {number} leaf_index
@@ -475,7 +475,7 @@ export function wotsSign(master_seed, agent_id, policies, leaf_index, message) {
         if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
         throw e;
     }
-    const ret = wasm.wotsSign(ptr0, len0, val4, ptr1, len1, val5, ptr2, len2);
+    const ret = wasm.wotsSign(ptr0, len0, master_seed, val4, ptr1, len1, val5, ptr2, len2);
     if (ret[2]) {
         throw takeFromExternrefTable0(ret[1]);
     }
@@ -528,6 +528,9 @@ function __wbg_get_imports() {
         __wbg_Error_208446807d0d1e30: function(arg0, arg1) {
             const ret = Error(getStringFromWasm0(arg0, arg1));
             return ret;
+        },
+        __wbg___wbindgen_copy_to_typed_array_680b191e71920dc1: function(arg0, arg1, arg2) {
+            new Uint8Array(arg2.buffer, arg2.byteOffset, arg2.byteLength).set(getArrayU8FromWasm0(arg0, arg1));
         },
         __wbg___wbindgen_string_get_7ce8eee7fd327545: function(arg0, arg1) {
             const obj = arg1;
@@ -591,6 +594,11 @@ function getArrayJsValueFromWasm0(ptr, len) {
     }
     wasm.__externref_drop_slice(ptr, len);
     return result;
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
 }
 
 let cachedDataViewMemory0 = null;

@@ -45,7 +45,7 @@ export class WotsVaultInfo {
     root: string;
 }
 
-export function buildWotsVault(master_seed: Uint8Array | number[], agent_id: number, policies: Uint8Array | number[]): WotsVaultInfo;
+export function buildWotsVault(master_seed: Uint8Array, agent_id: number, policies: Uint8Array | number[]): WotsVaultInfo;
 
 /**
  * Gibbs state of `hamiltonian` at inverse temperature `beta`, then S(ρ), Shannon H, gap.
@@ -67,7 +67,7 @@ export function ludersCollapse(hamiltonian: Float64Array | number[], beta: numbe
  */
 export function mpsRisk(features: Float64Array | number[]): MpsRisk;
 
-export function wotsSign(master_seed: Uint8Array | number[], agent_id: number, policies: Uint8Array | number[], leaf_index: number, message: Uint8Array | number[]): WotsSignature;
+export function wotsSign(master_seed: Uint8Array, agent_id: number, policies: Uint8Array | number[], leaf_index: number, message: Uint8Array | number[]): WotsSignature;
 
 /**
  * `proof` is the `TREE_HEIGHT` siblings concatenated, leaf level first.
@@ -111,12 +111,12 @@ export interface InitOutput {
     readonly __wbg_set_wotsvaultinfo_root: (a: number, b: number, c: number) => void;
     readonly __wbg_wotssignature_free: (a: number, b: number) => void;
     readonly __wbg_wotsvaultinfo_free: (a: number, b: number) => void;
-    readonly buildWotsVault: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly buildWotsVault: (a: number, b: number, c: any, d: number, e: number, f: number) => [number, number, number];
     readonly entropy: (a: number, b: number, c: number) => [number, number, number];
     readonly extractPhotonSeed: (a: number, b: number) => [number, number, number];
     readonly ludersCollapse: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly mpsRisk: (a: number, b: number) => [number, number, number];
-    readonly wotsSign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
+    readonly wotsSign: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
     readonly wotsVerify: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

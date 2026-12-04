@@ -2,6 +2,8 @@ import { EntropyReport, QUANTUM, WOTS, type Hex, type LeafPolicy, type Matrix4 }
 import vector from "@ghostdesk/shared/wots-test-vector.json" with { type: "json" };
 import { keccak256, toHex } from "viem";
 import { describe, expect, it } from "vitest";
+import * as wasm from "../wasm/quantum_core.js";
+import { packPolicy } from "./core";
 import { loadQuantumCore } from "./node";
 
 const q = await loadQuantumCore();
@@ -43,6 +45,17 @@ describe("WasmQuantumCore WOTS+ matches the native Rust vector", () => {
     expect(await q.wotsVerify(root, agentId, leafIndex + 1, policy, message, sig)).toBe(false);
     expect(await q.wotsVerify(root, agentId, leafIndex, { ...policy, maxSpendUsdc: "1" }, message, sig)).toBe(false);
     expect(await q.wotsVerify(root, agentId, leafIndex, policy, message, { ...sig, proof: sig.proof.slice(1) })).toBe(false);
+  });
+
+  it("wipes the caller's seed buffer after use, even when the call fails", () => {
+    const packed = Uint8Array.from(policies.flatMap((p) => [...packPolicy(p)]));
+    const used = Uint8Array.from(Buffer.from(seed.slice(2), "hex"));
+    wasm.buildWotsVault(used, vector.agentId, packed).free();
+    expect(used.every((b) => b === 0)).toBe(true);
+
+    const rejected = Uint8Array.from(Buffer.from(seed.slice(2), "hex"));
+    expect(() => wasm.buildWotsVault(rejected, vector.agentId, packed.subarray(44))).toThrow(/policies/);
+    expect(rejected.every((b) => b === 0)).toBe(true);
   });
 
   it("refuses malformed input at the boundary", async () => {

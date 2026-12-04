@@ -11,6 +11,7 @@ use crate::density::{self, C64, Mat4};
 use crate::wots::{self, Hash, LEAVES, LeafPolicy, TREE_HEIGHT, WotsVault};
 use crate::{mps, photon, to_hex};
 use wasm_bindgen::prelude::*;
+use zeroize::Zeroize;
 
 /// Bytes per packed leaf policy: 16 + 20 + 8.
 pub const POLICY_BYTES: usize = 44;
@@ -176,18 +177,20 @@ pub fn extract_photon_seed(samples: &[u8]) -> Result<PhotonSeed, JsError> {
     })
 }
 
-fn vault(seed: &[u8], agent_id: u32, packed_policies: &[u8]) -> Result<WotsVault, JsError> {
-    WotsVault::build(
-        &hash(seed, "masterSeed")?,
-        agent_id,
-        &policies(packed_policies)?,
-    )
-    .map_err(|e| err("wots", e))
+/// Wipes `seed` before returning: `&mut [u8]` makes wasm-bindgen copy the zeros back into the
+/// caller's `Uint8Array`, so neither the wasm heap nor the JS buffer keeps the seed.
+fn vault(seed: &mut [u8], agent_id: u32, packed_policies: &[u8]) -> Result<WotsVault, JsError> {
+    let parsed = hash(seed, "masterSeed");
+    seed.zeroize();
+    let mut master_seed = parsed?;
+    let vault = WotsVault::build(&master_seed, agent_id, &policies(packed_policies)?);
+    master_seed.zeroize();
+    vault.map_err(|e| err("wots", e))
 }
 
 #[wasm_bindgen(js_name = buildWotsVault)]
 pub fn build_wots_vault(
-    master_seed: &[u8],
+    master_seed: &mut [u8],
     agent_id: u32,
     policies: &[u8],
 ) -> Result<WotsVaultInfo, JsError> {
@@ -200,7 +203,7 @@ pub fn build_wots_vault(
 
 #[wasm_bindgen(js_name = wotsSign)]
 pub fn wots_sign(
-    master_seed: &[u8],
+    master_seed: &mut [u8],
     agent_id: u32,
     policies: &[u8],
     leaf_index: usize,
