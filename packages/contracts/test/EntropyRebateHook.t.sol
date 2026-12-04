@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+import {Test, Vm} from "forge-std/Test.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {Deployers} from "@uniswap/v4-core/test/utils/Deployers.sol";
+import {IHooks} from "v4-core/interfaces/IHooks.sol";
+import {Hooks} from "v4-core/libraries/Hooks.sol";
+import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
+import {StateLibrary} from "v4-core/libraries/StateLibrary.sol";
+import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
+import {Currency} from "v4-core/types/Currency.sol";
+import {PoolKey} from "v4-core/types/PoolKey.sol";
+import {ModifyLiquidityParams, SwapParams} from "v4-core/types/PoolOperation.sol";
+import {EntropyRebateHook} from "../src/EntropyRebateHook.sol";
+
+contract EntropyRebateHookTest is Test, Deployers {
+    using StateLibrary for *;
+
+    struct Rebate {
+        uint256 profit;
+        uint256 rebateBps;
+        uint256 lpRebate;
+        uint256 agentShare;
+        uint256 entropyWad;
+    }
+
+    uint32 internal constant AGENT = 7;
+    uint256 internal constant SPEND = 1e16;
+    uint256 internal constant ATTESTED_AT = 1_900_000_000;
+
+    EntropyRebateHook internal hook;
+    PoolKey internal entryKey;
+    PoolKey internal exitKey;
+    uint256 internal qpuKey;
+    string internal attestationJson;
+
+    function setUp() public {
+        deployFreshManagerAndRouters();
+        deployMintAndApprove2Currencies();
+
+        // The vector's public test key, derived exactly as Deploy.s.sol derives the real one from the CEO key.
+        attestationJson =
+            vm.readFile(string.concat(vm.projectRoot(), "/../quantum-core/qpu-attestation-test-vector.json"));
+        bytes32 ceoKey = keccak256(bytes(vm.parseJsonString(attestationJson, ".testKeyPreimage")));
+        qpuKey = uint256(keccak256(abi.encodePacked(ceoKey, "GHOSTDESK_QPU_SIGNER")));
+
+        address hookAddress = address(uint160(Hooks.BEFORE_SWAP_FLAG) | (uint160(0x4444) << 144));
+        // This test contract plays QAgentMerkleVault; currency0 plays USDC.
+        deployCodeTo(
+            "EntropyRebateHook.sol:EntropyRebateHook",
+            abi.encode(manager, address(this), currency0, vm.addr(qpuKey)),
+            hookAddress
+        );
+        hook = EntropyRebateHook(hookAddress);
+
+        (entryKey,) = initPool(currency0, currency1, hook, LPFeeLibrary.DYNAMIC_FEE_FLAG, SQRT_PRICE_1_1);
+        modifyLiquidityRouter.modifyLiquidity(entryKey, ModifyLiquidityParams(-6000, 6000, 1e18, 0), "");
+        (exitKey,) = initPool(currency0, currency1, IHooks(address(0)), 500, SQRT_PRICE_1_1);
+        modifyLiquidityRouter.modifyLiquidity(exitKey, ModifyLiquidityParams(-6000, 6000, 100e18, 0), "");
+
+        // A victim dumps token1 into the hooked pool: token1 is now cheap there, fair in the exit pool.
+        swap(entryKey, false, -1e17, "");
+        IERC20(Currency.unwrap(currency0)).approve(address(hook), type(uint256).max);
+        vm.warp(ATTESTED_AT);
+    }
+
+    function _attest(uint256 entropyWad, uint256 timestamp, uint256 key)
+        internal
+        view
+        returns (EntropyRebateHook.EntropyAttestation memory a, bytes memory signature)
+    {
+        a = EntropyRebateHook.EntropyAttestation({
+            entropyWad: entropyWad,
+            relativeEntWad: 0,
+            toxicityScore: 50,
+            mpsCommitmentHash: keccak256("mps"),
+            timestamp: uint64(timestamp)
+        });
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, hook.attestationDigest(a));
+        signature = abi.encodePacked(r, s, v);
+    }
+
+    function _route() internal view returns (EntropyRebateHook.BackrunRoute memory) {
+        return EntropyRebateHook.BackrunRoute(entryKey, exitKey);
+    }
+
+    /// Runs one backrun as the vault and returns its MevRebated payload, checking the books on the way.
+    function _backrun(EntropyRebateHook.EntropyAttestation memory a, bytes memory signature)
+        internal
+        returns (Rebate memory r)
+    {
+        uint256 before = currency0.balanceOfSelf();
+        vm.recordLogs();
+        hook.executeEntropyBackrun(AGENT, SPEND, abi.encode(_route(), a, signature));
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].topics[0] == EntropyRebateHook.MevRebated.selector) {
+                assertEq(uint256(logs[i].topics[1]), AGENT);
+                (r.profit, r.rebateBps, r.lpRebate, r.agentShare, r.entropyWad) =
+                    abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256));
+            }
+        }
+        assertGt(r.profit, 0);
+        assertEq(r.lpRebate, r.profit * r.rebateBps / 10_000);
+        assertEq(r.agentShare, r.profit - r.lpRebate);
+        assertEq(currency0.balanceOfSelf(), before + r.agentShare); // stake back plus the agent's share
+        assertEq(currency0.balanceOf(address(hook)), 0);
+    }
+
+    function test_HookFees_MatchRustVector() public view {
+        string memory json = vm.readFile(string.concat(vm.projectRoot(), "/../shared/entropy-test-vector.json"));
+        assertEq(hook.LN_4_WAD(), vm.parseJsonUint(json, ".constants.ln4Wad"));
+        assertEq(hook.WAD(), vm.parseJsonUint(json, ".constants.wad"));
+        assertEq(hook.BASE_REBATE_BPS(), vm.parseJsonUint(json, ".constants.baseRebateBps"));
+        assertEq(hook.REBATE_SPAN_BPS(), vm.parseJsonUint(json, ".constants.rebateSpanBps"));
+        assertEq(hook.BASE_FEE_PIPS(), vm.parseJsonUint(json, ".constants.baseFeePips"));
+        assertEq(hook.FEE_SPAN_PIPS(), vm.parseJsonUint(json, ".constants.feeSpanPips"));
+        assertEq(hook.PRIME_FEE_DIVISOR(), vm.parseJsonUint(json, ".constants.primeFeeDivisor"));
+        _checkRows(json, ".boundaries");
+        _checkRows(json, ".regimes");
+    }
+
+    function _checkRows(string memory json, string memory at) internal view {
+        uint256 i;
+        for (; vm.keyExistsJson(json, string.concat(at, "[", vm.toString(i), "]")); ++i) {
+            string memory row = string.concat(at, "[", vm.toString(i), "]");
+            uint256 entropyWad = vm.parseJsonUint(json, string.concat(row, ".entropyWad"));
+            assertEq(hook.collapseRatioWad(entropyWad), vm.parseJsonUint(json, string.concat(row, ".collapseRatioWad")));
+            assertEq(hook.computeRebateBps(entropyWad), vm.parseJsonUint(json, string.concat(row, ".rebateBps")));
+            assertEq(hook.dynamicFeePips(entropyWad), vm.parseJsonUint(json, string.concat(row, ".dynamicFeePips")));
+            assertEq(hook.primeFeePips(entropyWad), vm.parseJsonUint(json, string.concat(row, ".primeFeePips")));
+        }
+        assertGt(i, 2); // the vector has 6 boundary rows and 3 regimes; an empty read must not pass
+    }
+
+    function testFuzz_HookFees_MonotoneAndBounded(uint256 lower, uint256 higher) public view {
+        lower = bound(lower, 0, type(uint128).max);
+        higher = bound(higher, lower, type(uint128).max);
+        // Less entropy (more herding) never lowers the rebate or the fee; both stay inside their ranges.
+        assertGe(hook.computeRebateBps(lower), hook.computeRebateBps(higher));
+        assertGe(hook.dynamicFeePips(lower), hook.dynamicFeePips(higher));
+        assertGe(hook.computeRebateBps(higher), 8000);
+        assertLe(hook.computeRebateBps(lower), 9500);
+        assertGe(hook.dynamicFeePips(higher), 500);
+        assertLe(hook.dynamicFeePips(lower), 10_000);
+    }
+
+    function test_Attestation_MatchesQpuSignerVector() public {
+        string memory j = attestationJson;
+        assertEq(vm.addr(qpuKey), vm.parseJsonAddress(j, ".qpuSigner"));
+        assertEq(hook.ATTESTATION_TYPEHASH(), vm.parseJsonBytes32(j, ".typeHash"));
+
+        // Run the deployed hook's code at the vector's domain (chain + verifying contract).
+        EntropyRebateHook atVector = EntropyRebateHook(vm.parseJsonAddress(j, ".domain.verifyingContract"));
+        vm.etch(address(atVector), address(hook).code);
+        vm.chainId(vm.parseJsonUint(j, ".domain.chainId"));
+        EntropyRebateHook.EntropyAttestation memory a = EntropyRebateHook.EntropyAttestation({
+            entropyWad: vm.parseJsonUint(j, ".message.entropyWad"),
+            relativeEntWad: vm.parseJsonUint(j, ".message.relativeEntWad"),
+            toxicityScore: uint8(vm.parseJsonUint(j, ".message.toxicityScore")),
+            mpsCommitmentHash: vm.parseJsonBytes32(j, ".message.mpsCommitmentHash"),
+            timestamp: uint64(vm.parseJsonUint(j, ".message.timestamp"))
+        });
+        assertEq(atVector.attestationDigest(a), vm.parseJsonBytes32(j, ".digest"));
+        vm.warp(a.timestamp + hook.ATTESTATION_MAX_AGE_SEC());
+        assertTrue(atVector.isFreshAttestation(a, vm.parseJsonBytes(j, ".signature")));
+        // The same signature is worthless on any other hook deployment.
+        assertFalse(hook.isFreshAttestation(a, vm.parseJsonBytes(j, ".signature")));
+    }
+
+    function test_RebateHook_ScalesFrom80To95Percent() public {
+        uint256 ln4 = hook.LN_4_WAD();
+        uint256[3] memory entropies = [ln4, ln4 / 2, 0];
+        uint256[3] memory expectedBps = [uint256(8000), 8750, 9500];
+        uint256 snapshot = vm.snapshotState();
+        for (uint256 i; i < 3; ++i) {
+            (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) =
+                _attest(entropies[i], block.timestamp, qpuKey);
+            Rebate memory r = _backrun(a, sig);
+            assertEq(r.rebateBps, expectedBps[i]);
+            assertEq(r.entropyWad, entropies[i]);
+            // The hook's own legs paid the prime fee for this entropy (beforeSwap is skipped on self-swaps).
+            (,,, uint24 lpFee) = manager.getSlot0(entryKey.toId());
+            assertEq(lpFee, hook.primeFeePips(entropies[i]));
+            vm.revertToState(snapshot);
+        }
+    }
+
+    function test_Attestation_StaleForgedOrFutureGetsBaseRebate() public {
+        uint256 snapshot = vm.snapshotState();
+        uint256 maxAge = hook.ATTESTATION_MAX_AGE_SEC();
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) =
+            _attest(0, block.timestamp - maxAge - 1, qpuKey);
+        assertEq(_backrun(a, sig).rebateBps, 8000);
+        vm.revertToState(snapshot);
+
+        (a, sig) = _attest(0, block.timestamp, uint256(keccak256("not the qpu")));
+        assertEq(_backrun(a, sig).rebateBps, 8000);
+        vm.revertToState(snapshot);
+
+        (a, sig) = _attest(0, block.timestamp + 1, qpuKey);
+        assertEq(_backrun(a, sig).rebateBps, 8000);
+        vm.revertToState(snapshot);
+
+        // Exactly max age is still fresh.
+        (a, sig) = _attest(0, block.timestamp - maxAge, qpuKey);
+        assertEq(_backrun(a, sig).rebateBps, 9500);
+    }
+
+    function test_BeforeSwap_PricesFromLatestFreshAttestation() public {
+        assertEq(_beforeSwapFee(), 500 | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        vm.expectEmit(address(hook));
+        emit EntropyRebateHook.EntropyAttested(0, a.mpsCommitmentHash, a.timestamp);
+        hook.postAttestation(a, sig);
+        assertEq(_beforeSwapFee(), 10_000 | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+
+        // Replays and older attestations cannot roll the price back.
+        vm.expectRevert(EntropyRebateHook.InvalidAttestation.selector);
+        hook.postAttestation(a, sig);
+        (a, sig) = _attest(hook.LN_4_WAD(), block.timestamp - 1, qpuKey);
+        vm.expectRevert(EntropyRebateHook.InvalidAttestation.selector);
+        hook.postAttestation(a, sig);
+
+        vm.warp(block.timestamp + hook.ATTESTATION_MAX_AGE_SEC() + 1);
+        assertEq(_beforeSwapFee(), 500 | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+
+        vm.expectRevert(EntropyRebateHook.NotPoolManager.selector);
+        hook.beforeSwap(address(this), entryKey, SwapParams(true, -1, MIN_PRICE_LIMIT), "");
+    }
+
+    function _beforeSwapFee() internal returns (uint24 fee) {
+        vm.prank(address(manager));
+        (,, fee) = hook.beforeSwap(address(this), entryKey, SwapParams(true, -1, MIN_PRICE_LIMIT), "");
+    }
+
+    function test_BeforeSwap_OutsideSwapPaysTheAttestedFee() public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        uint256 snapshot = vm.snapshotState();
+        BalanceDelta calm = swap(entryKey, true, -1e15, "");
+        vm.revertToState(snapshot);
+        hook.postAttestation(a, sig);
+        BalanceDelta herding = swap(entryKey, true, -1e15, "");
+        // Same input, 1% LP fee instead of 0.05%: the swapper receives less.
+        assertLt(herding.amount1(), calm.amount1());
+    }
+
+    function test_ExecuteEntropyBackrun_RejectsOutsidersBadRoutesAndLosses() public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+
+        vm.prank(makeAddr("not the vault"));
+        vm.expectRevert(EntropyRebateHook.NotVault.selector);
+        hook.executeEntropyBackrun(AGENT, SPEND, abi.encode(_route(), a, sig));
+
+        vm.expectRevert(EntropyRebateHook.InvalidRoute.selector);
+        hook.executeEntropyBackrun(AGENT, SPEND, abi.encode(EntropyRebateHook.BackrunRoute(entryKey, entryKey), a, sig));
+
+        // Backwards: buy token1 where it is fair, sell where it was dumped. Loses, so nothing executes.
+        vm.expectPartialRevert(EntropyRebateHook.NoBackrunProfit.selector);
+        hook.executeEntropyBackrun(AGENT, SPEND, abi.encode(EntropyRebateHook.BackrunRoute(exitKey, entryKey), a, sig));
+        assertEq(currency0.balanceOf(address(hook)), 0);
+    }
+
+    function test_DisabledCallbacks_Revert() public {
+        vm.expectRevert(EntropyRebateHook.HookNotImplemented.selector);
+        hook.afterSwap(address(this), entryKey, SwapParams(true, -1, MIN_PRICE_LIMIT), BalanceDelta.wrap(0), "");
+        vm.expectRevert(EntropyRebateHook.HookNotImplemented.selector);
+        hook.beforeInitialize(address(this), entryKey, SQRT_PRICE_1_1);
+        Hooks.Permissions memory p = hook.getHookPermissions();
+        assertTrue(p.beforeSwap);
+        assertFalse(p.afterSwap || p.beforeInitialize || p.beforeAddLiquidity || p.beforeDonate);
+    }
+}
