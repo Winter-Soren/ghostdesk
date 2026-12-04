@@ -1,0 +1,94 @@
+import { EntropyReport, QUANTUM, WOTS, type Hex, type LeafPolicy, type Matrix4 } from "@ghostdesk/shared";
+import vector from "@ghostdesk/shared/wots-test-vector.json" with { type: "json" };
+import { keccak256, toHex } from "viem";
+import { describe, expect, it } from "vitest";
+import { loadQuantumCore } from "./node";
+
+const q = await loadQuantumCore();
+const tag = (s: string) => keccak256(toHex(s));
+
+// Same fixture as `wots.rs` `fixture()`, so the wasm build must reproduce the native vector byte for byte.
+const seed = tag("ghostdesk:wots-test-vector:v1");
+const target = `0x${tag("ghostdesk:test-target").slice(26)}` as Hex;
+const policies: LeafPolicy[] = Array.from({ length: WOTS.LEAVES }, (_, i) => ({
+  maxSpendUsdc: String(5_000_000 + i),
+  allowedTarget: target,
+  expiry: 1_900_000_000 + i,
+}));
+const message = tag("ghostdesk:test-intent");
+
+const real = (d: number[]): Matrix4 => d.map((x, i) => d.map((_, j) => (i === j ? [x, 0] : [0, 0])));
+
+describe("WasmQuantumCore WOTS+ matches the native Rust vector", () => {
+  it("rebuilds the vault root and all 64 leaves", async () => {
+    expect(seed).toBe(vector.masterSeed);
+    const vault = await q.buildWotsVault(seed, vector.agentId, policies);
+    expect(vault.root).toBe(vector.root);
+    expect(vault.leaves).toEqual(vector.leaves);
+  });
+
+  it("signs exactly the vector signature and proof, and verifies it", async () => {
+    const sig = await q.wotsSign(seed, vector.agentId, policies, vector.leafIndex, message);
+    expect(sig).toEqual({ signature: vector.signature, proof: vector.proof });
+    const policy = policies[vector.leafIndex]!;
+    expect(await q.wotsVerify(vector.root as Hex, vector.agentId, vector.leafIndex, policy, message, sig)).toBe(true);
+  });
+
+  it("rejects a different message, leaf, policy or short proof", async () => {
+    const sig = { signature: vector.signature as Hex, proof: vector.proof as Hex[] };
+    const root = vector.root as Hex;
+    const { agentId, leafIndex } = vector;
+    const policy = policies[leafIndex]!;
+    expect(await q.wotsVerify(root, agentId, leafIndex, policy, tag("other"), sig)).toBe(false);
+    expect(await q.wotsVerify(root, agentId, leafIndex + 1, policy, message, sig)).toBe(false);
+    expect(await q.wotsVerify(root, agentId, leafIndex, { ...policy, maxSpendUsdc: "1" }, message, sig)).toBe(false);
+    expect(await q.wotsVerify(root, agentId, leafIndex, policy, message, { ...sig, proof: sig.proof.slice(1) })).toBe(false);
+  });
+
+  it("refuses malformed input at the boundary", async () => {
+    await expect(q.buildWotsVault("0x1234", 7, policies)).rejects.toThrow();
+    await expect(q.buildWotsVault(seed, 2 ** 32, policies)).rejects.toThrow();
+    await expect(q.buildWotsVault(seed, 7, policies.slice(1))).rejects.toThrow(/64 policies/);
+    await expect(q.wotsSign(seed, 7, policies, WOTS.LEAVES, message)).rejects.toThrow();
+    const overflow = { ...policies[0]!, maxSpendUsdc: (2n ** 128n).toString() };
+    await expect(q.buildWotsVault(seed, 7, [overflow, ...policies.slice(1)])).rejects.toThrow();
+  });
+});
+
+describe("WasmQuantumCore density, MPS and photon", () => {
+  it("gives ln 4 and no coherence for the maximally mixed state", async () => {
+    const r = EntropyReport.parse(await q.entropy(real([1, 2, 3, 4]), 0));
+    expect(r.entropy).toBeCloseTo(QUANTUM.MAX_ENTROPY, 12);
+    expect(r.coherenceGap).toBeCloseTo(0, 12);
+    expect(BigInt(r.entropyWad)).toBe(1_386_294_361_119_890_688n);
+  });
+
+  it("collapses onto a 2-dim subspace: S = ln 2", async () => {
+    const r = await q.ludersCollapse(real([1, 2, 3, 4]), 0, real([1, 1, 0, 0]));
+    expect(r.entropy).toBeCloseTo(Math.log(2), 12);
+  });
+
+  it("rejects a non-Hermitian Hamiltonian", async () => {
+    const h = real([1, 2, 3, 4]).map((row) => [...row]);
+    h[0]![1] = [1, 0];
+    await expect(q.entropy(h, 1)).rejects.toThrow(/NotHermitian/);
+  });
+
+  it("scores MPS risk in 0..100 with a bytes32 commitment", async () => {
+    const f = { swapSizeNorm: 0.5, poolImbalance: 0.2, entropy: 1, coherenceGap: 0.1 };
+    const r = await q.mpsRisk(f);
+    expect(r.toxicityScore).toBeGreaterThanOrEqual(0);
+    expect(r.toxicityScore).toBeLessThanOrEqual(QUANTUM.TOXICITY_MAX);
+    expect(r.mpsCommitmentHash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(await q.mpsRisk(f)).toEqual(r);
+  });
+
+  it("extracts a seed from a high-entropy frame and fails closed on a flat one", async () => {
+    const frame = new Uint8Array(4096);
+    for (let i = 0; i < frame.length; i += 32) frame.set(keccak256(toHex(`frame:${i}`), "bytes"), i);
+    const s = await q.extractPhotonSeed(frame);
+    expect(s.masterSeed).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(s.minEntropyBits).toBeGreaterThan(384);
+    await expect(q.extractPhotonSeed(new Uint8Array(4096))).rejects.toThrow(/InsufficientEntropy/);
+  });
+});

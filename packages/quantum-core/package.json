@@ -1,0 +1,26 @@
+{
+  "name": "@ghostdesk/quantum-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "browser": "./src/browser.ts",
+      "default": "./src/node.ts"
+    }
+  },
+  "scripts": {
+    "build:wasm": "wasm-pack build ../../crates/quantum-core --target web --release --no-pack --out-dir ../../packages/quantum-core/wasm -- --features wasm && rm -f wasm/.gitignore",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ghostdesk/shared": "workspace:*",
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}
