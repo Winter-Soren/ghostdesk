@@ -22,6 +22,7 @@ ghost-desk/
 ├── packages/shared/          lead → frozen after M0  TS types, Zod schemas, constants, IQuantumCore, MockQuantumCore,
 │                                                     deployments.json (written by Deploy.s.sol), wots-test-vector.json (written by dev1 tests)
 ├── crates/quantum-core/      dev1  Rust: density matrix, S(ρ), Lüders, MPS risk, photon Toeplitz extractor, WOTS+ Merkle
+├── packages/quantum-core/    dev1  TS: wasm build of the crate as IQuantumCore (`loadQuantumCore`), EIP-712 qpuSigner
 ├── packages/contracts/       dev2  Foundry: ERC8004Registries, QAgentMerkleVault, WotsVerifier, EntropyRebateHook, Deploy.s.sol, FEEDBACK.md
 ├── packages/hedera-economy/  dev3  TS: account factory, x402 gateway router, HCS ledger, HTS payouts
 ├── packages/metabolic-core/  dev3  TS: 300–850 credit bureau, revolving credit, survival modes, mitosis, budget breaker
@@ -38,7 +39,8 @@ ghost-desk/
 | S(ρ), coherence gap, Lüders, wad fixed point | `crates/quantum-core/src/density.rs` | `IQuantumCore` (TS) |
 | MPS risk forward pass + `mpsCommitmentHash` | `crates/quantum-core/src/mps.rs` | `IQuantumCore` (TS) |
 | Photon Toeplitz seed extractor | `crates/quantum-core/src/photon.rs` | unit tests |
-| WOTS+ sign/verify, policy leaves, Merkle proofs | `crates/quantum-core/src/wots.rs` | `packages/shared/wots-test-vector.json` → `WotsVerifier.sol` |
+| WOTS+ sign/verify, policy leaves, Merkle proofs | `crates/quantum-core/src/wots.rs` | `packages/shared/wots-test-vector.json` → `WotsVerifier.sol` and the wasm build |
+| qpuSigner key + EIP-712 `EntropyAttestation` domain | `packages/quantum-core/src/qpu-signer.ts` | `packages/quantum-core/qpu-attestation-test-vector.json` → `EntropyRebateHook.sol` |
 | Rebate bps from entropy (8000 → 9500) | `EntropyRebateHook.computeRebateBps` | forge tests |
 | Credit score, ROI gate, survival modes | `packages/metabolic-core` | unit tests |
 | Constants (WOTS params, tiers, budget, bps…) | `packages/shared/src/constants.ts` | Rust/Solidity tests assert the same values |
@@ -77,7 +79,7 @@ To change any of these, change the owner's implementation and its vector or test
 
 | Lane | Branch | Owns |
 |---|---|---|
-| dev1 | `dev1/quantum-core` | `crates/quantum-core` (Rust → `wasm-pack` + `napi-rs`) |
+| dev1 | `dev1/quantum-core` | `crates/quantum-core` (Rust → `wasm-pack`), `packages/quantum-core` |
 | dev2 | `dev2/contracts` | `packages/contracts` |
 | dev3 | `dev3/hedera-metabolic` | `packages/hedera-economy`, `packages/metabolic-core` |
 | dev4 | `dev4/ens-ceo-ui` | `packages/ens-fleet`, `apps/ceo-daemon`, `apps/web` |

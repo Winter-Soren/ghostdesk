@@ -6,7 +6,7 @@ Tick only boxes inside **your own lane section**, in the same PR that lands the 
 | Milestone | Owner | Branch | Gate |
 |---|---|---|---|
 | **M0** workspace + `packages/shared` | lead | `main` | `pnpm typecheck` + `pnpm test` green |
-| **M1** `crates/quantum-core` | dev1 | `dev1/quantum-core` | `cargo test --workspace` green, `wots-test-vector.json` committed |
+| **M1** `crates/quantum-core` + `packages/quantum-core` | dev1 | `dev1/quantum-core` | `cargo test --workspace` + `pnpm test` green, both test vectors committed |
 | **M2** `packages/contracts` | dev2 | `dev2/contracts` | `forge test -vvv` green, Base Sepolia deploy writes `deployments.json` |
 | **M3** `packages/hedera-economy` + `packages/metabolic-core` | dev3 | `dev3/hedera-metabolic` | real x402 payment + HCS receipt on HashScan |
 | **M4** `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` | dev4 | `dev4/ens-ceo-ui` | live spawn → guillotine → clone freeze on the terminal |
@@ -23,7 +23,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 | root config, `packages/shared/src/**` | lead until M0 is merged, then frozen (changes need a `docs:` PR acked by all 4) |
 | `packages/shared/deployments.json` | written only by dev2's `Deploy.s.sol` |
 | `packages/shared/wots-test-vector.json` | written only by dev1's `writes_wots_test_vector` test |
-| `crates/quantum-core/**` | dev1 |
+| `crates/quantum-core/**`, `packages/quantum-core/**` | dev1 |
 | `packages/contracts/**` | dev2 |
 | `packages/hedera-economy/**`, `packages/metabolic-core/**` | dev3 |
 | `packages/ens-fleet/**`, `apps/ceo-daemon/**`, `apps/web/**` | dev4 (dev3 asks dev4 to add `ceo-daemon` deps) |
@@ -46,8 +46,8 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 - [x] **M1.2** MPS risk: 2-site χ = 4, 24 params → `toxicityScore` 0..100 + `mpsCommitmentHash` (`keccak256(abi.encode(int256[24], uint256[4], uint256))`).
 - [x] **M1.3** photon extractor: frame bytes → Fano factor, MCV min-entropy, 256 × 2048 GF(2) Toeplitz → 32-byte `masterSeed`. Fails closed below the entropy floor.
 - [x] **M1.4** WOTS+ (w = 16, L = 67, 2,144-byte sig) + 64-leaf policy Merkle tree + 6-sibling proofs. Test `writes_wots_test_vector` writes `packages/shared/wots-test-vector.json`. **→ dev2 M2.3**
-- [ ] **M1.5** bindings: `wasm-pack` (browser Photon Genesis, Node via `--target nodejs`) and `napi-rs`, implementing `IQuantumCore` from `@ghostdesk/shared`. **→ dev4 M4.4, M4.7**
-- [ ] **M1.6** QPU signer service route: sign `(entropyWad, relativeEntWad, toxicityScore, mpsCommitmentHash, timestamp)` with `qpuSigner`. **← needs M2.5 EIP-712 domain**
+- [x] **M1.5** bindings: one `wasm-pack --target web` build for the browser and Node, wrapped by `@ghostdesk/quantum-core` (`packages/quantum-core`) as `WasmQuantumCore implements IQuantumCore`. napi-rs was dropped: wasm is fast enough ([decision 003](docs/decisions/003-quantum-core-wasm-bindings-and-qpu-signer.md)). The wasm build reproduces `wots-test-vector.json` byte for byte. **→ dev4 M4.4, M4.7**
+- [x] **M1.6** qpuSigner: `@ghostdesk/quantum-core/qpu-signer` signs `(entropyWad, relativeEntWad, toxicityScore, mpsCommitmentHash, timestamp)` as EIP-712 `EntropyAttestation` with the domain proposed in decision 003, and writes `qpu-attestation-test-vector.json`. **→ dev2 M2.5 mirrors the domain; dev3 M3.4 mounts it on `/entropy-collapse`**
 
 ---
 ---
@@ -104,11 +104,12 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 |---|---|---|
 | lead → all | M0 frozen types + `MockQuantumCore` | Dec 5 |
 | dev1 → dev2 | `wots-test-vector.json` (M1.4) | Dec 5 |
-| dev1 → dev3, dev4 | wasm/napi bindings implementing `IQuantumCore` (M1.5) | Dec 6 |
+| dev1 → dev3, dev4 | wasm bindings implementing `IQuantumCore` (M1.5): `await loadQuantumCore()` from `@ghostdesk/quantum-core` | ✅ Dec 5 |
+| dev1 → dev2 | EIP-712 attestation domain + `qpu-attestation-test-vector.json` (M1.6) | ✅ Dec 5 |
 | dev2 → all | `deployments.json` on Base Sepolia (M2.6) | Dec 7 |
 | dev3 → dev4 | `createX402GatewayRouter`, account factory, HCS publisher | Dec 7 |
 
 ## If time runs short (cut in this order)
 
-1. Mitosis → 2. revolving credit lines (keep the score) → 3. Validation registry (keep Identity) → 4. live webcam (keep a pre-captured frame) → 5. napi (keep wasm `--target nodejs`).
+1. Mitosis → 2. revolving credit lines (keep the score) → 3. Validation registry (keep Identity) → 4. live webcam (keep a pre-captured frame).
 **Never cut:** the 3-secret bootstrap, a real x402 payment, the v4 rebate hook, the ENS guillotine + respawn, WOTS clone freeze.

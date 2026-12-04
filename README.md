@@ -30,7 +30,8 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 | Module | Stack | Responsibility |
 | :--- | :--- | :--- |
 | `packages/shared` | TypeScript + Zod | Frozen cross-module types, `IQuantumCore` interface, auto-generated `deployments.json` loader |
-| `crates/quantum-core` | Rust (`wasm-pack` + `napi-rs`) | `nalgebra` density matrix & $S(\rho)$, Lüders collapse, MPS ($\chi=4$) risk pass, Toeplitz extractor, WOTS+ Merkle tree |
+| `crates/quantum-core` | Rust → `wasm-pack` | `nalgebra` density matrix & $S(\rho)$, Lüders collapse, MPS ($\chi=4$) risk pass, Toeplitz extractor, WOTS+ Merkle tree |
+| `packages/quantum-core` | TypeScript + wasm (`viem`) | `loadQuantumCore()`: the real `IQuantumCore` in browser and Node; EIP-712 `qpuSigner` for entropy attestations |
 | `packages/contracts` | Solidity `0.8.26` (Foundry) | `EntropyRebateHook.sol`, `QAgentMerkleVault.sol`, `WotsVerifier.sol`, `ERC8004Registries.sol` |
 | `packages/hedera-economy` | TypeScript (`@x402/hedera`) | Dynamic Hedera account factory, mounted `x402` metering gateway router, HCS ledger |
 | `packages/metabolic-core` | TypeScript | Self-funded heartbeat, ROI gate, 300–850 Credit Bureau, revolving credit lines, mitosis, hard budget circuit breaker |
@@ -48,7 +49,7 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 | :--- | :--- | :--- | :---: | :--- |
 | **Init** | Repo playbook (`AGENTS.md`, `TASKS.md`, `.env.example`, base `README.md`) | Lead | ✅ Done | Workflow audit + [decision 001](docs/decisions/001-rename-to-ghost-desk.md) |
 | **M0** | Monorepo workspaces + `packages/shared` (Frozen Types & Mock Core) | Lead | ✅ Done | `pnpm typecheck` clean · `pnpm test` 7/7 passed |
-| **M1** | `crates/quantum-core` (Density Matrix, MPS, Toeplitz, WOTS+) | Dev 1 | ✅ Done | `cargo test` 21/21, fmt + clippy clean · release (Apple M4): Gibbs + S(ρ) + D 1.2 µs, Lüders 0.62 µs, MPS 0.26 µs, photon seed 3.1 µs, 64-leaf WOTS+ vault 2.0 ms (10 cores), sign 0.08 ms / verify 0.07 ms · [`wots-test-vector.json`](packages/shared/wots-test-vector.json) cross-checked with `cast` · wasm/napi bindings pending (M1.5) |
+| **M1** | `crates/quantum-core` (Density Matrix, MPS, Toeplitz, WOTS+) + `packages/quantum-core` (wasm `IQuantumCore`, qpuSigner) | Dev 1 | ✅ Done | `cargo test` 21/21, fmt + clippy clean · release (Apple M4): Gibbs + S(ρ) + D 1.2 µs, Lüders 0.62 µs, MPS 0.26 µs, photon seed 3.1 µs, 64-leaf WOTS+ vault 2.0 ms (10 cores), sign 0.08 ms / verify 0.07 ms · [`wots-test-vector.json`](packages/shared/wots-test-vector.json) cross-checked with `cast` · **M1.5** wasm bindings (`@ghostdesk/quantum-core`, 122 KB): `pnpm test` 12/12, wasm reproduces the native WOTS+ vector byte for byte; Node 22: entropy 4 µs, vault 13 ms, verify 0.085 ms · **M1.6** EIP-712 qpuSigner + [`qpu-attestation-test-vector.json`](packages/quantum-core/qpu-attestation-test-vector.json), digest recomputed with `cast` · napi-rs dropped ([decision 003](docs/decisions/003-quantum-core-wasm-bindings-and-qpu-signer.md)) |
 | **M2** | `packages/contracts` (Hook, WOTS+ Vault, ERC-8004, `Deploy.s.sol`) | Dev 2 | ⬜ Pending | `forge test -vvv` |
 | **M3** | `packages/hedera-economy` + `packages/metabolic-core` (`x402`, Credit Bureau) | Dev 3 | ⬜ Pending | Hedera `x402` + HCS receipts |
 | **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` (Terminal UI) | Dev 4 | ⬜ Pending | Live Spawn + Guillotine + Clone Freeze |
@@ -79,11 +80,12 @@ cp .env.example .env
 # Populate: CEO_EVM_PRIVATE_KEY, CEO_HEDERA_ACCOUNT_ID, CEO_HEDERA_PRIVATE_KEY
 
 pnpm install
-pnpm typecheck && pnpm test     # frozen types, Zod schemas, MockQuantumCore
+pnpm typecheck && pnpm test     # shared types + schemas, wasm quantum core, qpuSigner (writes its test vector)
 pnpm verify:hygiene             # staged diff: no private keys or hardcoded addresses
 
 (cd crates && cargo test --workspace)          # quantum-core; regenerates packages/shared/wots-test-vector.json
 (cd crates && cargo run --release -p quantum-core --example bench)   # timings in the tracker above
+pnpm --filter @ghostdesk/quantum-core build:wasm   # after any Rust change: rebuild the committed wasm (needs wasm-pack)
 ```
 
 ---
