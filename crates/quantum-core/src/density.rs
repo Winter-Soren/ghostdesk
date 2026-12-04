@@ -17,25 +17,126 @@ const EPS: f64 = 1e-9;
 /// Eigenvalues below this are treated as exactly zero (0·ln 0 = 0).
 const ZERO_EIG: f64 = 1e-15;
 
+/// Integer wad, as Solidity sees it.
+pub const WAD_U: u128 = 1_000_000_000_000_000_000;
+/// ⌊ln 4 · 1e18⌋. `to_wad(ln 4)` rounds through f64 to …688, so wad entropy clamps here.
+pub const LN_4_WAD: u128 = 1_386_294_361_119_890_618;
+/// `beforeSwap` dynamic fee: 500 pips (0.05%) at max entropy up to 10,000 (1.00%) at collapse.
+pub const BASE_FEE_PIPS: u32 = 500;
+pub const FEE_SPAN_PIPS: u32 = 9_500;
+/// Verified AAA/AA agents pay fee / 2.
+pub const PRIME_FEE_DIVISOR: u32 = 2;
+/// `afterSwap` LP rebate: 80% at max entropy up to 95% at collapse.
+pub const BASE_REBATE_BPS: u32 = 8_000;
+pub const REBATE_SPAN_BPS: u32 = 1_500;
+/// Pre-crash alert fires when herding shows: coherence gap above or entropy below these (nats).
+pub const ALERT_COHERENCE_GAP: f64 = 0.25;
+pub const ALERT_ENTROPY: f64 = 0.65;
+/// Off-diagonal order-flow coupling magnitude is clamped to this.
+pub const MAX_ORDER_FLOW_CORR: f64 = 2.5;
+/// Keeps `ln(|imbalance| + ε)` finite for a perfectly balanced pool.
+const IMBALANCE_FLOOR: f64 = 0.01;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DensityError {
     NotHermitian,
+    NonFiniteMarket,
     InvalidBeta,
     NotDensityMatrix,
     NotProjector,
     ZeroProbability,
 }
 
+/// `EntropyRebateHook` parameters, all integer math on `entropy_wad` so Solidity reproduces
+/// them exactly from the attested value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HookFees {
+    /// 1 − S/ln 4 in wad: 0 when flow is maximally mixed, 1e18 when fully collapsed.
+    pub collapse_ratio_wad: u128,
+    pub dynamic_fee_pips: u32,
+    pub prime_fee_pips: u32,
+    pub rebate_bps: u32,
+}
+
+/// Same arithmetic, same truncation order as the Solidity hook.
+pub fn hook_fees(entropy_wad: u128) -> HookFees {
+    let s = entropy_wad.min(LN_4_WAD);
+    let collapse_ratio_wad = WAD_U - s * WAD_U / LN_4_WAD;
+    // ≤ 9,500 and ≤ 1,500 respectively, so the casts cannot truncate.
+    let dynamic_fee_pips =
+        BASE_FEE_PIPS + (u128::from(FEE_SPAN_PIPS) * collapse_ratio_wad / WAD_U) as u32;
+    HookFees {
+        collapse_ratio_wad,
+        dynamic_fee_pips,
+        prime_fee_pips: dynamic_fee_pips / PRIME_FEE_DIVISOR,
+        rebate_bps: BASE_REBATE_BPS
+            + (u128::from(REBATE_SPAN_BPS) * collapse_ratio_wad / WAD_U) as u32,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EntropyReport {
+    pub rho: Mat4,
+    /// Spectrum of ρ (Gibbs weights), in eigensolver order.
+    pub eigenvalues: [f64; DIM],
     /// von Neumann entropy S(ρ), 0..=ln 4
     pub entropy: f64,
     /// Shannon entropy of diag(ρ)
     pub shannon: f64,
     /// D(ρ‖ρ_diag) = shannon − entropy, ≥ 0 (Klein)
     pub coherence_gap: f64,
+    /// S in wad, clamped to `LN_4_WAD`.
     pub entropy_wad: u128,
     pub relative_ent_wad: u128,
+    pub pre_crash_alert: bool,
+    pub fees: HookFees,
+}
+
+/// Market observation for the four tracked books
+/// `[ETH/USDC v4, WBTC/USDC, HBAR/USDC (HTS), toxic-flow regime]`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MarketState {
+    pub pool_imbalances: [f64; DIM],
+    /// Lead-lag coupling magnitude κ_ij, clamped to 0..=2.5. Only i < j is read.
+    pub order_flow_corr: [[f64; DIM]; DIM],
+    /// Lead-lag phase θ_ij in radians. Only i < j is read.
+    pub order_flow_phase: [[f64; DIM]; DIM],
+    /// Liquidity temperature b > 0; ρ ∝ e^{−H'/b} with H' = −H.
+    pub liquidity_temp_b: f64,
+}
+
+/// H_ii = −ln(|imbalance_i| + 0.01), H_ij = κ_ij e^{iθ_ij}, H_ji = conj(H_ij).
+pub fn market_hamiltonian(m: &MarketState) -> Result<Mat4, DensityError> {
+    let finite = m.pool_imbalances.iter().all(|x| x.is_finite())
+        && m.order_flow_corr.iter().flatten().all(|x| x.is_finite())
+        && m.order_flow_phase.iter().flatten().all(|x| x.is_finite());
+    if !finite {
+        return Err(DensityError::NonFiniteMarket);
+    }
+    Ok(Mat4::from_fn(|i, j| match i.cmp(&j) {
+        std::cmp::Ordering::Equal => {
+            C64::new(-(m.pool_imbalances[i].abs() + IMBALANCE_FLOOR).ln(), 0.0)
+        }
+        std::cmp::Ordering::Less => C64::from_polar(
+            m.order_flow_corr[i][j].clamp(0.0, MAX_ORDER_FLOW_CORR),
+            m.order_flow_phase[i][j],
+        ),
+        std::cmp::Ordering::Greater => C64::from_polar(
+            m.order_flow_corr[j][i].clamp(0.0, MAX_ORDER_FLOW_CORR),
+            m.order_flow_phase[j][i],
+        )
+        .conj(),
+    }))
+}
+
+/// p_k = e^{λ_k/b} / Σ e^{λ_j/b}: the Gibbs state of −H at β = 1/b, so it reuses the
+/// overflow-safe spectrum shift in `gibbs_state`.
+pub fn market_state(m: &MarketState) -> Result<Mat4, DensityError> {
+    let b = m.liquidity_temp_b;
+    if !b.is_finite() || b <= 0.0 {
+        return Err(DensityError::InvalidBeta);
+    }
+    gibbs_state(&(-market_hamiltonian(m)?), 1.0 / b)
 }
 
 /// ln 4: the entropy of the maximally mixed 4×4 state.
@@ -109,12 +210,18 @@ pub fn analyze(rho: &Mat4) -> EntropyReport {
     let entropy = von_neumann_entropy(rho);
     let shannon = shannon_diagonal(rho);
     let coherence_gap = (shannon - entropy).max(0.0);
+    let entropy_wad = to_wad(entropy).min(LN_4_WAD);
+    let eig = rho.symmetric_eigenvalues();
     EntropyReport {
+        rho: *rho,
+        eigenvalues: [eig[0], eig[1], eig[2], eig[3]],
         entropy,
         shannon,
         coherence_gap,
-        entropy_wad: to_wad(entropy),
+        entropy_wad,
         relative_ent_wad: to_wad(coherence_gap),
+        pre_crash_alert: coherence_gap > ALERT_COHERENCE_GAP || entropy < ALERT_ENTROPY,
+        fees: hook_fees(entropy_wad),
     }
 }
 
@@ -180,6 +287,118 @@ mod tests {
         let cold = analyze(&gibbs_state(&diag_hamiltonian([0.0, 1.0, 2.0, 3.0]), 200.0).unwrap());
         assert!(cold.entropy < 1e-12);
         assert_eq!(to_wad(max_entropy()), 1_386_294_361_119_890_688);
+        assert_eq!(
+            analyze(&gibbs_state(&h, 0.0).unwrap()).entropy_wad,
+            LN_4_WAD
+        );
+    }
+
+    #[test]
+    fn ln4_wad_is_the_floor_of_ln4() {
+        // ln 4 = 1.386294361119890618834464242916…
+        assert_eq!(LN_4_WAD, 1_386_294_361_119_890_618);
+    }
+
+    #[test]
+    fn hook_fees_span_calm_to_collapse_with_integer_truncation() {
+        let calm = hook_fees(LN_4_WAD);
+        assert_eq!(
+            (
+                calm.collapse_ratio_wad,
+                calm.dynamic_fee_pips,
+                calm.prime_fee_pips,
+                calm.rebate_bps
+            ),
+            (0, 500, 250, 8_000)
+        );
+        let crash = hook_fees(0);
+        assert_eq!(
+            (
+                crash.collapse_ratio_wad,
+                crash.dynamic_fee_pips,
+                crash.prime_fee_pips,
+                crash.rebate_bps
+            ),
+            (WAD_U, 10_000, 5_000, 9_500)
+        );
+        // Above ln 4 clamps instead of underflowing.
+        assert_eq!(hook_fees(u128::MAX), calm);
+        // Half collapse: 1e18 − ⌊(LN4/2)·1e18 / LN4⌋ = 5e17 exactly (LN_4_WAD is even).
+        let half = hook_fees(LN_4_WAD / 2);
+        assert_eq!(
+            (
+                half.collapse_ratio_wad,
+                half.dynamic_fee_pips,
+                half.rebate_bps
+            ),
+            (WAD_U / 2, 5_250, 8_750)
+        );
+        // One wad-unit below max: ratio rounds up by truncation of the subtrahend.
+        assert_eq!(hook_fees(LN_4_WAD - 1).collapse_ratio_wad, 1);
+        // Monotone: lower entropy never lowers the rebate.
+        let mut prev = hook_fees(LN_4_WAD);
+        for k in (0..=100u128).rev() {
+            let f = hook_fees(LN_4_WAD * k / 100);
+            assert!(f.rebate_bps >= prev.rebate_bps && f.dynamic_fee_pips >= prev.dynamic_fee_pips);
+            prev = f;
+        }
+    }
+
+    fn market(imbalance: f64, corr: f64) -> MarketState {
+        let mut c = [[0.0; DIM]; DIM];
+        let mut phase = [[0.0; DIM]; DIM];
+        for i in 0..DIM {
+            for j in i + 1..DIM {
+                c[i][j] = corr;
+                phase[i][j] = 0.3 * (i + j) as f64;
+            }
+        }
+        MarketState {
+            pool_imbalances: [imbalance; DIM],
+            order_flow_corr: c,
+            order_flow_phase: phase,
+            liquidity_temp_b: 1.0,
+        }
+    }
+
+    #[test]
+    fn market_hamiltonian_is_hermitian_with_log_imbalance_diagonal() {
+        let mut m = market(0.2, 9.0);
+        m.order_flow_phase[0][3] = 1.1;
+        let h = market_hamiltonian(&m).unwrap();
+        assert!(is_hermitian(&h));
+        assert!((h[(0, 0)].re + 0.21f64.ln()).abs() < 1e-15);
+        // κ clamps to 2.5; the lower triangle is the conjugate.
+        assert!((h[(0, 3)] - C64::from_polar(2.5, 1.1)).norm() < 1e-15);
+        assert_eq!(h[(3, 0)], h[(0, 3)].conj());
+        validate_density(&market_state(&m).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn uncorrelated_balanced_flow_is_calm_and_herding_raises_the_alert() {
+        let calm = analyze(&market_state(&market(0.0, 0.0)).unwrap());
+        assert!((calm.entropy - max_entropy()).abs() < 1e-12);
+        assert!(!calm.pre_crash_alert);
+        assert_eq!(calm.fees.rebate_bps, BASE_REBATE_BPS);
+        let herd = analyze(&market_state(&market(0.0, 2.5)).unwrap());
+        assert!(
+            herd.pre_crash_alert,
+            "S = {}, D = {}",
+            herd.entropy, herd.coherence_gap
+        );
+        assert!(herd.fees.rebate_bps > calm.fees.rebate_bps);
+        let p: f64 = herd.eigenvalues.iter().sum();
+        assert!((p - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn market_state_rejects_bad_temperature_and_non_finite_input() {
+        let mut m = market(0.1, 1.0);
+        m.liquidity_temp_b = 0.0;
+        assert_eq!(market_state(&m), Err(DensityError::InvalidBeta));
+        let mut m = market(0.1, 1.0);
+        m.order_flow_phase[1][2] = f64::INFINITY;
+        assert_eq!(market_state(&m), Err(DensityError::NonFiniteMarket));
     }
 
     #[test]
