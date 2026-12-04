@@ -7,7 +7,8 @@
     ".": {
       "browser": "./src/browser.ts",
       "default": "./src/node.ts"
-    }
+    },
+    "./qpu-signer": "./src/qpu-signer.ts"
   },
   "scripts": {
     "build:wasm": "wasm-pack build ../../crates/quantum-core --target web --release --no-pack --out-dir ../../packages/quantum-core/wasm -- --features wasm && rm -f wasm/.gitignore",
