@@ -8,7 +8,7 @@ keystore/
 
 # ── Runtime state (minted worker keys, Hedera fleet IDs, topic IDs) ──
 # Written by the CEO daemon at genesis. Never committed.
-.ghostshell/
+.blackice/
 
 # ── Local-chain deploy output (anvil / hardhat chain 31337) ────
 deployments/31337.json
@@ -35,7 +35,7 @@ coverage/
 npm-debug.log*
 pnpm-debug.log*
 
-# ── Scratch / reference clones ─────────────────────────────────
+# ── Scratch pad ─────────────────────────────────
 tmp/
 *.bak
 *.bak-*
