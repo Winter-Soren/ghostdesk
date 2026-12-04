@@ -3,6 +3,8 @@
 //! Every public function takes and returns plain numbers and byte arrays, so the
 //! `wasm-pack` (browser) and `napi-rs` (Node) bindings in M1.5 stay thin wrappers.
 
+pub mod density;
+
 use tiny_keccak::{Hasher, Keccak};
 
 /// Keccak-256 over the concatenation of `parts` (Ethereum's `keccak256(abi.encodePacked(...))`).
@@ -24,4 +26,22 @@ pub fn to_hex(bytes: &[u8]) -> String {
         s.push_str(&format!("{b:02x}"));
     }
     s
+}
+
+#[cfg(test)]
+pub(crate) mod testutil {
+    /// Deterministic PCG-style generator for reproducible "random" test inputs.
+    pub struct Lcg(pub u64);
+    impl Lcg {
+        pub fn next_u64(&mut self) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            self.0 ^ (self.0 >> 29)
+        }
+        pub fn unit(&mut self) -> f64 {
+            (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
 }
