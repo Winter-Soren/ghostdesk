@@ -1,11 +1,13 @@
 //! ghost-desk `quantum-core`: pure math, no I/O, no Web3/Hedera/ENS.
 //!
 //! Every public function takes and returns plain numbers and byte arrays, so the
-//! `wasm-pack` (browser) and `napi-rs` (Node) bindings in M1.5 stay thin wrappers.
+//! `wasm` bindings (browser and Node, see `src/wasm.rs`) stay thin wrappers.
 
 pub mod density;
 pub mod mps;
 pub mod photon;
+#[cfg(feature = "wasm")]
+pub mod wasm;
 pub mod wots;
 
 use sha3::{Digest, Keccak256};
