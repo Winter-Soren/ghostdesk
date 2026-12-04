@@ -60,7 +60,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 - [x] **M2.4** `QAgentMerkleVault.sol`: `executeWithWots()`, leaf burn bitmap, `agentUsdcBalance[agentId]`, clone-replay freeze, guillotine sweep. Tests `test_CloneReplay_FreezesVault`, `test_Guillotine_BurnsLeavesAndSweeps`.
 - [x] **M2.5** `EntropyRebateHook.sol`: `computeRebateBps` 8000 → 9500 as entropy drops, `qpuSigner` attestation check (stale → base), `executeEntropyBackrun()`, `MevRebated` event. Test `test_RebateHook_ScalesFrom80To95Percent`.
 - [ ] **M2.6** `Deploy.s.sol`: CREATE2 hook mining, derives `qpuSigner` from the CEO key, writes `packages/shared/deployments.json`. Update the README deployments table. *Script and tests done; fork dry run passes. Open: the Base Sepolia broadcast (needs `CEO_EVM_PRIVATE_KEY` funded with Base Sepolia ETH).*
-- [ ] **M2.7** `FEEDBACK.md` (Uniswap prize requirement) + gas snapshot.
+- [x] **M2.7** `FEEDBACK.md` (Uniswap prize requirement) + gas snapshot.
 
 ---
 ---
