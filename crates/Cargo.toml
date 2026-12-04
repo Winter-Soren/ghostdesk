@@ -5,3 +5,8 @@ members = ["quantum-core"]
 [workspace.package]
 edition = "2024"
 license = "MIT"
+
+# One codegen unit + LTO lets nalgebra and sha3 inline across crates; also shrinks the wasm.
+[profile.release]
+lto = "fat"
+codegen-units = 1
