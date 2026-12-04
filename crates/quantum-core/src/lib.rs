@@ -31,9 +31,9 @@ pub fn to_hex(bytes: &[u8]) -> String {
     s
 }
 
-#[cfg(test)]
+/// Deterministic, non-cryptographic generators for test inputs and the lab CMOS sample.
 pub(crate) mod testutil {
-    /// Deterministic PCG-style generator for reproducible "random" test inputs.
+    /// Deterministic PCG-style generator. Never use for keys or seeds.
     pub struct Lcg(pub u64);
     impl Lcg {
         pub fn next_u64(&mut self) -> u64 {
