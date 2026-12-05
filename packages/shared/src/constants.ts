@@ -228,6 +228,12 @@ export const DAEMON = {
   STRESS_DECAY: 0.25,
 } as const;
 
+/** Sibling micro-loans the epoch loop opens (decision 015 §4). */
+export const LOAN = {
+  /** Five epochs: a loan matures while the demo is still running. */
+  TERM_SEC: 60,
+} as const;
+
 /** The A-AMM RFQ bus: Prime (AAA/AA) workers quote a backrun before the deadline, else the plain v4 path runs. */
 export const RFQ = {
   WINDOW_MS: 60,
