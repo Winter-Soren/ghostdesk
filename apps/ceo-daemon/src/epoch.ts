@@ -36,7 +36,7 @@ export interface EpochDeps extends SpawnDeps {
   /** Ticks one live worker; the desk owns the runtimes. */
   tickWorker(agent: AgentRow, report: EntropyReport, market: MarketState): Promise<TickOutcome>;
   /** Real external spend so far (decision 015 §6). */
-  spendUsd(): { gasUsd: number; llmUsd: number };
+  spendUsd(): Promise<{ gasUsd: number; llmUsd: number }>;
   rng: Rng;
   epochMs: number;
   reportError(step: string, agentId: number | null, error: Error): void;
@@ -65,7 +65,7 @@ export async function runEpoch(d: EpochDeps): Promise<{ mode: BudgetMode; scored
   const { toxicityScore } = await d.quantum.mpsRisk({ swapSizeNorm: 0, poolImbalance: Math.min(1, Math.abs(market.poolImbalances[0])), entropy: report.entropy, coherenceGap: report.coherenceGap });
   d.bus.publish({ type: "ENTROPY_TICK", ts: d.nowSec(), report, toxicityScore });
 
-  const spend = d.spendUsd();
+  const spend = await d.spendUsd();
   const mode = budgetMode(spend.gasUsd, spend.llmUsd);
   if (mode === "ECO_DEMO") {
     const spentUsd = spend.gasUsd + spend.llmUsd;

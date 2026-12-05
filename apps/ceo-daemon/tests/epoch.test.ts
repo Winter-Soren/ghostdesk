@@ -25,7 +25,7 @@ async function firm(...genomes: AgentGenome[]) {
     ledger: { ...r.deps.ledger, clockSec: () => now },
     market: new MarketDesk(),
     tickWorker: async (a): Promise<TickOutcome> => (ticks.push(a.agentId), { kind: "IDLE", why: "ROLE" }),
-    spendUsd: () => ({ gasUsd: 0, llmUsd: spent }),
+    spendUsd: async () => ({ gasUsd: 0, llmUsd: spent }),
     rng: seededRng(7),
     epochMs: DAEMON.EPOCH_MS,
     reportError: (step, id, e) => errors.push(`${step}/${id}: ${e.message}`),

@@ -140,7 +140,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M4.8 | EVM gas relayer for `executeWithWots` (with `hookData` = `(agentId, salted requestHash)` per decision 011 §4), `CloneAttackFrozen` parsing from receipts | Web3 | M4.6, M2.10 | ✅ |
 | M4.9 | Clearing desk: `MevRebated` → capped HTS payout → HCS log with `evmTx` + `hederaTx`; idempotent by tx hash + log index | Web2+3 | M4.8, M3.13 | ✅ |
 | M4.10 | A-AMM RFQ bus: Prime (AAA/AA) workers quote over WS before a deadline; no quote → plain v4 path | Web2 | M4.5, M3.3 | ✅ |
-| M4.11 | Epoch loop: scoring, survival modes, contagion, guillotine + `gen2` respawn, scheduled-repayment defaults, Eco/Demo on breach | Web2+3 | M4.6, M4.3, M3.6, M3.14 | ⬜ |
+| M4.11 | Epoch loop: scoring, survival modes, contagion, guillotine + `gen2` respawn, scheduled-repayment defaults, Eco/Demo on breach | Web2+3 | M4.6, M4.3, M3.6, M3.14 | ✅ |
 | M4.12 | Control API: `/api/genesis/register-root`, `/api/agents/spawn`, `/api/chaos/whale-swap`, `/api/chaos/clone-attack`, dynamic `/.well-known/agent.json` | Web2+3 | M4.11, M4.8 | ⬜ |
 | M4.13 | Web adopts spec v2 in the sandbox: ΔS display, loan/refund/contagion tape rows from the v2 HCS types (AAA–D tiers and the new survival modes already moved in M0.4) | Web2 | M0.5 | ⬜ |
 | M4.14 | Web live mode: chaos buttons call the control API, HUD badges (hallucinations blocked, IL reserve), Mirror Node tape | Web2 | M4.12, M4.13 | ⬜ |
