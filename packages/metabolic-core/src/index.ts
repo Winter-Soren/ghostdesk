@@ -15,4 +15,12 @@ export {
 } from "./lending";
 export { budgetMode, mitosis, royaltyUsdc6, type BudgetMode, type MitosisSplit } from "./mitosis";
 export { mutateGenome, seededRng, type Rng } from "./mutation";
+export {
+  routeDecision,
+  ruleSystemOne,
+  type Route,
+  type SystemOne,
+  type SystemOneInput,
+  type SystemOneOutput,
+} from "./system-one";
 export { passesRoiGate, survivalMode, type SurvivalMode } from "./survival";

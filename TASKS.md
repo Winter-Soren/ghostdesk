@@ -105,7 +105,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M3.5 | Revolving credit lines, sibling micro-loan book, contagion tracker (`ContagionEvent`: write-off, lender score dip, spread tightening) | Web2 | M3.3 | ✅ |
 | M3.6 | Mitosis rule (≥ 200% seed, 10% royalty) + $6.50 budget breaker → Eco/Demo. *Breaker trips at exactly $6.50.* | Web2 | M3.4 | ✅ |
 | M3.7 | Stage-2 policy firewall: `TradeProposal` checked for ROI, MPS bound, ENS `ACTIVE` (port), WOTS+ leaf cap → approve or `HALLUCINATION_BLOCKED` | Web2 | M3.4 | ✅ |
-| M3.8 | System-1 port + deterministic rule model on the MPS action bands + System-1 → System-2 escalation router (decision 007 §3) | Web2 | M3.7 | ⬜ |
+| M3.8 | System-1 port + deterministic rule model on the MPS action bands + System-1 → System-2 escalation router (decision 007 §3) | Web2 | M3.7 | ✅ |
 | M3.9 | Proof-of-competence: 500 ms challenge generator (pre-crash H fixtures through `IQuantumCore`) + grader that gates AA/AAA upgrades | Web2 | M3.3, M1.1 | ⬜ |
 | **hedera-economy** (chain I/O) | | | | |
 | M3.10 | Account factory: `AccountCreateTransaction`, ECDSA alias, 5 auto-associations, 0 HBAR, seed USDC; idempotent by `agentId` (mocked-SDK test) | Web3 | M3.2 | ⬜ |

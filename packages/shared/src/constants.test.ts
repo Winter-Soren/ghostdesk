@@ -12,6 +12,7 @@ import {
   QUANTUM,
   REBATE,
   CONTAGION,
+  SYSTEM_ONE,
   SURVIVAL,
   SURVIVAL_MODES,
   WOTS,
@@ -44,6 +45,12 @@ describe("constants", () => {
   it("orders MPS bands highest first and names every action once", () => {
     expect(MPS_BANDS.map((b) => b.action)).toEqual([...MPS_ACTIONS]);
     expect(MPS_BANDS[2].minToxicity).toBe(0);
+  });
+});
+
+describe("system-1 escalation constants (decision 007)", () => {
+  it("escalates below 0.65 confidence", () => {
+    expect(SYSTEM_ONE).toEqual({ ESCALATE_BELOW_CONFIDENCE: 0.65, FULL_CONFIDENCE_BAND_DISTANCE: 10 });
   });
 });
 
