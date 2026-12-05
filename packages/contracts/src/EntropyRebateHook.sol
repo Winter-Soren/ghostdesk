@@ -12,6 +12,7 @@ import {IPoolManager} from "v4-core/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "v4-core/interfaces/callback/IUnlockCallback.sol";
 import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
+import {Position} from "v4-core/libraries/Position.sol";
 import {StateLibrary} from "v4-core/libraries/StateLibrary.sol";
 import {TickMath} from "v4-core/libraries/TickMath.sol";
 import {BalanceDelta, BalanceDeltaLibrary, toBalanceDelta} from "v4-core/types/BalanceDelta.sol";
@@ -25,7 +26,7 @@ import {IEntropyBackrun} from "./interfaces/IEntropyBackrun.sol";
 
 /// @dev The hook address's low 14 bits must equal exactly these permission flags; tests and Deploy.s.sol mine to it.
 uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.AFTER_SWAP_RETURNS_DELTA_FLAG
-    | Hooks.AFTER_REMOVE_LIQUIDITY_FLAG | Hooks.AFTER_REMOVE_LIQUIDITY_RETURNS_DELTA_FLAG;
+    | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.AFTER_REMOVE_LIQUIDITY_FLAG | Hooks.AFTER_REMOVE_LIQUIDITY_RETURNS_DELTA_FLAG;
 
 /// @title EntropyRebateHook
 /// @notice Uniswap v4 hook that prices swaps and splits backrun profit by market entropy S(ρ):
@@ -35,7 +36,8 @@ uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | H
 /// - `afterSwap` sizes the backrun that would bring the pool back to its anchor (closed form, `backrun.rs`) and
 ///   emits `BackrunSized`; agents execute it through the vault, never inside the swapper's transaction;
 /// - the IL insurance reserve takes 5% of each surge fee as ERC-6909 claims in `afterSwap` and tops up LPs who
-///   remove liquidity while S(ρ) < ½ ln 4 in `afterRemoveLiquidity` (decision 009 §4);
+///   remove liquidity while S(ρ) < ½ ln 4 in `afterRemoveLiquidity` (decision 009 §4), if the position was last
+///   added to before the current attestation, so flash liquidity cannot claim it (decision 011);
 /// - `executeEntropyBackrun` (vault-only, so WOTS+-authorized agents only) runs a two-pool backrun and donates
 ///   80% → 95% of its profit to the entry pool's LPs as S falls, paying the rest back to the agent.
 /// Entropy comes from qpuSigner's EIP-712 `EntropyAttestation`; a stale or invalid one means S = ln 4 (base fee and
@@ -119,6 +121,8 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     mapping(PoolId => Anchor) public anchors;
     /// @notice IL reserve per pool, [currency0, currency1], held by this hook as PoolManager ERC-6909 claims.
     mapping(PoolId => uint256[2]) internal _ilReserve;
+    /// @notice `latestAttestedAt` when a position (v4 position key) was last added to; only older ones get top-ups.
+    mapping(PoolId => mapping(bytes32 positionKey => uint64 attestedAt)) public positionAddedAt;
 
     event EntropyAttested(uint256 entropyWad, bytes32 mpsCommitmentHash, uint64 timestamp);
     /// @notice The clearing desk pays the agent's Hedera performance payout from this (AGENTS.md §2.2).
@@ -169,6 +173,7 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         p.beforeSwap = true;
         p.afterSwap = true;
         p.afterSwapReturnDelta = true;
+        p.beforeAddLiquidity = true;
         p.afterRemoveLiquidity = true;
         p.afterRemoveLiquidityReturnDelta = true;
     }
@@ -440,12 +445,20 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         revert HookNotImplemented();
     }
 
-    function beforeAddLiquidity(address, PoolKey calldata, ModifyLiquidityParams calldata, bytes calldata)
-        external
-        pure
-        returns (bytes4)
-    {
-        revert HookNotImplemented();
+    /// @notice Stamps the position with the current attestation epoch: liquidity added in an epoch earns no top-up
+    /// in that epoch, so adding and removing in one transaction claims nothing.
+    function beforeAddLiquidity(
+        address sender,
+        PoolKey calldata key,
+        ModifyLiquidityParams calldata params,
+        bytes calldata
+    ) external onlyPoolManager returns (bytes4) {
+        positionAddedAt[key.toId()][_positionKey(sender, params)] = latestAttestedAt;
+        return IHooks.beforeAddLiquidity.selector;
+    }
+
+    function _positionKey(address owner, ModifyLiquidityParams calldata params) private pure returns (bytes32) {
+        return Position.calculatePositionKey(owner, params.tickLower, params.tickUpper, params.salt);
     }
 
     function afterAddLiquidity(
@@ -467,19 +480,23 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         revert HookNotImplemented();
     }
 
-    /// @notice While the fresh entropy is below ½ ln 4, pays the withdrawing LP a pro-rata share of the IL reserve.
+    /// @notice While the fresh entropy is below ½ ln 4, pays the withdrawing LP a pro-rata share of the IL reserve,
+    /// if the position was last added to before the current attestation.
     function afterRemoveLiquidity(
-        address,
+        address sender,
         PoolKey calldata key,
         ModifyLiquidityParams calldata params,
         BalanceDelta,
         BalanceDelta,
         bytes calldata
     ) external onlyPoolManager returns (bytes4, BalanceDelta) {
-        if (!hasFreshAttestation() || latestEntropyWad >= IL_TOPUP_BELOW_ENTROPY_WAD || params.liquidityDelta >= 0) {
+        PoolId id = key.toId();
+        if (
+            !hasFreshAttestation() || latestEntropyWad >= IL_TOPUP_BELOW_ENTROPY_WAD || params.liquidityDelta >= 0
+                || positionAddedAt[id][_positionKey(sender, params)] >= latestAttestedAt
+        ) {
             return (IHooks.afterRemoveLiquidity.selector, BalanceDeltaLibrary.ZERO_DELTA);
         }
-        PoolId id = key.toId();
         uint256 removed = uint256(-params.liquidityDelta);
         // shortcut: pro-rata over in-range liquidity (after removal) plus what was removed; an out-of-range position
         // is weighed against in-range liquidity too. Track per-position liquidity if LPs start gaming the range.

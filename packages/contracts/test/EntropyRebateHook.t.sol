@@ -498,6 +498,35 @@ contract EntropyRebateHookTest is Test, Deployers {
         assertEq(_claims(currency1), r[1] - paid);
     }
 
+    function test_IlReserve_FlashLiquidityClaimsNothing() public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        hook.postAttestation(a, sig);
+        swap(entryKey, true, -1e15, "");
+        uint256[2] memory r = hook.ilReserve(entryKey.toId());
+        assertGt(r[0] + r[1], 0);
+
+        // A new position added and removed in the crash epoch: 1000x the pool, and not one wei of the reserve.
+        modifyLiquidityRouter.modifyLiquidity(
+            entryKey, ModifyLiquidityParams(-6000, 6000, 1000e18, bytes32(uint256(1))), ""
+        );
+        modifyLiquidityRouter.modifyLiquidity(
+            entryKey, ModifyLiquidityParams(-6000, 6000, -1000e18, bytes32(uint256(1))), ""
+        );
+        assertEq(abi.encode(hook.ilReserve(entryKey.toId())), abi.encode(r));
+
+        // Topping up an old position in this epoch re-stamps it, so the old LP cannot flash-inflate its share either.
+        modifyLiquidityRouter.modifyLiquidity(entryKey, ModifyLiquidityParams(-6000, 6000, 1000e18, 0), "");
+        modifyLiquidityRouter.modifyLiquidity(entryKey, ModifyLiquidityParams(-6000, 6000, -1000e18, 0), "");
+        assertEq(abi.encode(hook.ilReserve(entryKey.toId())), abi.encode(r));
+
+        // Once the next attestation lands, that position has sat through an epoch and is paid again.
+        vm.warp(block.timestamp + 1);
+        (a, sig) = _attest(0, block.timestamp, qpuKey);
+        hook.postAttestation(a, sig);
+        modifyLiquidityRouter.modifyLiquidity(entryKey, ModifyLiquidityParams(-6000, 6000, -5e17, 0), "");
+        assertLt(hook.ilReserve(entryKey.toId())[1], r[1]);
+    }
+
     function test_IlReserve_NothingAccruesOnCalmOrRebalancingSwaps() public {
         (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) =
             _attest(hook.LN_4_WAD(), block.timestamp, qpuKey);
@@ -588,6 +617,7 @@ contract EntropyRebateHookTest is Test, Deployers {
         Hooks.Permissions memory p = hook.getHookPermissions();
         assertTrue(p.beforeSwap && p.afterSwap && p.afterSwapReturnDelta);
         assertTrue(p.afterRemoveLiquidity && p.afterRemoveLiquidityReturnDelta);
-        assertFalse(p.beforeInitialize || p.beforeAddLiquidity || p.beforeDonate);
+        assertTrue(p.beforeAddLiquidity);
+        assertFalse(p.beforeInitialize || p.afterAddLiquidity || p.beforeDonate);
     }
 }
