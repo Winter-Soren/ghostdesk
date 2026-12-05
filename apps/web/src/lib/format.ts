@@ -1,5 +1,4 @@
-import { HEDERA, PROJECT, REBATE } from "@ghostdesk/shared";
-import { GRADES } from "./params";
+import { CREDIT, HEDERA, PROJECT, REBATE, SURVIVAL, type CreditProfile } from "@ghostdesk/shared";
 
 const USDC6 = 10 ** HEDERA.USDC_DECIMALS;
 /** Pips are millionths: 500 pips = 0.05%. */
@@ -19,4 +18,12 @@ export const bpsPct = (bps: number) => `${((bps / REBATE.BPS_DENOMINATOR) * 100)
 export const short = (hex: string, keep = 6) => (hex.length > 2 * keep + 2 ? `${hex.slice(0, keep + 2)}…${hex.slice(-keep)}` : hex);
 export const clock = (unixSec: number) => new Date(unixSec * 1000).toISOString().slice(11, 19);
 
-export const gradeOf = (score: number) => (GRADES.find((g) => score >= g.min) ?? GRADES[4]).grade;
+type CreditTier = CreditProfile["tier"];
+type SurvivalMode = CreditProfile["survivalMode"];
+
+/** 300–850 score → AAA…D; scores below the floor still read as D. */
+export const tierOf = (score: number): CreditTier => CREDIT.TIERS.find((t) => score >= t.min)?.tier ?? "D";
+export const isPrime = (score: number) => (CREDIT.PRIME_TIERS as readonly CreditTier[]).includes(tierOf(score));
+/** Balance / seed → survival mode, from the shared bands. */
+export const survivalModeOf = (seedRatio: number): SurvivalMode =>
+  SURVIVAL.BANDS.find((b) => seedRatio >= b.minSeedRatio)?.mode ?? "HIBERNATION";

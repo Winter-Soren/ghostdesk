@@ -31,17 +31,14 @@ export const SANDBOX = {
   /** Chance a trader lazily re-queries its cached post-measurement ρ (a stale Lüders query). */
   STALE_REQUERY_PROBABILITY: 0.2,
   SIGNAL_BUY_PROBABILITY: 0.2,
-  /** Survival bands as balance / seed. Below HIBERNATE_RATIO with no credit, the CEO fires the worker. */
-  THRIVING_RATIO: 0.8,
-  AUSTERITY_RATIO: 0.35,
+  /** Balance / seed at which the profit factor saturates. */
+  SOLVENT_RATIO: 0.8,
+  /** Below this balance / seed a worker asks the lender for a micro-loan. */
+  BORROW_BELOW_RATIO: 0.35,
+  /** Below this balance / seed with no credit, the CEO fires the worker. */
   BROKE_RATIO: 0.03,
-  MITOSIS_RATIO: 2,
-  /** A child pays this share of each payout to its parent. */
-  ROYALTY_BPS: 1_000,
-  /** Epochs until the history-length factor saturates. */
+  /** Epochs until the age factor saturates. */
   FULL_HISTORY_EPOCHS: 10,
-  /** Distinct counterparties at which the strategy-mix factor saturates. */
-  FULL_MIX_COUNTERPARTIES: 4,
   /** Whale shock: coupling ramps for RAMP ticks, pools skew until SKEW, then the market recovers. */
   SHOCK: { RAMP_TICKS: 5, SKEW_TICKS: 10, TOTAL_TICKS: 16, BURN_FRACTION: 0.35 },
   /** Calm-market baseline fed to the real marketEntropy. */
@@ -69,14 +66,3 @@ export const SANDBOX_ROUTES = {
 
 /** GUILLOTINE reasons starting with this mark a credit default (graveyard + contagion). */
 export const DEFAULT_REASON_PREFIX = "DEFAULT";
-
-/** Display grades over the 300–850 score; PRIME (≥ 750) splits into AAA/AA, the prime-fee tiers. */
-export const GRADES = [
-  { grade: "AAA", min: 800 },
-  { grade: "AA", min: 750 },
-  { grade: "B", min: 670 },
-  { grade: "C", min: 500 },
-  { grade: "D", min: 0 },
-] as const;
-/** Below this score a worker is in default and the CEO guillotines it. */
-export const DEFAULT_SCORE = 500;

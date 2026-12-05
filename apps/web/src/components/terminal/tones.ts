@@ -3,7 +3,7 @@ import type { Tone } from "@/components/ui/Pill";
 import type { AgentStatus, TapeKind } from "@/lib/projection";
 
 export const GRADE_TONE: Record<string, Tone> = { AAA: "profit", AA: "profit", B: "quantum", C: "warn", D: "danger" };
-export const MODE_TONE: Record<CreditProfile["survivalMode"], Tone> = { THRIVING: "profit", AUSTERITY: "warn", HIBERNATE: "muted", TERMINATED: "danger" };
+export const MODE_TONE: Record<CreditProfile["survivalMode"], Tone> = { APEX_PREDATOR: "profit", HOMEOSTASIS: "quantum", AUSTERITY: "warn", HIBERNATION: "muted" };
 export const STATUS_TONE: Record<AgentStatus, Tone> = { ACTIVE: "profit", TERMINATED: "danger", DEFAULTED: "danger", CLONE_FROZEN: "danger" };
 export const ACTION_TONE: Record<string, Tone> = { ALLOW_AGGRESSIVE: "profit", HEDGE_ONLY: "warn", HALT_AND_REBATE_95: "danger" };
 

@@ -58,7 +58,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M0.1 | Playbook: `AGENTS.md`, `TASKS.md`, `.env.example`, `.gitignore`, hygiene script, base `README.md` | Docs | — | ✅ |
 | M0.2 | Workspaces (`pnpm-workspace.yaml`, `tsconfig.base.json`, `Cargo.toml`) + `packages/shared` v1: Zod schemas, constants, `IQuantumCore`, `MockQuantumCore`, placeholder `deployments.json`. *`pnpm typecheck && pnpm test` green on a clean clone.* | Web2 | M0.1 | ✅ |
 | M0.3 | [Decision 007](docs/decisions/007-project-log-spec-v2.md): adopt the project-log spec v2, its 14 features, and the Laya/Jev findings | Docs | M0.2 | ✅ |
-| M0.4 | Constants v2: credit tiers AAA/AA/B/C/D (800/720/620/500) with line + APR, start score 620, −120 default, P/U/A/M/R weights, survival modes APEX_PREDATOR/HOMEOSTASIS/AUSTERITY/HIBERNATION + thresholds, ROI 1.5×, fitness and guillotine thresholds, mutation σ, mitosis 200% / 10% royalty, stale attestation 300 s → 3,000 pips, rebalancing fee 200 pips, IL reserve 5% + `0.5·ln 4` trigger, PoCP 500 ms, Ghost Gas fee range, x402 routes `/gas-sponsor` + `/pocp-challenge`. *A test pins every value.* | Web2 | M0.3 | ⬜ |
+| M0.4 | Constants v2: credit tiers AAA/AA/B/C/D (800/720/620/500) with line + APR, start score 620, −120 default, P/U/A/M/R weights, survival modes APEX_PREDATOR/HOMEOSTASIS/AUSTERITY/HIBERNATION + bands, ROI 1.5×, fitness and guillotine thresholds, mutation σ, mitosis 200% / 10% royalty, PoCP 500 ms, Ghost Gas fee range, x402 routes `/gas-sponsor` + `/pocp-challenge` and route prices; the web sandbox moves to the new names. Hook-fee values (stale fallback, rebalancing fee, IL reserve) move to M1.7, because the Rust vector owns them (AGENTS.md §1). *A test pins every value.* | Web2 | M0.3 | ✅ |
 | M0.5 | Schemas v2: `TradeProposal`, `SystemOneDecision` (`{action, confidence, sizeBps}`), `ContagionEvent`, `AgentStatus`; HCS types `LOAN_OPENED`, `LOAN_REPAID`, `LOAN_DEFAULTED`, `LUDERS_REFUND`, `HALLUCINATION_BLOCKED`, `POCP_RESULT`, `GAS_CREDIT`, `CONTAGION`; `WsEvent` fields for worker balance, vault root, ΔS and IL reserve (closes the gaps listed under Current Handoff State). *Round-trip test per schema; `pnpm typecheck` green across the workspace.* | Web2 | M0.4 | ⬜ |
 
 ## M1: quantum core (`crates/quantum-core`, `packages/quantum-core`) · Web2 (pure Rust math, no I/O, no chain) · needs M0
@@ -71,7 +71,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M1.4 | WOTS+ (w = 16, L = 67) + 64-leaf policy Merkle tree (OZ sorted pairs); writes `wots-test-vector.json` | Web2 | M0.2 | ✅ |
 | M1.5 | wasm bindings: `@ghostdesk/quantum-core` `WasmQuantumCore implements IQuantumCore`, reproduces both vectors ([decision 003](docs/decisions/003-quantum-core-wasm-bindings-and-qpu-signer.md)) | Web2 | M1.1–M1.4 | ✅ |
 | M1.6 | qpuSigner: EIP-712 `EntropyAttestation`, writes `qpu-attestation-test-vector.json` | Web2 | M1.1, M1.2 | ✅ |
-| M1.7 | `hook_fees` v2: directional fee (imbalancing swaps pay the 500 → 10,000 pip curve, rebalancing swaps 200 pips), stale fallback 3,000 pips, IL-reserve share of surge fees. *Regenerated `entropy-test-vector.json`; wasm reproduces it bit for bit.* | Web2 | M0.4 | ⬜ |
+| M1.7 | `hook_fees` v2 + its constants in `constants.ts`: directional fee (imbalancing swaps pay the 500 → 10,000 pip curve, rebalancing swaps 200 pips), stale attestation after 300 s → fallback 3,000 pips, IL-reserve share (5%) of surge fees and its `0.5·ln 4` trigger. *Regenerated `entropy-test-vector.json`; wasm reproduces it bit for bit.* | Web2 | M0.4 | ⬜ |
 | M1.8 | Backrun math: closed-form Δx\*, Δy\*, Π\* and α(S) LP rebate in wad integers. *Writes `backrun-test-vector.json`; a slow float reference agrees.* | Web2 | M1.7 | ⬜ |
 
 ## M2: contracts (`packages/contracts`) · Web3 (Base Sepolia) · needs M1
@@ -135,7 +135,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M4.10 | A-AMM RFQ bus: Prime (AAA/AA) workers quote over WS before a deadline; no quote → plain v4 path | Web2 | M4.5, M3.3 | ⬜ |
 | M4.11 | Epoch loop: scoring, survival modes, contagion, guillotine + `gen2` respawn, scheduled-repayment defaults, Eco/Demo on breach | Web2+3 | M4.6, M4.3, M3.6, M3.14 | ⬜ |
 | M4.12 | Control API: `/api/genesis/register-root`, `/api/agents/spawn`, `/api/chaos/whale-swap`, `/api/chaos/clone-attack`, dynamic `/.well-known/agent.json` | Web2+3 | M4.11, M4.8 | ⬜ |
-| M4.13 | Web adopts spec v2 in the sandbox: AAA–D grades, new survival modes, ΔS display, loan/refund tape rows | Web2 | M0.5 | ⬜ |
+| M4.13 | Web adopts spec v2 in the sandbox: ΔS display, loan/refund/contagion tape rows from the v2 HCS types (AAA–D tiers and the new survival modes already moved in M0.4) | Web2 | M0.5 | ⬜ |
 | M4.14 | Web live mode: chaos buttons call the control API, HUD badges (hallucinations blocked, IL reserve), Mirror Node tape | Web2 | M4.12, M4.13 | ⬜ |
 
 ## M5: integration and submission · Web2 + Web3 · needs M4

@@ -6,18 +6,18 @@ import { Panel } from "@/components/ui/Panel";
 import { Pill } from "@/components/ui/Pill";
 import { CEO_API_URL } from "@/lib/env";
 import { evmAddressUrl, hashscanAccountUrl } from "@/lib/explorers";
-import { gradeOf, short, usd } from "@/lib/format";
+import { short, tierOf, usd } from "@/lib/format";
 import type { AgentView } from "@/lib/projection";
 import { verifyMpsAdherence } from "@/lib/wasmBridge";
 import { useGhostDeskStore } from "@/store/useGhostDeskStore";
 import { GRADE_TONE, MODE_TONE, STATUS_TONE } from "./tones";
 
 const FACTOR_LABEL: Record<keyof typeof CREDIT.WEIGHTS, string> = {
-  paymentHistory: "payment history",
+  profit: "profit",
   utilization: "utilization",
-  historyLength: "history length",
-  strategyMix: "counterparty mix",
-  recentInquiries: "recent inquiries",
+  age: "age",
+  mpsAdherence: "MPS adherence",
+  risk: "repayment risk",
 };
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -47,7 +47,7 @@ function Inspector({ agent }: { agent: AgentView }) {
   const credit = agent.credit;
   const active = agent.status === "ACTIVE";
   const registry = deployments.evm.contracts.ERC8004Registries;
-  const grade = credit ? gradeOf(credit.score) : undefined;
+  const grade = credit ? tierOf(credit.score) : undefined;
 
   return (
     <div className="grid gap-x-6 gap-y-3 p-3 xl:grid-cols-2">
@@ -90,8 +90,7 @@ function Inspector({ agent }: { agent: AgentView }) {
         <div className="mb-2 flex items-center gap-2">
           <span className="text-2xl font-bold text-zinc-100 tabular-nums">{credit?.score ?? "—"}</span>
           {grade && <Pill tone={GRADE_TONE[grade] ?? "muted"}>{grade}</Pill>}
-          {credit && <Pill tone="muted">{credit.tier.replace("_", " ")}</Pill>}
-          {credit && <Pill tone={MODE_TONE[credit.survivalMode]}>{credit.survivalMode}</Pill>}
+          {credit && <Pill tone={MODE_TONE[credit.survivalMode]}>{credit.survivalMode.replace("_", " ")}</Pill>}
         </div>
         {credit ? (
           <ul className="space-y-1.5" aria-label="Credit score factors">
