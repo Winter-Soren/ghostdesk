@@ -1,5 +1,5 @@
 import type { SystemOne } from "@ghostdesk/metabolic-core";
-import { BUDGET, MockQuantumCore, type AgentGenome, type AgentStatus, type EntropyReport, type HcsLedgerMessage, type StrategyRole } from "@ghostdesk/shared";
+import { BUDGET, MockQuantumCore, type AgentGenome, type AgentStatus, type EntropyReport, type HcsLedgerMessage } from "@ghostdesk/shared";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Fleet, FleetFullError } from "../src/fleet";
 import { marketAtStress } from "../src/market";
@@ -14,7 +14,7 @@ beforeAll(async () => {
   calm = await quantum.marketEntropy(marketAtStress(0));
 });
 
-const genome = (role: StrategyRole): AgentGenome => ({
+const genome = (role: AgentGenome["role"]): AgentGenome => ({
   version: 1, role, label: `${role.toLowerCase().replace("_", "-")}-g1`, generation: 1, parentAgentId: null,
   params: { riskAppetite: 0.5, toxicityThreshold: 70, maxSlippageBps: 50, maxSpendUsdcPerLeaf: String(LEAF_CAP), heartbeatMs: 5_000 },
 });
@@ -22,7 +22,7 @@ const systemOne = (confidence: number, abstain = false): SystemOne => ({
   decide: async () => ({ decision: { action: "BACKRUN", confidence, sizeBps: 2_000 }, abstain }),
 });
 
-function rig(role: StrategyRole, opts: { confidence?: number; balance?: bigint; status?: AgentStatus; systemTwo?: "BACKRUN" | "PASS" | null } = {}) {
+function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: bigint; status?: AgentStatus; systemTwo?: "BACKRUN" | "PASS" | null } = {}) {
   const log: HcsLedgerMessage[] = [];
   const executed: unknown[] = [];
   const calls = { heartbeats: 0, systemTwo: 0 };
