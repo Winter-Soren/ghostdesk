@@ -26,6 +26,7 @@ export function EntropyChartPanel({ className = "" }: { className?: string }) {
   const points = useGhostDeskStore((s) => s.entropy);
   const tick = useGhostDeskStore((s) => s.tick);
   const sla = useGhostDeskStore((s) => s.sla);
+  const deltaS = useGhostDeskStore((s) => s.deltaS);
 
   const data = points.map((p) => ({ ts: p.ts, S: p.entropy, H: p.shannon, gap: [p.entropy, p.shannon] as [number, number] }));
   const r = tick?.report;
@@ -75,7 +76,7 @@ export function EntropyChartPanel({ className = "" }: { className?: string }) {
           <Readout label="MPS toxicity" value={tick ? `${tick.toxicityScore}` : "—"}>
             {mps && <Pill tone={ACTION_TONE[mps.action] ?? "muted"}>{mps.action.replaceAll("_", " ")}</Pill>}
           </Readout>
-          <Readout label="Lüders x402 SLA" value={sla === "AUTO_REFUND" ? "ΔS = 0" : sla === "FRESH" ? "ΔS > 0" : "—"}>
+          <Readout label="Lüders x402 SLA" value={deltaS !== undefined ? `ΔS ${deltaS.toFixed(4)}` : sla === "AUTO_REFUND" ? "ΔS = 0" : sla === "FRESH" ? "ΔS > 0" : "—"}>
             {sla && <Pill tone={sla === "FRESH" ? "profit" : "warn"}>{sla === "FRESH" ? "fresh" : "auto-refund"}</Pill>}
           </Readout>
         </div>

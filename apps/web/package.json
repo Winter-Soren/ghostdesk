@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@ghostdesk/metabolic-core": "workspace:*",
     "@ghostdesk/quantum-core": "workspace:*",
     "@ghostdesk/shared": "workspace:*",
     "lucide-react": "1.87.0",

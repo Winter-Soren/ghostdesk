@@ -20,6 +20,8 @@ export const KIND_TONE: Record<TapeKind, Tone> = {
   V4_HOOK_BACKRUN: "profit",
   MICRO_LOAN: "loan",
   LOAN_REPAY: "loan",
+  LOAN_DEFAULT: "danger",
+  CONTAGION: "danger",
   MITOSIS_BIRTH: "profit",
   MITOSIS_ROYALTY: "profit",
   CREDIT_UPDATE: "muted",

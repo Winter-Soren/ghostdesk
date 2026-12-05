@@ -75,6 +75,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@ghostdesk/metabolic-core':
+        specifier: workspace:*
+        version: link:../../packages/metabolic-core
       '@ghostdesk/quantum-core':
         specifier: workspace:*
         version: link:../../packages/quantum-core
