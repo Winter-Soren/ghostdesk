@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #09090b;
+  --color-panel: #111114;
+  --color-profit: #10b981;
+  --color-quantum: #8b5cf6;
+  --color-warn: #f59e0b;
+  --color-danger: #ef4444;
+  --color-loan: #22d3ee;
+}
+
+@layer base {
+  html,
+  body {
+    @apply bg-obsidian text-zinc-300 font-mono antialiased;
+    color-scheme: dark;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-quantum;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.7);
+    backdrop-filter: blur(2px);
+  }
+}
+
+/* x402 / payout packets travel along a graph edge; --dx/--dy are set per packet. */
+@keyframes packet {
+  from {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy));
+    opacity: 0.85;
+  }
+}
+@keyframes contagion {
+  50% {
+    stroke-opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-packet {
+    animation-duration: 1ms !important;
+  }
+}
