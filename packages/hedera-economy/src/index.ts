@@ -1,7 +1,18 @@
 export { MemoryWorkerAccountStore, provisionWorkerAccount, type WorkerAccount, type WorkerAccountStore } from "./accounts";
 export { loadHederaConfig, type HederaConfig } from "./config";
 export { FakeHedera } from "./fake";
-export { createX402GatewayRouter, GasSponsorReceipt, HeartbeatLease, HeartbeatRequest, type GatewayDeps, type PaidCall } from "./gateway";
+export {
+  createX402GatewayRouter,
+  EntropyCollapse,
+  EntropyCollapseRequest,
+  GasSponsorReceipt,
+  HeartbeatLease,
+  HeartbeatRequest,
+  LudersQuery,
+  type GatewayDeps,
+  type PaidCall,
+  type SignalSeller,
+} from "./gateway";
 export { gasCreditUsdc6, HederaGhostGas, type SponsoredResult, type SponsoredTransfer } from "./ghost-gas";
 export { createHieroPort, mirrorTxId, parsePrivateKey, tinybarToUsd } from "./hiero";
 export { MemoryJournal, type Journal } from "./journal";
