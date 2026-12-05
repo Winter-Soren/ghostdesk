@@ -47,6 +47,7 @@ describe("clearing desk", () => {
   });
 
   it("starts at head, catches later rebates, spans at most MAX_LOG_RANGE blocks, and keeps the cursor on failure", async () => {
+    expect(MAX_LOG_RANGE).toBeLessThanOrEqual(200n); // the public Base Sepolia RPC's getLogs limit
     const { r, d, rebate, payouts } = await desk();
     r.evm.head = 100n;
     r.evm.logs.push({ block: 50n, rebate: rebate(4, 10_000n) });
