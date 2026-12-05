@@ -22,6 +22,13 @@ describe("deployments", () => {
     expect(DeploymentsConfig.safeParse({ ...deployments, hedera: onlyTestnet }).success).toBe(false);
   });
 
+  it("keeps the Sepolia ENSv2 profile and allows mainnet to be absent", () => {
+    expect(deployments.ens.sepolia.chainId).toBe(11_155_111);
+    expect(DeploymentsConfig.safeParse({ ...deployments, ens: { ...deployments.ens, mainnet: null } }).success).toBe(true);
+    const { sepolia: _, ...noSepolia } = deployments.ens;
+    expect(DeploymentsConfig.safeParse({ ...deployments, ens: noSepolia }).success).toBe(false);
+  });
+
   it("rejects a deployments file without the external v4 and USDC addresses", () => {
     const { external: _, ...evm } = deployments.evm;
     expect(DeploymentsConfig.safeParse({ ...deployments, evm }).success).toBe(false);

@@ -210,6 +210,27 @@ export const HEDERA = {
   SCHEDULE_SETTLE_GRACE_SEC: 120,
 } as const;
 
+/** ENS text-record keys on `<label>.ghostdesk.eth` (decision 014 §3). */
+export const ENS_RECORDS = {
+  /** ENSIP-25: suffixed `[<ERC-7930 registry>][<agentId>]`, value AGENT_REGISTRATION_VALUE. */
+  AGENT_REGISTRATION: "agent-registration",
+  AGENT_REGISTRATION_VALUE: "1",
+  /** ENSIP-26. */
+  AGENT_CONTEXT: "agent-context",
+  AGENT_ENDPOINT_A2A: "agent-endpoint[a2a]",
+  /** ENSIP-31: ERC-7930 entries, concatenated. */
+  PAYMENT_PREFERENCE: "payment-preference",
+  HEDERA_ACCOUNT: "hedera-account",
+  PQ_WOTS_ROOT: "pq-wots-root",
+  CREDIT_SCORE: "credit-score",
+  AGENT_STATUS: "agent-status",
+} as const;
+
+export const ENS = {
+  /** Rent the CEO pays for the parent name on each (re)registration. */
+  PARENT_REGISTRATION_SEC: 365 * 24 * 3600,
+} as const;
+
 export const CEO = {
   DAEMON_PORT: 4000,
   EPOCH_MS: 60_000,

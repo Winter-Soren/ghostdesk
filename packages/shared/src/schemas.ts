@@ -252,6 +252,24 @@ const HederaDeployment = z.object({
   hcsTopicId: HederaEntityId.nullable(),
 });
 
+/** ENSv2 on one L1 (decision 014): `external` from docs.ens.domains/learn/deployments, `fleet` written by `ens:setup`. */
+const EnsDeployment = z.object({
+  chainId: z.number().int().positive(),
+  external: z.object({
+    ETHRegistrar: Address,
+    ETHRegistry: Address,
+    UniversalResolver: Address,
+    VerifiableFactory: Address,
+    UserRegistryImpl: Address,
+    PermissionedResolverImpl: Address,
+    /** The ERC-20 the ETHRegistrar takes for rent (MockUSDC on Sepolia, open mint). */
+    PaymentToken: Address,
+  }),
+  /** The CEO's own proxies: the subregistry under the parent name and the resolver holding every agent record. */
+  fleet: z.object({ UserRegistry: MaybeAddress, Resolver: MaybeAddress }),
+});
+export type EnsDeployment = z.infer<typeof EnsDeployment>;
+
 export const DeploymentsConfig = z.object({
   version: z.literal(1),
   evm: z.object({
@@ -272,5 +290,7 @@ export const DeploymentsConfig = z.object({
   }),
   /** One entry per Hedera network; HEDERA_NETWORK picks which one runs, so switching never edits this file. */
   hedera: z.object({ mainnet: HederaDeployment, testnet: HederaDeployment }),
+  /** One entry per ENS network; ENS_CHAIN_ID picks it. Mainnet stays null until ghostdesk.eth is registered there. */
+  ens: z.object({ sepolia: EnsDeployment, mainnet: EnsDeployment.nullable() }),
 });
 export type DeploymentsConfig = z.infer<typeof DeploymentsConfig>;
