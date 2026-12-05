@@ -25,7 +25,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 
 | Phase | Scope | Domain | Needs | Status |
 |---|---|---|---|---|
-| **M0** | `packages/shared`: frozen types, constants, mock core; spec v2 migration | Web2 | — | 🟨 v1 ✅, spec v2 ⬜ |
+| **M0** | `packages/shared`: frozen types, constants, mock core; spec v2 migration | Web2 | — | ✅ |
 | **M1** | `crates/quantum-core` + `packages/quantum-core`: density matrix, MPS, photon, WOTS+, qpuSigner | Web2 (pure math, no chain) | M0 | 🟨 v1 ✅, fee curve v2 + health tests ⬜ |
 | **M2** | `packages/contracts`: registries, WOTS+ vault, entropy hook, deploy | Web3 (Base Sepolia) | M1 | 🟨 v1 ✅ deployed, hook v2 ⬜ |
 | **M3** | `packages/metabolic-core` (credit, survival, firewall, System-1) + `packages/hedera-economy` (accounts, HCS, x402, payouts, schedules) | Web2 + Web3 (Hedera Mainnet) | M2 | ⬜ |
