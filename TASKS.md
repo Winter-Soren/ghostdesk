@@ -115,7 +115,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | **hedera-economy** (chain I/O) | | | | |
 | M3.10 | Account factory: `AccountCreateTransaction`, ECDSA alias, 5 auto-associations, 0 HBAR, seed USDC; idempotent by `agentId` (mocked-SDK test) | Web3 | M3.2 | ✅ |
 | M3.11 | HCS ledger: create topic if absent, publish v2 `HcsLedgerMessage` (< 1024 B), mirror-node poller | Web3 | M3.2 | ✅ |
-| M3.12 | Ghost Gas on Hedera: CEO co-signs worker HTS/HCS txs as fee payer, debits the USDC gas credit | Web3 | M3.10 | ⬜ |
+| M3.12 | Ghost Gas on Hedera: CEO co-signs worker HTS/HCS txs as fee payer, debits the USDC gas credit | Web3 | M3.10 | ✅ |
 | M3.13 | HTS USDC payouts (capped per tx) + guillotine sweep back to `ceo` | Web3 | M3.10, M3.11 | ⬜ |
 | M3.14 | Scheduled loan repayments: `ScheduleCreateTransaction` at maturity; mirror node flags a failed schedule → default (−120) | Web3 | M3.5, M3.13 | ⬜ |
 | **x402 gateway** | | | | |

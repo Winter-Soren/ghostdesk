@@ -27,6 +27,18 @@ export function parsePrivateKey(key: Secret): PrivateKey {
   return text.startsWith("30") ? PrivateKey.fromStringDer(text) : PrivateKey.fromStringECDSA(text);
 }
 
+interface ExchangeRateBody {
+  current_rate: { cent_equivalent: number; hbar_equivalent: number };
+}
+
+const TINYBAR_PER_HBAR = 1e8;
+const CENTS_PER_USD = 100;
+
+/** A fee in tinybars, in USD at the network's rate (`cent_equivalent` cents per `hbar_equivalent` HBAR). */
+export function tinybarToUsd(feeTinybar: number, rate: ExchangeRateBody["current_rate"]): number {
+  return (feeTinybar / TINYBAR_PER_HBAR) * (rate.cent_equivalent / rate.hbar_equivalent) / CENTS_PER_USD;
+}
+
 /** SDK `0.0.2@1700000000.123456789` → mirror `0.0.2-1700000000-123456789`. */
 export function mirrorTxId(txId: string): string {
   const [account, time] = txId.split("@");
@@ -76,10 +88,11 @@ export function createHieroPort(config: HederaConfig, mirror: MirrorClient): Hed
     async transferUsdc(t) {
       const tx = new TransferTransaction()
         .setTransactionId(TransactionId.fromString(t.txId))
-        .addTokenTransfer(config.usdcTokenId, t.from, -t.amountUsdc6)
+        .addTokenTransfer(config.usdcTokenId, t.from, -(t.amountUsdc6 + (t.gasCreditUsdc6 ?? 0n)))
         .addTokenTransfer(config.usdcTokenId, t.to, t.amountUsdc6)
-        .setTransactionMemo(t.memo)
-        .freezeWith(client);
+        .setTransactionMemo(t.memo);
+      if (t.gasCreditUsdc6) tx.addTokenTransfer(config.usdcTokenId, config.ceoAccountId, t.gasCreditUsdc6);
+      tx.freezeWith(client);
       for (const signer of t.signers) await tx.sign(parsePrivateKey(signer));
       try {
         const response = await tx.execute(client);
@@ -100,6 +113,17 @@ export function createHieroPort(config: HederaConfig, mirror: MirrorClient): Hed
       const tx = body?.transactions?.find((t) => !t.scheduled);
       if (!tx) return null;
       return tx.result === "SUCCESS" ? { ok: true } : { ok: false, result: tx.result };
+    },
+
+    async transactionFeeUsd(txId) {
+      const body = (await mirror.getJson(`/api/v1/transactions/${mirrorTxId(txId)}`)) as {
+        transactions?: { charged_tx_fee: number; scheduled: boolean }[];
+      } | null;
+      const tx = body?.transactions?.find((t) => !t.scheduled);
+      if (!tx) return null;
+      const rate = (await mirror.getJson("/api/v1/network/exchangerate")) as ExchangeRateBody | null;
+      if (!rate) throw new Error("mirror: no HBAR exchange rate");
+      return tinybarToUsd(tx.charged_tx_fee, rate.current_rate);
     },
 
     async createTopic(memo) {

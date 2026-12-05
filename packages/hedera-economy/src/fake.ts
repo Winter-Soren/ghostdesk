@@ -84,9 +84,18 @@ export class FakeHedera implements HederaPort {
     if (t.amountUsdc6 <= 0n) throw new Error("fake hedera: INVALID_ACCOUNT_AMOUNTS");
     const signed = t.from === this.ceoAccountId || t.signers.some((s) => s.reveal() === from.publicKeyDer.replace("pub", "priv"));
     if (!signed) throw new Error("fake hedera: INVALID_SIGNATURE");
-    if (from.usdc6 < t.amountUsdc6) throw new Error("fake hedera: INSUFFICIENT_TOKEN_BALANCE");
-    from.usdc6 -= t.amountUsdc6;
+    const credit = t.gasCreditUsdc6 ?? 0n;
+    if (from.usdc6 < t.amountUsdc6 + credit) throw new Error("fake hedera: INSUFFICIENT_TOKEN_BALANCE");
+    from.usdc6 -= t.amountUsdc6 + credit;
     to.usdc6 += t.amountUsdc6;
+    this.#account(this.ceoAccountId).usdc6 += credit;
+  }
+
+  /** The HBAR fee each transaction cost the CEO, in USD; transactionFeeUsd answers from here. */
+  feeUsd = 0.0001;
+
+  async transactionFeeUsd(txId: string) {
+    return this.statuses.get(txId) && !this.mirrorLagging ? this.feeUsd : null;
   }
 
   /** Messages per topic, in consensus order. */
