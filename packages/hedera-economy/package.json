@@ -13,9 +13,14 @@
   "dependencies": {
     "@ghostdesk/shared": "workspace:*",
     "@hiero-ledger/sdk": "2.90.1",
+    "@x402/core": "2.33.0",
+    "@x402/express": "2.33.0",
+    "@x402/hedera": "2.33.0",
+    "express": "^5.3.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "22.20.7",
     "typescript": "5.9.3",
     "vitest": "3.2.7"
