@@ -27,7 +27,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 |---|---|---|---|---|
 | **M0** | `packages/shared`: frozen types, constants, mock core; spec v2 migration | Web2 | — | ✅ |
 | **M1** | `crates/quantum-core` + `packages/quantum-core`: density matrix, MPS, photon, WOTS+, qpuSigner | Web2 (pure math, no chain) | M0 | ✅ |
-| **M2** | `packages/contracts`: registries, WOTS+ vault, entropy hook, deploy | Web3 (Base Sepolia) | M1 | 🟨 v2 deployed, audit fixes M2.14–M2.18 |
+| **M2** | `packages/contracts`: registries, WOTS+ vault, entropy hook, deploy | Web3 (Base Sepolia) | M1 | ✅ v2.1 deployed |
 | **M3** | `packages/metabolic-core` (credit, survival, firewall, System-1) + `packages/hedera-economy` (accounts, HCS, x402, payouts, schedules) | Web2 + Web3 (Hedera Mainnet) | M2 | 🟨 metabolic-core in progress |
 | **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` | Web3 (ENS) + Web2 | M3 | 🟨 web terminal ✅ |
 | **M5** | end-to-end demo, public deploy, external x402, submission | Web2 + Web3 | M4 | ⬜ |
@@ -96,7 +96,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M2.15 | Audit fix: static-fee pools that use the hook pay no IL reserve (the LP-fee override does not apply there) | Web3 | M2.13 | ✅ |
 | M2.16 | Audit fix: IL top-ups only for positions added before the current attestation epoch (no flash add/remove drain); new `beforeAddLiquidity` flag | Web3 | M2.13 | ✅ |
 | M2.17 | Audit decision: salted validation `requestHash` and owner-filtered peer discovery for the daemon ([decision 011](docs/decisions/011-hook-audit-fixes.md)) | Docs | M2.13 | ✅ |
-| M2.18 | Redeploy hook v2.1 (re-mine for the new flag) on Base Sepolia; update `deployments.json`, README, `FEEDBACK.md`, gas snapshot | Web3 | M2.14–M2.17 | ⬜ |
+| M2.18 | Redeploy hook v2.1 (re-mine for the new flag) on Base Sepolia; update `deployments.json`, README, `FEEDBACK.md`, gas snapshot | Web3 | M2.14–M2.17 | ✅ |
 
 ## M3: metabolic core + Hedera economy · Web2 + Web3 (Hedera Mainnet) · needs M2
 

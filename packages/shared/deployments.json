@@ -2,16 +2,16 @@
   "version": 1,
   "evm": {
     "chainId": 84532,
-    "deployedAtBlock": 67717710,
+    "deployedAtBlock": 67727600,
     "qpuSigner": "0x508A14a4b124De71986bA5C20bCE9d9b81026654",
     "external": {
       "PoolManager": "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
       "USDC": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
     },
     "contracts": {
-      "ERC8004Registries": "0x375051Da30BF6A0D06193e5B3dC3dF6304Aad9F7",
-      "QAgentMerkleVault": "0xceAB76d8896f0f60a5C26fd739122F79bc274d51",
-      "EntropyRebateHook": "0xF3D207F3b03273b9DC02508DE2eFF5fFb30F01c5"
+      "ERC8004Registries": "0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5",
+      "QAgentMerkleVault": "0x96228dde8681DC31928C259DCF407EdE6ade3631",
+      "EntropyRebateHook": "0xcA2F45f103d12CCF69F59a35A5D620936dc989c5"
     }
   },
   "hedera": {
