@@ -7,9 +7,10 @@ import type { EnsRecords, SpawnSpec } from "@/lib/sandbox/engine";
 
 export type Transport = "CONNECTING" | "DAEMON" | "SANDBOX";
 
-/** Firm controls. Only the sandbox offers them until ceo-daemon exposes a control API (M4.12). */
+/** Firm controls: the sandbox engine, or ceo-daemon's control API in live mode. */
 export interface Commands {
-  genesis(seed: PhotonSeed, leafExpiry: number): Promise<void>;
+  /** The sandbox boots from the browser-extracted seed; the daemon takes the raw frames and extracts its own. */
+  genesis(frames: Uint8Array, seed: PhotonSeed, leafExpiry: number): Promise<void>;
   spawn(spec: SpawnSpec): Promise<number>;
   injectWhale(): Promise<void>;
   cloneAttack(): Promise<{ agentId: number; leafIndex: number; signatureValid: boolean }>;

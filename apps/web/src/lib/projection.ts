@@ -93,6 +93,8 @@ export interface Projection {
   deltaS?: number;
   /** EntropyRebateHook IL insurance reserve, USDC base units. */
   ilReserve6?: bigint;
+  /** Proposals the deterministic policy firewall refused (HCS HALLUCINATION_BLOCKED). */
+  hallucinationsBlocked: number;
   nextRowId: number;
 }
 
@@ -108,6 +110,7 @@ export const emptyProjection = (): Projection => ({
   loans: {},
   contagion: [],
   tethers: [],
+  hallucinationsBlocked: 0,
   nextRowId: 0,
 });
 
@@ -248,8 +251,9 @@ function applyLedger<P extends Projection>(p: P, m: HcsLedgerMessage): P {
     // PHOTON_GENESIS on the WsEvent stream already makes the genesis row.
     case "GENESIS":
       return p;
-    // shortcut: firewall blocks, PoCP results and gas credits stay off the tape until the live HUD (M4.14) shows them.
     case "HALLUCINATION_BLOCKED":
+      return { ...p, hallucinationsBlocked: p.hallucinationsBlocked + 1 };
+    // shortcut: PoCP results and gas credits stay off the tape; add rows if judges ask for them.
     case "POCP_RESULT":
     case "GAS_CREDIT":
       return p;

@@ -87,6 +87,11 @@ describe("applyEvent: spec v2 ledger rows", () => {
     expect(defaulted.loans[loanKey(3, 4)]).toBe(0n);
   });
 
+  it("counts the firewall's blocked proposals for the HUD", () => {
+    const blocked = hcs({ ...base, agentId: 4, type: "HALLUCINATION_BLOCKED", brain: "SYSTEM_TWO", failedChecks: ["ROI_GATE"] });
+    expect([blocked, blocked].reduce(applyEvent, fleet).hallucinationsBlocked).toBe(2);
+  });
+
   it("credits a Lüders refund back to the payer", () => {
     const refunded = applyEvent(fleet, hcs({ ...base, agentId: 1, type: "LUDERS_REFUND", route: X402_ROUTES.ENTROPY_COLLAPSE, payer: "0.0.44", refundedUsdc: "5000", deltaS: 0, hederaTx: null }));
     expect(refunded.agents[4]?.balance6).toBe(5_000n);
