@@ -37,8 +37,8 @@
         "PaymentToken": "0x240b0316df57887dbbe58b586508b19e633a14aa"
       },
       "fleet": {
-        "UserRegistry": null,
-        "Resolver": null
+        "UserRegistry": "0xc22f0B524C3600f8773A7eb0a485b7Fe6455B9CB",
+        "Resolver": "0x64f29dff3E684405eE0322362A827650E29C7d0b"
       }
     },
     "mainnet": null
