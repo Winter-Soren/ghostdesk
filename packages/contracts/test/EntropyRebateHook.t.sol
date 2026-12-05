@@ -10,6 +10,7 @@ import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
 import {StateLibrary} from "v4-core/libraries/StateLibrary.sol";
 import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {Currency} from "v4-core/types/Currency.sol";
+import {PoolId} from "v4-core/types/PoolId.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/types/PoolOperation.sol";
 import {ERC8004Registries} from "../src/ERC8004Registries.sol";
@@ -358,6 +359,66 @@ contract EntropyRebateHookTest is Test, Deployers {
         }
     }
 
+    function test_BackrunPlan_MatchesRustVector() public view {
+        string memory json = vm.readFile(string.concat(vm.projectRoot(), "/../shared/backrun-test-vector.json"));
+        uint256 i;
+        for (; vm.keyExistsJson(json, string.concat(".cases[", vm.toString(i), "]")); ++i) {
+            _checkBackrunCase(json, string.concat(".cases[", vm.toString(i), "]"));
+        }
+        assertEq(i, 6);
+    }
+
+    function _checkBackrunCase(string memory json, string memory c) internal view {
+        EntropyRebateHook.BackrunPlan memory p = hook.backrunPlan(
+            _u(json, c, ".liquidity"),
+            _u(json, c, ".sqrtPriceWad"),
+            _u(json, c, ".sqrtPriceExtWad"),
+            _u(json, c, ".gasCost"),
+            _u(json, c, ".entropyWad")
+        );
+        assertEq(p.zeroForOne, vm.parseJsonBool(json, string.concat(c, ".zeroForOne")), c);
+        assertEq(p.amount0, _u(json, c, ".amount0"), c);
+        assertEq(p.amount1, _u(json, c, ".amount1"), c);
+        assertEq(p.grossProfit, _u(json, c, ".grossProfit"), c);
+        assertEq(p.netProfit, _u(json, c, ".netProfit"), c);
+        assertEq(p.lpRebate, _u(json, c, ".lpRebate"), c);
+        assertEq(p.agentProfit, _u(json, c, ".agentProfit"), c);
+    }
+
+    function _u(string memory json, string memory row, string memory key) internal pure returns (uint256) {
+        return vm.parseJsonUint(json, string.concat(row, key));
+    }
+
+    function test_AfterSwap_SizesTheBackrunBackToTheAnchor() public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        hook.postAttestation(a, sig);
+        (uint160 anchor,,,) = manager.getSlot0(entryKey.toId());
+
+        vm.recordLogs();
+        swap(entryKey, true, -1e16, ""); // a dump of token0 pushes the price below the anchor
+        (uint160 price,,,) = manager.getSlot0(entryKey.toId());
+        EntropyRebateHook.BackrunPlan memory want = hook.backrunPlan(
+            manager.getLiquidity(entryKey.toId()), uint256(price) * 1e18 >> 96, uint256(anchor) * 1e18 >> 96, 0, 0
+        );
+        assertFalse(want.zeroForOne); // buy token0 back
+        assertGt(want.grossProfit, 0);
+        assertEq(
+            _backrunSized(vm.getRecordedLogs()),
+            abi.encode(want.zeroForOne, want.amount0, want.amount1, want.grossProfit)
+        );
+    }
+
+    /// The data of the one BackrunSized event for the entry pool in `logs`.
+    function _backrunSized(Vm.Log[] memory logs) internal view returns (bytes memory data) {
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].topics[0] == EntropyRebateHook.BackrunSized.selector) {
+                assertEq(logs[i].topics[1], PoolId.unwrap(entryKey.toId()));
+                assertEq(data.length, 0);
+                data = logs[i].data;
+            }
+        }
+    }
+
     function testFuzz_SwapFee_ReserveNeverExceedsTheSurge(uint256 entropyWad, bool fresh, bool rebalancing, bool prime)
         public
         view
@@ -396,12 +457,12 @@ contract EntropyRebateHookTest is Test, Deployers {
     }
 
     function test_DisabledCallbacks_Revert() public {
-        vm.expectRevert(EntropyRebateHook.HookNotImplemented.selector);
+        vm.expectRevert(EntropyRebateHook.NotPoolManager.selector);
         hook.afterSwap(address(this), entryKey, SwapParams(true, -1, MIN_PRICE_LIMIT), BalanceDelta.wrap(0), "");
         vm.expectRevert(EntropyRebateHook.HookNotImplemented.selector);
         hook.beforeInitialize(address(this), entryKey, SQRT_PRICE_1_1);
         Hooks.Permissions memory p = hook.getHookPermissions();
-        assertTrue(p.beforeSwap);
-        assertFalse(p.afterSwap || p.beforeInitialize || p.beforeAddLiquidity || p.beforeDonate);
+        assertTrue(p.beforeSwap && p.afterSwap);
+        assertFalse(p.beforeInitialize || p.beforeAddLiquidity || p.beforeDonate);
     }
 }
