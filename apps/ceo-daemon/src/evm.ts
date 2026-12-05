@@ -1,6 +1,6 @@
 // EvmPort: ghost-desk's contracts on Base Sepolia, in domain terms. The CEO key sends every transaction (it owns the
 // vault and every ERC-8004 identity and pays all gas). `createViemEvmPort` is the real adapter; tests use FakeEvm.
-import { requireContract, deployments, type WotsRelayRequest } from "@ghostdesk/shared";
+import { requireContract, deployments, type PoolKey, type WotsRelayRequest } from "@ghostdesk/shared";
 import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, http, parseAbi, parseEventLogs, type Address, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
@@ -23,6 +23,24 @@ export const vaultAbi = parseAbi([
   "function guillotine(uint32 agentId)",
 ]);
 
+/** v4-core's test swap router (PoolSwapTest), as deployed by Pools.s.sol. */
+export const swapRouterAbi = parseAbi([
+  "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
+  "struct SwapParams { bool zeroForOne; int256 amountSpecified; uint160 sqrtPriceLimitX96; }",
+  "struct TestSettings { bool takeClaims; bool settleUsingBurn; }",
+  "function swap(PoolKey key, SwapParams params, TestSettings testSettings, bytes hookData) payable returns (int256)",
+]);
+/** v4 TickMath's price bounds, one step inside, so a dump may run as far as the pool's liquidity allows. */
+const MIN_SQRT_PRICE_LIMIT = 4_295_128_739n + 1n;
+const MAX_SQRT_PRICE_LIMIT = 1_461_446_703_485_210_103_287_273_052_203_988_822_378_723_970_342n - 1n;
+
+/** The backrun route: deployments.json `evm.pools`. */
+export interface BackrunRoute {
+  entry: PoolKey;
+  exit: PoolKey;
+  swapRouter: Address;
+}
+
 export interface EvmPort {
   /** Mints an ERC-8004 identity to the CEO; resolves with its agentId once mined. */
   registerIdentity(agentUri: string): Promise<{ agentId: number; tx: Hex }>;
@@ -41,6 +59,9 @@ export interface EvmPort {
   /** Burns the ERC-8004 identity. */
   retire(agentId: number): Promise<Hex>;
   headBlock(): Promise<bigint>;
+  /** A whale's exact-input dump of the CEO's route tokens into the entry pool: the token gets cheap there, so the
+   * next backrun has a gap to close. */
+  whaleDump(route: BackrunRoute, amountToken6: bigint): Promise<Hex>;
   /** The hook's MevRebated events in [fromBlock, toBlock], in chain order. */
   mevRebates(fromBlock: bigint, toBlock: bigint): Promise<MevRebate[]>;
 }
@@ -117,6 +138,15 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
     },
     async retire(agentId) {
       return (await send(registries, encodeFunctionData({ abi: registriesAbi, functionName: "retire", args: [BigInt(agentId)] }), `retire identity ${agentId}`)).transactionHash;
+    },
+    async whaleDump({ entry, swapRouter }, amountToken6) {
+      const tokenIs0 = entry.currency0.toLowerCase() !== usdc.toLowerCase();
+      const token = tokenIs0 ? entry.currency0 : entry.currency1;
+      const allowance = await pub.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [ceo.address, swapRouter] });
+      if (allowance < amountToken6) await send(token, encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [swapRouter, amountToken6] }), "approve swap router");
+      const params = { zeroForOne: tokenIs0, amountSpecified: -amountToken6, sqrtPriceLimitX96: tokenIs0 ? MIN_SQRT_PRICE_LIMIT : MAX_SQRT_PRICE_LIMIT };
+      const data = encodeFunctionData({ abi: swapRouterAbi, functionName: "swap", args: [entry, params, { takeClaims: false, settleUsingBurn: false }, "0x"] });
+      return (await send(swapRouter, data, "whale dump")).transactionHash;
     },
     headBlock: () => pub.getBlockNumber(),
     async mevRebates(fromBlock, toBlock) {

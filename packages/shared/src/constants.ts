@@ -229,6 +229,13 @@ export const DAEMON = {
   STRESS_DECAY: 0.25,
 } as const;
 
+/** The red-team chaos routes on the control API (M4.12, M5.9). */
+export const CHAOS = {
+  /** Route tokens (6 decimals) a whale shock dumps into the entry pool on chain, reopening the backrun gap: the
+   * size of Pools.s.sol's VICTIM_DUMP, which a 1 USDC backrun closes at a profit. */
+  WHALE_DUMP_ROUTE_TOKEN6: 1_600_000n,
+} as const;
+
 /** Sibling micro-loans the epoch loop opens (decision 015 §4). */
 export const LOAN = {
   /** Five epochs: a loan matures while the demo is still running. */
