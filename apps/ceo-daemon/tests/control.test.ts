@@ -1,9 +1,10 @@
 import type { AddressInfo } from "node:net";
 import { createEnsFirewall } from "@ghostdesk/ens-fleet";
-import { DAEMON, requireContract, type AgentGenome, type WsEvent } from "@ghostdesk/shared";
+import { CHAOS, DAEMON, requireContract, type AgentGenome, type WsEvent } from "@ghostdesk/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createControlRouter } from "../src/control";
 import { createDesk } from "../src/desk";
+import type { BackrunRoute } from "../src/evm";
 import { MarketDesk } from "../src/market";
 import { relay, signRelay } from "../src/relayer";
 import { createDaemonServer } from "../src/server";
@@ -17,7 +18,7 @@ const genome: AgentGenome = {
 const closers: (() => void)[] = [];
 afterEach(() => closers.splice(0).forEach((c) => c()));
 
-async function api() {
+async function api(route: BackrunRoute | null = null) {
   const r = rig();
   let nowMs = 1_000_000;
   const relayDeps = { evm: r.evm, ens: r.ens, store: r.store, ledger: r.deps.ledger, bus: r.deps.bus, parent: r.deps.parent, nowSec: r.deps.nowSec };
@@ -25,7 +26,7 @@ async function api() {
     quantum: r.deps.quantum, store: r.store, evm: r.evm, ens: createEnsFirewall(r.ens, r.deps.parent, () => 0), ledger: r.deps.ledger, route: null,
     payer: async () => async () => ({ status: 200, json: { agentId: 1, leaseUntil: 9_999 } }), nowSec: r.deps.nowSec,
   });
-  const router = createControlRouter({ spawn: r.deps, relay: relayDeps, market: new MarketDesk(), desk, card: { url: "https://desk.example", hederaNetwork: "testnet", hcsTopicId: "0.0.500" }, nowMs: () => nowMs });
+  const router = createControlRouter({ spawn: r.deps, relay: relayDeps, market: new MarketDesk(), desk, route, card: { url: "https://desk.example", hederaNetwork: "testnet", hcsTopicId: "0.0.500" }, nowMs: () => nowMs });
   const server = createDaemonServer({ bus: r.deps.bus, routers: [router], health: () => ({}), corsOrigin: "*" });
   await new Promise<void>((ok) => server.listen(0, ok));
   closers.push(() => server.close());
@@ -61,11 +62,18 @@ describe("control API", () => {
     const { r, post, genesisBody, advance } = await api();
     await post("/api/genesis/register-root", genesisBody);
     await post("/api/agents/spawn", genome);
-    expect(await post("/api/chaos/whale-swap")).toMatchObject({ status: 200, json: { stress: 1, award: null, execution: null } });
+    expect(await post("/api/chaos/whale-swap")).toMatchObject({ status: 200, json: { stress: 1, dumpTx: null, award: null, execution: null } });
     expect(r.events.filter((e: WsEvent) => e.type === "RFQ")).toEqual([expect.objectContaining({ outcome: "FALLBACK" })]);
     expect(await post("/api/chaos/whale-swap")).toMatchObject({ status: 429 });
     advance(DAEMON.EPOCH_MS);
     expect(await post("/api/chaos/whale-swap")).toMatchObject({ status: 200 });
+  });
+
+  it("dumps route tokens into the entry pool on chain when the backrun route is deployed", async () => {
+    const pool = { currency0: requireContract("EntropyRebateHook"), currency1: requireContract("EntropyRebateHook"), fee: 500, tickSpacing: 10, hooks: requireContract("EntropyRebateHook") };
+    const { r, post } = await api({ entry: pool, exit: pool, swapRouter: requireContract("EntropyRebateHook") });
+    expect(await post("/api/chaos/whale-swap")).toMatchObject({ status: 200, json: { dumpTx: expect.stringMatching(/^0x/) } });
+    expect(r.evm.dumps).toEqual([CHAOS.WHALE_DUMP_ROUTE_TOKEN6]);
   });
 
   it("freezes the vault when a clone replays a burned leaf with a new intent", async () => {

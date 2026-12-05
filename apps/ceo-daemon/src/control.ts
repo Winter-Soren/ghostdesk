@@ -2,10 +2,11 @@
 // card. Every body is parsed at the boundary; a refused request names why with its status code.
 // shortcut: unauthenticated by design (judges click these on testnet); spend is bounded by the fleet cap, genesis
 // runs once per firm, and each chaos route cools down for an epoch. Add an operator signature before mainnet.
-import { agentCard, AgentGenome, DAEMON, ROLE_TRAITS, WORKER, requireContract } from "@ghostdesk/shared";
+import { agentCard, AgentGenome, CHAOS, DAEMON, ROLE_TRAITS, WORKER, requireContract } from "@ghostdesk/shared";
 import express, { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { createDesk } from "./desk";
+import type { BackrunRoute } from "./evm";
 import { FleetFullError } from "./fleet";
 import type { MarketDesk } from "./market";
 import { INTENT_TTL_SEC, relay, signRelay, type RelayDeps } from "./relayer";
@@ -17,6 +18,8 @@ export interface ControlDeps {
   relay: RelayDeps;
   market: MarketDesk;
   desk: Pick<ReturnType<typeof createDesk>, "tickWorker">;
+  /** deployments.json `evm.pools`: where the whale dumps on chain; null skips the on-chain half. */
+  route: BackrunRoute | null;
   card: { url: string; hederaNetwork: "mainnet" | "testnet"; hcsTopicId: string };
   nowMs(): number;
 }
@@ -63,6 +66,8 @@ export function createControlRouter(d: ControlDeps): Router {
   router.post("/api/chaos/whale-swap", handle(async () => {
     coolDown("whale-swap");
     d.market.whaleShock();
+    // The on-chain half: route tokens dumped into the entry pool reopen the gap the next backrun closes.
+    const dumpTx = d.route ? await d.spawn.evm.whaleDump(d.route, CHAOS.WHALE_DUMP_ROUTE_TOKEN6) : null;
     const market = d.market.state();
     const report = await d.spawn.quantum.marketEntropy(market);
     const traders = d.spawn.store.liveAgents().filter((a) => a.status === "ACTIVE" && ROLE_TRAITS[a.genome.role].trades);
@@ -73,7 +78,7 @@ export function createControlRouter(d: ControlDeps): Router {
     })));
     const winner = award && traders.find((a) => a.agentId === award.agentId);
     const execution = winner ? await d.desk.tickWorker(winner, report, market).catch((e: Error) => ({ kind: "FAILED", error: e.message })) : null;
-    return { stress: d.market.stress, toxicityScore, award, execution };
+    return { stress: d.market.stress, dumpTx, toxicityScore, award, execution };
   }));
 
   router.post("/api/chaos/clone-attack", handle(async (req) => {

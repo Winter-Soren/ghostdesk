@@ -57,6 +57,11 @@ export class FakeEvm implements EvmPort {
     this.identities.set(agentId, null);
     return this.next("retire");
   }
+  dumps: bigint[] = [];
+  async whaleDump(_route: unknown, amountToken6: bigint) {
+    this.dumps.push(amountToken6);
+    return this.next("whale-dump");
+  }
   head = 0n;
   /** MevRebated logs by block. */
   logs: { block: bigint; rebate: MevRebate }[] = [];

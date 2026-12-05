@@ -126,7 +126,7 @@ const spawnDeps = {
   hasRoom: () => store.liveAgents().length < BUDGET.MAX_CONCURRENT_WORKERS,
 };
 const control = createControlRouter({
-  spawn: spawnDeps, relay: relayDeps, market, desk,
+  spawn: spawnDeps, relay: relayDeps, market, desk, route: deployments.evm.pools,
   card: { url: config.publicUrl, hederaNetwork: config.hedera.network, hcsTopicId: topicId },
   nowMs: Date.now,
 });
