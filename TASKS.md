@@ -28,7 +28,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | **M0** | `packages/shared`: frozen types, constants, mock core; spec v2 migration | Web2 | — | ✅ |
 | **M1** | `crates/quantum-core` + `packages/quantum-core`: density matrix, MPS, photon, WOTS+, qpuSigner | Web2 (pure math, no chain) | M0 | ✅ |
 | **M2** | `packages/contracts`: registries, WOTS+ vault, entropy hook, deploy | Web3 (Base Sepolia) | M1 | ✅ v2 deployed |
-| **M3** | `packages/metabolic-core` (credit, survival, firewall, System-1) + `packages/hedera-economy` (accounts, HCS, x402, payouts, schedules) | Web2 + Web3 (Hedera Mainnet) | M2 | ⬜ |
+| **M3** | `packages/metabolic-core` (credit, survival, firewall, System-1) + `packages/hedera-economy` (accounts, HCS, x402, payouts, schedules) | Web2 + Web3 (Hedera Mainnet) | M2 | 🟨 metabolic-core in progress |
 | **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` | Web3 (ENS) + Web2 | M3 | 🟨 web terminal ✅ |
 | **M5** | end-to-end demo, public deploy, external x402, submission | Web2 + Web3 | M4 | ⬜ |
 
@@ -98,9 +98,9 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | ID | Task (done when) | Domain | Needs | Status |
 |---|---|---|---|---|
 | M3.1 | Decision record: verify `@hashgraph/sdk`, `@x402/hedera`, Blocky402, `ScheduleCreateTransaction`, fee-payer co-signing, HIP-1261 fees; settle the LLM-key question (decision 007 §4) | Docs | M0.3 | ⬜ |
-| M3.2 | Scaffold `metabolic-core` + `hedera-economy`; Hedera client port with a real and a fake adapter | Web2 | M3.1, M0.5 | ⬜ |
+| M3.2 | Scaffold `metabolic-core` + `hedera-economy`; Hedera client port with a real and a fake adapter | Web2 | M3.1, M0.5 | 🟨 metabolic-core ✅ (with M3.3); hedera-economy + Hedera port wait for M3.1 |
 | **metabolic-core** (pure logic) | | | | |
-| M3.3 | Credit bureau v2: 5-factor P/U/A/M/R score clamped 300–850, start 620, −120 on default, MPS-adherence cap at B, tier → line + APR. *Tests for bounds, every tier edge, the B cap.* | Web2 | M0.5, M1.2 | ⬜ |
+| M3.3 | Credit bureau v2: 5-factor P/U/A/M/R score clamped 300–850, start 620, −120 on default, MPS-adherence cap at B, tier → line + APR. *Tests for bounds, every tier edge, the B cap.* | Web2 | M0.5, M1.2 | ✅ |
 | M3.4 | ROI gate (`p_win·E[ΔΠ] > 1.5·cost`), Sharpe-drawdown fitness, guillotine triggers, seeded genetic mutation, survival modes | Web2 | M3.3 | ⬜ |
 | M3.5 | Revolving credit lines, sibling micro-loan book, contagion tracker (`ContagionEvent`: write-off, lender score dip, spread tightening) | Web2 | M3.3 | ⬜ |
 | M3.6 | Mitosis rule (≥ 200% seed, 10% royalty) + $6.50 budget breaker → Eco/Demo. *Breaker trips at exactly $6.50.* | Web2 | M3.4 | ⬜ |
