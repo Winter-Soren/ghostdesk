@@ -102,7 +102,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 
 | ID | Task (done when) | Domain | Needs | Status |
 |---|---|---|---|---|
-| M3.1 | Decision record: verify `@hashgraph/sdk`, `@x402/hedera`, Blocky402, `ScheduleCreateTransaction`, fee-payer co-signing, HIP-1261 fees; settle the LLM-key question (decision 007 §4) | Docs | M0.3 | ⬜ |
+| M3.1 | Decision record: verify `@hashgraph/sdk`, `@x402/hedera`, Blocky402, `ScheduleCreateTransaction`, fee-payer co-signing, HIP-1261 fees; settle the LLM-key question (decision 007 §4) → [decision 012](docs/decisions/012-hedera-x402-surface-and-llm-key.md) | Docs | M0.3 | ✅ |
 | M3.2 | Scaffold `metabolic-core` + `hedera-economy`; Hedera client port with a real and a fake adapter | Web2 | M3.1, M0.5 | 🟨 metabolic-core ✅ (with M3.3); hedera-economy + Hedera port wait for M3.1 |
 | **metabolic-core** (pure logic) | | | | |
 | M3.3 | Credit bureau v2: 5-factor P/U/A/M/R score clamped 300–850, start 620, −120 on default, MPS-adherence cap at B, tier → line + APR. *Tests for bounds, every tier edge, the B cap.* | Web2 | M0.5, M1.2 | ✅ |
