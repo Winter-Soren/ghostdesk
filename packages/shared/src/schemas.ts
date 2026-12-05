@@ -298,7 +298,7 @@ export const DeploymentsConfig = z.object({
       QAgentMerkleVault: MaybeAddress,
       EntropyRebateHook: MaybeAddress,
     }),
-    /** The backrun route: two hook pools pairing USDC with the same token (written by the pool setup script). */
+    /** The backrun route (written by script/Pools.s.sol): USDC and one token in a shallow pool on our hook (entry) and a deep hookless pool (exit). */
     pools: z.object({ entry: PoolKey, exit: PoolKey }).nullable(),
   }),
   /** One entry per Hedera network; HEDERA_NETWORK picks which one runs, so switching never edits this file. */
