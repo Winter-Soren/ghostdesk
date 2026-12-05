@@ -111,6 +111,7 @@ git submodule update --init --recursive        # Foundry deps; run it again if o
 cp .env.example .env            # fill CEO_EVM_PRIVATE_KEY, CEO_HEDERA_ACCOUNT_ID, CEO_HEDERA_PRIVATE_KEY; comments explain the rest
 pnpm --filter @ghostdesk/hedera-economy hedera:setup    # once per network: associate the CEO with USDC, print HBAR + USDC balances
 pnpm --filter @ghostdesk/hedera-economy smoke:hedera    # one $0.005 x402 call + HCS receipt on HEDERA_NETWORK (mainnet spends real USDC/HBAR)
+pnpm --filter @ghostdesk/ceo-daemon start               # the daemon on CEO_DAEMON_PORT: x402 gateway, /health, WsEvent stream on /ws; state in data/state.db
 pnpm --filter @ghostdesk/ens-fleet ens:setup            # once per ENS_CHAIN_ID: fleet registry + resolver, register ENS_PARENT_DOMAIN (Sepolia: CEO needs Sepolia ETH)
 (cd packages/contracts && set -a && . ../../.env && set +a && forge script script/Deploy.s.sol --rpc-url "$EVM_RPC_URL" --broadcast)  # loads the root .env; writes packages/shared/deployments.json
 ```
