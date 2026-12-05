@@ -3,6 +3,7 @@ export { loadHederaConfig, type HederaConfig } from "./config";
 export { FakeHedera } from "./fake";
 export { createHieroPort, mirrorTxId, parsePrivateKey } from "./hiero";
 export { MemoryJournal, type Journal } from "./journal";
+export { encodeLedgerMessage, ensureLedgerTopic, publishLedgerMessage, readLedger, type LedgerEntry, type LedgerPage } from "./ledger";
 export { createMirrorClient, type MirrorClient, type MirrorOptions } from "./mirror";
 export type { HederaPort, SubmitOutcome, TxStatus, UsdcTransfer, WorkerKey } from "./port";
 export { Secret } from "./secret";

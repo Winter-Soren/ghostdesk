@@ -89,6 +89,22 @@ export class FakeHedera implements HederaPort {
     to.usdc6 += t.amountUsdc6;
   }
 
+  /** Messages per topic, in consensus order. */
+  readonly topics = new Map<string, Uint8Array[]>();
+
+  async createTopic(_memo: string) {
+    const topicId = `0.0.${this.#nextAccount++}`;
+    this.topics.set(topicId, []);
+    return { topicId };
+  }
+
+  async submitMessage(topicId: string, message: Uint8Array) {
+    const log = this.topics.get(topicId);
+    if (!log) throw new Error(`fake hedera: INVALID_TOPIC_ID ${topicId}`);
+    log.push(message);
+    return { txId: this.newTransactionId(), sequenceNumber: log.length };
+  }
+
   async usdcBalance(accountId: string) {
     return this.#account(accountId).usdc6;
   }

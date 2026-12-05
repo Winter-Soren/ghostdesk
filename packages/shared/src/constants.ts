@@ -200,6 +200,8 @@ export const BUDGET = {
 export const HEDERA = {
   MAX_AUTO_TOKEN_ASSOCIATIONS: 5,
   USDC_DECIMALS: 6,
+  /** One HCS message chunk; ledger messages must fit in one so readers never reassemble. */
+  HCS_MAX_MESSAGE_BYTES: 1024,
 } as const;
 
 export const CEO = {

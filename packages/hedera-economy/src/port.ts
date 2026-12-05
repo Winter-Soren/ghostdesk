@@ -42,4 +42,7 @@ export interface HederaPort {
   /** How a submitted transaction ended, from the mirror node; null while it is unknown there. */
   transactionStatus(txId: string): Promise<TxStatus | null>;
   usdcBalance(accountId: string): Promise<bigint>;
+  /** A new HCS topic that only the CEO key may submit to. */
+  createTopic(memo: string): Promise<{ topicId: string }>;
+  submitMessage(topicId: string, message: Uint8Array): Promise<{ txId: string; sequenceNumber: number }>;
 }
