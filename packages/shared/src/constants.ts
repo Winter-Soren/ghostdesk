@@ -156,7 +156,8 @@ export const METABOLIC = {
   ROI_GATE_MULTIPLE: 1.5,
   /** F = μ / (σ + FITNESS_SIGMA_FLOOR) − FITNESS_DRAWDOWN_WEIGHT · DD over the last FITNESS_WINDOW_EPOCHS epochs. */
   FITNESS_WINDOW_EPOCHS: 10,
-  FITNESS_SIGMA_FLOOR: 1e-4,
+  /** Returns are shares of seed; swings under 1% of seed an epoch (one x402 fee) are noise, not risk. */
+  FITNESS_SIGMA_FLOOR: 0.01,
   FITNESS_DRAWDOWN_WEIGHT: 0.5,
   /** Guillotine when F < this, when drawdown > GUILLOTINE_DRAWDOWN_SEED_RATIO · seed, or on credit tier D. */
   GUILLOTINE_FITNESS: -0.25,

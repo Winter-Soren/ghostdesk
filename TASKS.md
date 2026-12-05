@@ -155,6 +155,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.3 | External counterparty x402 calls, logged with HashScan links | Web3 | M5.2, M3.18 | ⬜ |
 | M5.4 | Compliance: final `FEEDBACK.md` + Uniswap form, `AI_DISCLOSURE.md`, README final pass (claims match the build) | Docs | M5.1, M2.13 | ⬜ |
 | M5.5 | Demo video (human voice, 1080p) | Docs | M5.3, M5.4 | ⬜ |
+| M5.6 | Rehearsal fix: fitness σ floor at 1% of seed, so one x402 fee no longer guillotines an idle agent while a steady bleeder still dies | Web2 | M4.11 | ✅ |
 
 ---
 

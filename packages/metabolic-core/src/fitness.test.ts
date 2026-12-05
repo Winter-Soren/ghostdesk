@@ -5,16 +5,26 @@ const seed = 1_000_000n;
 const usdc = (xs: number[]) => xs.map((x) => BigInt(Math.round(x * 1e6)));
 
 describe("fitness", () => {
-  it("is μ / (σ + 1e-4) − 0.5 · DD on returns as shares of seed", () => {
+  it("is μ / (σ + 0.01) − 0.5 · DD on returns as shares of seed", () => {
     // Returns +0.02, −0.01, +0.02: μ = 0.01, σ = √(0.0002), DD = 0.01.
     const f = fitness(usdc([1, 1.02, 1.01, 1.03]), seed);
     expect(f.drawdownSeedRatio).toBeCloseTo(0.01, 12);
-    expect(f.fitness).toBeCloseTo(0.01 / (Math.sqrt(0.0002) + 1e-4) - 0.005, 9);
+    expect(f.fitness).toBeCloseTo(0.01 / (Math.sqrt(0.0002) + 0.01) - 0.005, 9);
   });
 
   it("only scores the last 10 epochs", () => {
     const crashThenSteady = usdc([1, 0.5, ...Array.from({ length: 10 }, (_, i) => 0.5 + 0.01 * (i + 1))]);
     expect(fitness(crashThenSteady, seed).drawdownSeedRatio).toBe(0);
+  });
+
+  it("keeps an idle agent that paid one heartbeat (testnet rehearsal: the lender died for 0.0005 USDC)", () => {
+    const f = fitness([1_050_000n, 1_049_500n, 1_049_500n], 1_050_000n);
+    expect(guillotineReason(f, 696)).toBeNull();
+  });
+
+  it("guillotines an agent that bleeds its x402 fees every epoch with no income", () => {
+    const f = fitness([1_050_000n, 1_042_500n, 1_035_000n], 1_050_000n);
+    expect(guillotineReason(f, 696)).toBe("FITNESS");
   });
 
   it("has no fitness before two returns", () => {

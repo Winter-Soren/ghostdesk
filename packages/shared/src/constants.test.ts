@@ -116,7 +116,7 @@ describe("metabolic constants (decision 007)", () => {
     expect(METABOLIC).toEqual({
       ROI_GATE_MULTIPLE: 1.5,
       FITNESS_WINDOW_EPOCHS: 10,
-      FITNESS_SIGMA_FLOOR: 1e-4,
+      FITNESS_SIGMA_FLOOR: 0.01,
       FITNESS_DRAWDOWN_WEIGHT: 0.5,
       GUILLOTINE_FITNESS: -0.25,
       GUILLOTINE_DRAWDOWN_SEED_RATIO: 0.15,
