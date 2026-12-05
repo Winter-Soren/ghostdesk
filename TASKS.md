@@ -130,7 +130,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 
 | ID | Task (done when) | Domain | Needs | Status |
 |---|---|---|---|---|
-| M4.1 | Decision record: verify ENSv2 on Sepolia, permissioned resolver, ENSIP-25/26/28/31 record keys | Docs | M0.3 | ⬜ |
+| M4.1 | Decision record: verify ENSv2 on Sepolia, permissioned resolver, ENSIP-25/26/28/31 record keys ([decision 014](docs/decisions/014-ensv2-sepolia-subnames-and-record-keys.md)) | Docs | M0.3 | ✅ |
 | M4.2 | `ens-fleet`: `*.ghostdesk.eth` subnames + records (ENSIP-25/26/28/31, `pq-wots-root`, `credit-score`, `agent-status`) behind a port; idempotent | Web3 | M4.1, M0.5 | ⬜ |
 | M4.3 | ENS firewall (5 s TTL on `agent-status` / `credit-score`), guillotine revoker with HCS log, bidirectional ENSIP-25 ↔ ERC-8004 verifier | Web3 | M4.2, M3.11 | ⬜ |
 | M4.4 | `ceo-daemon` core: env loader (3 secrets, fails at boot naming the var), SQLite `data/state.db` with AES-256-GCM keys, Express + WS on :4000, gateway mounted | Web2 | M3.15 | ⬜ |
