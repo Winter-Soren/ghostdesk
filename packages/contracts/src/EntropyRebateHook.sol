@@ -265,10 +265,21 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
 
     /// @notice Publishes a fresh attestation for `beforeSwap` pricing. Anyone may relay it; older ones are refused.
     function postAttestation(EntropyAttestation calldata a, bytes calldata signature) external {
-        if (!isFreshAttestation(a, signature) || a.timestamp <= latestAttestedAt) revert InvalidAttestation();
+        if (!_postIfNewer(a, signature)) revert InvalidAttestation();
+    }
+
+    /// @dev Stores `a` if it is fresh, signed by the qpuSigner and newer than the latest; returns whether it did.
+    function _postIfNewer(EntropyAttestation memory a, bytes memory signature) private returns (bool) {
+        if (a.timestamp <= latestAttestedAt || !isFreshAttestation(a, signature)) return false;
         latestEntropyWad = a.entropyWad;
         latestAttestedAt = a.timestamp;
         emit EntropyAttested(a.entropyWad, a.mpsCommitmentHash, a.timestamp);
+        return true;
+    }
+
+    /// @notice The entropy every fee and rebate prices from: the latest posted attestation while fresh, else ln 4.
+    function currentEntropyWad() public view returns (uint256) {
+        return hasFreshAttestation() ? latestEntropyWad : LN_4_WAD;
     }
 
     /// @notice True while the latest posted attestation is at most ATTESTATION_MAX_AGE_SEC old.
@@ -299,8 +310,10 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     // ── Backrun ──
 
     /// @inheritdoc IEntropyBackrun
-    /// @dev `data` = abi.encode(BackrunRoute, EntropyAttestation, bytes signature). The stake is pulled as
-    /// collateral; flash accounting nets the two legs, so only the agent's share is taken out of the PoolManager.
+    /// @dev `data` = abi.encode(BackrunRoute, EntropyAttestation, bytes signature). The attestation is posted if it is
+    /// newer, then the backrun prices from the hook's own `currentEntropyWad`: an agent cannot pick an old, calm or
+    /// broken attestation to pay LPs less. The stake is pulled as collateral; flash accounting nets the two legs, so
+    /// only the agent's share is taken out of the PoolManager.
     function executeEntropyBackrun(uint32 agentId, uint256 spendAmountUsdc, bytes calldata data)
         external
         nonReentrant
@@ -308,7 +321,8 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         if (msg.sender != vault) revert NotVault();
         (BackrunRoute memory route, EntropyAttestation memory a, bytes memory signature) =
             abi.decode(data, (BackrunRoute, EntropyAttestation, bytes));
-        uint256 entropyWad = isFreshAttestation(a, signature) ? a.entropyWad : LN_4_WAD;
+        _postIfNewer(a, signature);
+        uint256 entropyWad = currentEntropyWad();
         uint256 rebateBps = computeRebateBps(entropyWad);
 
         IERC20(Currency.unwrap(usdc)).safeTransferFrom(vault, address(this), spendAmountUsdc);
@@ -527,8 +541,7 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         (uint160 price,,,) = poolManager.getSlot0(id);
         uint128 liquidity = poolManager.getLiquidity(id);
         if (price != anchor && liquidity != 0) {
-            uint256 entropyWad = hasFreshAttestation() ? latestEntropyWad : LN_4_WAD;
-            BackrunPlan memory p = backrunPlan(liquidity, _x96ToWad(price), _x96ToWad(anchor), 0, entropyWad);
+            BackrunPlan memory p = backrunPlan(liquidity, _x96ToWad(price), _x96ToWad(anchor), 0, currentEntropyWad());
             if (p.grossProfit != 0) emit BackrunSized(id, p.zeroForOne, p.amount0, p.amount1, p.grossProfit);
         }
     }

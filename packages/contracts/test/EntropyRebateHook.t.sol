@@ -242,6 +242,31 @@ contract EntropyRebateHookTest is Test, Deployers {
         assertEq(_backrun(a, sig).rebateBps, 9500);
     }
 
+    function test_Backrun_CannotDodgeThePostedCrashRebate() public {
+        (EntropyRebateHook.EntropyAttestation memory crash, bytes memory crashSig) = _attest(0, block.timestamp, qpuKey);
+        hook.postAttestation(crash, crashSig);
+        uint256 snapshot = vm.snapshotState();
+
+        // A broken signature, a forged signer, or an older calm attestation the qpu really signed.
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        assertEq(_backrun(a, "").rebateBps, 9500);
+        vm.revertToState(snapshot);
+        (a, sig) = _attest(hook.LN_4_WAD(), block.timestamp, uint256(keccak256("not the qpu")));
+        assertEq(_backrun(a, sig).rebateBps, 9500);
+        vm.revertToState(snapshot);
+        (a, sig) = _attest(hook.LN_4_WAD(), block.timestamp - 1, qpuKey);
+        Rebate memory r = _backrun(a, sig);
+        assertEq(r.rebateBps, 9500);
+        assertEq(r.entropyWad, 0);
+        vm.revertToState(snapshot);
+
+        // A newer attestation in the backrun's data is posted and priced from.
+        vm.warp(block.timestamp + 1);
+        (a, sig) = _attest(hook.LN_4_WAD(), block.timestamp, qpuKey);
+        assertEq(_backrun(a, sig).rebateBps, 8000);
+        assertEq(hook.latestAttestedAt(), block.timestamp);
+    }
+
     function test_BeforeSwap_PricesFromLatestFreshAttestation() public {
         // No attestation yet: setUp's victim swap pushed the price above its anchor, so buying more token0
         // (oneForZero) imbalances and pays the stale fallback.
