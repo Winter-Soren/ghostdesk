@@ -172,7 +172,7 @@ export class WasmSandboxEngine {
       alive: true,
     };
     this.workers.set(agentId, worker);
-    this.emit({ type: "AGENT_SPAWNED", agentId, ensName: ensName(genome.label), genome });
+    this.emit({ type: "AGENT_SPAWNED", agentId, ensName: ensName(genome.label), genome, vaultRoot: root });
     this.ledger({ type: "SPAWN", agentId, ensName: ensName(genome.label), hederaAccount: account, genome });
     this.ports.publishEnsRecords(agentId, { "pq-wots-root": root });
     const funder = lineage ? this.workers.get(lineage.fundedBy) : undefined;
