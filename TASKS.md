@@ -157,6 +157,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.5 | Demo video (human voice, 1080p) | Docs | M5.3, M5.4 | ⬜ |
 | M5.6 | Rehearsal fix: fitness σ floor at 1% of seed, so one x402 fee no longer guillotines an idle agent while a steady bleeder still dies | Web2 | M4.11 | ✅ |
 | M5.7 | Rehearsal fix: the clearing desk asks `eth_getLogs` for at most 200 blocks, the public Base Sepolia RPC's limit (2000 failed every poll, so no payout ever ran) | Web2+3 | M4.9 | ✅ |
+| M5.8 | Rehearsal fix ([decision 016](docs/decisions/016-operating-wallet-and-probation.md)): survival mode follows the Hedera operating wallet, and fitness waits for a full window, so struggling workers can borrow and default | Web2 | M4.11 | ✅ |
 
 ---
 

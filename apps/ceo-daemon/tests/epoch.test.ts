@@ -1,5 +1,5 @@
 import { seededRng } from "@ghostdesk/metabolic-core";
-import { BUDGET, CREDIT, DAEMON, ENS_RECORDS as K, LOAN, METABOLIC, type AgentGenome } from "@ghostdesk/shared";
+import { BUDGET, CREDIT, DAEMON, ENS_RECORDS as K, LOAN, METABOLIC, SPAWN, type AgentGenome } from "@ghostdesk/shared";
 import { describe, expect, it } from "vitest";
 import { pocpKey, runEpoch, SEED_USDC6, type EpochDeps } from "../src/epoch";
 import { MarketDesk } from "../src/market";
@@ -86,17 +86,19 @@ describe("epoch loop", () => {
     const [l, b] = [lender!.agentId, borrower!.agentId];
     for (const tier of ["AA", "AAA"]) await d.store.put(pocpKey(l, tier), "1");
     r.evm.balances.set(l, 2n * SEED_USDC6);
-    r.evm.balances.set(b, SEED_USDC6 / 4n);
+    // Decision 016: a full vault does not help; the borrower's operating wallet is down to a quarter of its seed.
+    const borrowerAccount = (await r.store.workerAccounts().get(b))!.accountId!;
+    r.hedera.accounts.get(borrowerAccount)!.usdc6 = SPAWN.HEDERA_SEED_USDC6 / 4n;
     for (let i = 0; i < METABOLIC.FITNESS_WINDOW_EPOCHS && r.store.openLoans().length === 0; i++) await epoch();
     expect(errors).toEqual([]);
     const [loan] = r.store.openLoans();
     expect(loan).toMatchObject({ lenderAgentId: l, borrowerAgentId: b, maturity: loan!.openedAt + LOAN.TERM_SEC });
     expect(r.hcs().filter((m) => m.type === "LOAN_OPENED")).toHaveLength(1);
 
-    const borrowerAccount = (await r.store.workerAccounts().get(b))!.accountId!;
     r.hedera.accounts.get(borrowerAccount)!.usdc6 = 0n;
     while (at() <= loan!.maturity + EPOCH_SEC) await epoch();
-    expect(r.store.openLoans()).toEqual([]);
+    // The defaulted loan closes; a borrower on probation that owes nothing may be lent to again (decision 015 §4).
+    expect(r.store.openLoans().map((o) => o.scheduleId)).not.toContain(loan!.scheduleId);
     expect(r.hcs().map((m) => m.type)).toEqual(expect.arrayContaining(["LOAN_DEFAULTED", "CONTAGION"]));
     const hit = r.hcs().find((m) => m.type === "CONTAGION");
     expect(hit).toMatchObject({ agentId: b, lenderAgentId: l });

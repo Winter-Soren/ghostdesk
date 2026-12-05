@@ -27,8 +27,10 @@ export interface WorkerPorts {
   /** Pays /api/x402/heartbeat from the worker's own Hedera account; returns the new lease end (unix s). */
   payHeartbeat(): Promise<number>;
   firewall: FirewallPorts;
-  /** The worker's spendable USDC in its EVM vault. */
+  /** The worker's spendable USDC in its EVM vault: trading capital its leaves may only spend on the hook. */
   vaultBalanceUsdc6(): Promise<bigint>;
+  /** The worker's Hedera USDC: the operating wallet every x402 call is paid from (decision 016). */
+  operatingBalanceUsdc6(): Promise<bigint>;
   /** Signs the proposal with its leaf and relays it (M4.8). */
   execute(proposal: TradeProposal): Promise<void>;
   log(message: HcsLedgerMessage): Promise<void>;
@@ -38,7 +40,8 @@ export interface WorkerPorts {
 export interface WorkerIdentity {
   agentId: number;
   genome: AgentGenome;
-  seedUsdc6: bigint;
+  /** What the operating wallet was seeded with; survival modes are measured against it (decision 016). */
+  operatingSeedUsdc6: bigint;
   /** The hook every leaf is allowed to call. */
   target: Address;
   /** Per-leaf spend cap (the policy every leaf was built with). */
@@ -83,7 +86,7 @@ export class WorkerRuntime {
       coherenceGap: report.coherenceGap,
     });
     const s1 = await p.systemOne.decide({ mps, entropy: report, genome: params });
-    const mode = survivalMode(balance, this.id.seedUsdc6);
+    const mode = survivalMode(await p.operatingBalanceUsdc6(), this.id.operatingSeedUsdc6);
     const tier: LlmTier = mode === "APEX_PREDATOR" ? "FRONTIER" : "FAST";
     const llmCost = tier === "FRONTIER" ? X402_PRICE_USDC6.LLM_FRONTIER : X402_PRICE_USDC6.LLM_FAST;
     const spendFor = (sizeBps: number) => {

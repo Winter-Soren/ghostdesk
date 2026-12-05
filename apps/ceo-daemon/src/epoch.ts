@@ -136,7 +136,8 @@ async function scoreAgent(d: EpochDeps, agent: AgentRow): Promise<Scored> {
     penaltyPoints: await d.store.tally("penalty", id),
     passedPocp,
   });
-  const mode = survivalMode(balanceUsdc6, SEED_USDC6);
+  // Decision 016: the mode follows the operating wallet, since vault capital can only pay the hook.
+  const mode = survivalMode(hederaUsdc6, SPAWN.HEDERA_SEED_USDC6);
   const terms = creditTerms(score);
   d.store.updateAgent(id, { creditScore: score });
   d.bus.publish({ type: "AGENT_BALANCE", agentId: id, hederaUsdc: hederaUsdc6.toString(), vaultUsdc: vaultUsdc6.toString() });

@@ -51,7 +51,7 @@ export function createDesk(d: DeskDeps) {
     for (const a of fleet.workers.keys()) if (d.store.agent(a)?.status !== "ACTIVE") fleet.remove(a);
     const leafCap = agent.genome.params.maxSpendUsdcPerLeaf;
     const worker = new WorkerRuntime(
-      { agentId: id, genome: agent.genome, seedUsdc6: SPAWN.VAULT_SEED_USDC6, target: requireContract("EntropyRebateHook"), leafCapUsdc6: BigInt(leafCap) },
+      { agentId: id, genome: agent.genome, operatingSeedUsdc6: SPAWN.HEDERA_SEED_USDC6, target: requireContract("EntropyRebateHook"), leafCapUsdc6: BigInt(leafCap) },
       {
         quantum: d.quantum,
         systemOne: ruleSystemOne,
@@ -72,6 +72,10 @@ export function createDesk(d: DeskDeps) {
           },
         },
         vaultBalanceUsdc6: () => d.evm.vaultBalanceUsdc6(id),
+        async operatingBalanceUsdc6() {
+          const account = (await d.store.workerAccounts().get(id))?.accountId;
+          return account ? d.ledger.port.usdcBalance(account) : 0n;
+        },
         async execute(proposal) {
           if (!d.route) throw new NoBackrunRouteError("desk: deployments.json evm.pools is null (no Base Sepolia backrun pools yet)");
           const { attestation } = await paid(id, X402_ROUTES.ENTROPY_COLLAPSE, { agentId: id, basis: 0 }, EntropyCollapse);
