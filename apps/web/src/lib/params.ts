@@ -1,6 +1,6 @@
 // Parameters of the in-browser sandbox and of the terminal's display bands. The real economic
 // parameters live in @ghostdesk/shared constants; these only drive the simulation until
-// ceo-daemon (M4.6) and metabolic-core (M3.6) stream real events.
+// ceo-daemon (M4.11) and metabolic-core (M3.3–M3.6) stream real events.
 import { BUDGET, HEDERA } from "@ghostdesk/shared";
 
 const USDC6 = 10n ** BigInt(HEDERA.USDC_DECIMALS);
@@ -58,7 +58,7 @@ export const SANDBOX = {
 /**
  * Sandbox transfers that are not x402 calls still travel as X402_PAYMENT (the frozen schema's
  * only transfer record), told apart by route.
- * shortcut: these routes are not in X402_ROUTES; replace when metabolic-core (M3.6) defines credit lines.
+ * shortcut: these routes are not in X402_ROUTES; replace when metabolic-core (M3.5) defines credit lines.
  */
 export const SANDBOX_ROUTES = {
   SEED: "/ceo/seed",

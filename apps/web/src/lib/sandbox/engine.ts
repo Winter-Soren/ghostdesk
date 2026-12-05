@@ -2,7 +2,7 @@
 // Every quantum and crypto value is real (crates/quantum-core via wasm): S(ρ), hook fees,
 // MPS toxicity, Lüders ΔS and the stale-SLA refund, WOTS+ vault roots and the clone's
 // signature. The economy around them (who acts, prices, credit scoring) is a stand-in for
-// metabolic-core (M3.6) and the daemon's epoch loop (M4.6), emitted as schema-valid WsEvents.
+// metabolic-core (M3.3–M3.6) and the daemon's epoch loop (M4.11), emitted as schema-valid WsEvents.
 import {
   AgentGenome,
   BUDGET,
@@ -407,7 +407,7 @@ export class WasmSandboxEngine {
     );
   }
 
-  // ── Credit bureau stand-in (M3.6 owns the real one) ─────────
+  // ── Credit bureau stand-in (M3.3 owns the real one) ─────────
 
   private creditProfile(w: Worker): CreditProfile {
     const debt6 = [...w.debts.values()].reduce((a, b) => a + b, 0n);
