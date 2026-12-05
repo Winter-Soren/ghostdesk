@@ -1,6 +1,6 @@
 // In-memory HederaPort for tests: enforces the rules the network would (signatures, balances, alias uniqueness).
 import type { Hex } from "@ghostdesk/shared";
-import type { HederaPort, UsdcTransfer, WorkerKey } from "./port";
+import type { HederaPort, SubmitOutcome, TxStatus, UsdcTransfer, WorkerKey } from "./port";
 import { Secret } from "./secret";
 
 interface FakeAccount {
@@ -16,6 +16,11 @@ export class FakeHedera implements HederaPort {
   readonly txs: { kind: "CREATE" | "TRANSFER"; txId: string; detail: string }[] = [];
   #nextKey = 1;
   #nextAccount = 1001;
+  #nextTx = 0;
+  /** Consensus outcome per transaction id, as the mirror node would report it. */
+  readonly statuses = new Map<string, TxStatus>();
+  /** While true, the mirror node has not caught up: transactionStatus answers null. */
+  mirrorLagging = false;
   /** Throws once from the named method, after its side effect, to model a crash before the caller saw the result. */
   crashAfter: keyof HederaPort | null = null;
 
@@ -34,7 +39,9 @@ export class FakeHedera implements HederaPort {
     if ([...this.accounts.values()].some((a) => a.evmAddress === evmAddress)) throw new Error("fake hedera: ALIAS_ALREADY_ASSIGNED");
     const accountId = `0.0.${this.#nextAccount++}`;
     this.accounts.set(accountId, { publicKeyDer, evmAddress, usdc6: 0n });
-    const result = { accountId, txId: this.#record("CREATE", accountId) };
+    const txId = this.newTransactionId();
+    this.txs.push({ kind: "CREATE", txId, detail: accountId });
+    const result = { accountId, txId };
     this.#maybeCrash("createAccount");
     return result;
   }
@@ -44,7 +51,34 @@ export class FakeHedera implements HederaPort {
     return null;
   }
 
-  async transferUsdc(t: UsdcTransfer) {
+  newTransactionId(): string {
+    return `${this.ceoAccountId}@${1_700_000_000 + this.#nextTx++}.0`;
+  }
+
+  /** Transaction ids whose validity window has passed: submitting one answers EXPIRED. */
+  readonly expired = new Set<string>();
+
+  async transferUsdc(t: UsdcTransfer): Promise<SubmitOutcome> {
+    if (this.statuses.has(t.txId)) return "DUPLICATE";
+    if (this.expired.has(t.txId)) return "EXPIRED";
+    let status: TxStatus = { ok: true };
+    try {
+      this.#applyTransfer(t);
+    } catch (error) {
+      status = { ok: false, result: String(error).replace(/^Error: fake hedera: /, "") };
+    }
+    this.statuses.set(t.txId, status);
+    this.txs.push({ kind: "TRANSFER", txId: t.txId, detail: `${t.from}->${t.to}:${t.amountUsdc6}:${t.memo}` });
+    if (!status.ok) throw new Error(`fake hedera: ${status.result}`);
+    this.#maybeCrash("transferUsdc");
+    return "EXECUTED";
+  }
+
+  async transactionStatus(txId: string) {
+    return this.mirrorLagging ? null : (this.statuses.get(txId) ?? null);
+  }
+
+  #applyTransfer(t: UsdcTransfer) {
     const from = this.#account(t.from);
     const to = this.#account(t.to);
     if (t.amountUsdc6 <= 0n) throw new Error("fake hedera: INVALID_ACCOUNT_AMOUNTS");
@@ -53,9 +87,6 @@ export class FakeHedera implements HederaPort {
     if (from.usdc6 < t.amountUsdc6) throw new Error("fake hedera: INSUFFICIENT_TOKEN_BALANCE");
     from.usdc6 -= t.amountUsdc6;
     to.usdc6 += t.amountUsdc6;
-    const result = { txId: this.#record("TRANSFER", `${t.from}->${t.to}:${t.amountUsdc6}:${t.memo}`) };
-    this.#maybeCrash("transferUsdc");
-    return result;
   }
 
   async usdcBalance(accountId: string) {
@@ -66,12 +97,6 @@ export class FakeHedera implements HederaPort {
     const a = this.accounts.get(id);
     if (!a) throw new Error(`fake hedera: INVALID_ACCOUNT_ID ${id}`);
     return a;
-  }
-
-  #record(kind: "CREATE" | "TRANSFER", detail: string): string {
-    const txId = `${this.ceoAccountId}@${1_700_000_000 + this.txs.length}.0`;
-    this.txs.push({ kind, txId, detail });
-    return txId;
   }
 
   #maybeCrash(method: keyof HederaPort) {

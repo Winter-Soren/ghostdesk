@@ -1,7 +1,8 @@
 import { PrivateKey } from "@hiero-ledger/sdk";
 import { describe, expect, it } from "vitest";
 import { FakeHedera } from "./fake";
-import { parsePrivateKey } from "./hiero";
+import { mirrorTxId, parsePrivateKey } from "./hiero";
+import type { UsdcTransfer } from "./port";
 import { Secret } from "./secret";
 
 describe("parsePrivateKey", () => {
@@ -13,15 +14,23 @@ describe("parsePrivateKey", () => {
   });
 });
 
+describe("mirrorTxId", () => {
+  it("rewrites an SDK transaction id into the mirror node's form", () => {
+    expect(mirrorTxId("0.0.2@1700000000.123456789")).toBe("0.0.2-1700000000-123456789");
+    expect(() => mirrorTxId("0.0.2")).toThrow(/malformed/);
+  });
+});
+
 describe("FakeHedera", () => {
   it("moves USDC only with the sender's signature and enough balance", async () => {
     const h = new FakeHedera(1_000n);
+    const send = (t: Omit<UsdcTransfer, "txId">) => h.transferUsdc({ ...t, txId: h.newTransactionId() });
     const key = h.generateWorkerKey();
     const { accountId } = await h.createAccount(key.publicKeyDer);
-    await h.transferUsdc({ from: h.ceoAccountId, to: accountId, amountUsdc6: 600n, signers: [], memo: "seed" });
-    await expect(h.transferUsdc({ from: accountId, to: h.ceoAccountId, amountUsdc6: 1n, signers: [], memo: "" })).rejects.toThrow(/SIGNATURE/);
-    await expect(h.transferUsdc({ from: accountId, to: h.ceoAccountId, amountUsdc6: 601n, signers: [key.privateKey], memo: "" })).rejects.toThrow(/BALANCE/);
-    await h.transferUsdc({ from: accountId, to: h.ceoAccountId, amountUsdc6: 100n, signers: [key.privateKey], memo: "" });
+    await send({ from: h.ceoAccountId, to: accountId, amountUsdc6: 600n, signers: [], memo: "seed" });
+    await expect(send({ from: accountId, to: h.ceoAccountId, amountUsdc6: 1n, signers: [], memo: "" })).rejects.toThrow(/SIGNATURE/);
+    await expect(send({ from: accountId, to: h.ceoAccountId, amountUsdc6: 601n, signers: [key.privateKey], memo: "" })).rejects.toThrow(/BALANCE/);
+    await send({ from: accountId, to: h.ceoAccountId, amountUsdc6: 100n, signers: [key.privateKey], memo: "" });
     expect([await h.usdcBalance(h.ceoAccountId), await h.usdcBalance(accountId)]).toEqual([500n, 500n]);
     expect(await h.findAccountByEvmAddress(key.evmAddress)).toBe(accountId);
     await expect(h.createAccount(key.publicKeyDer)).rejects.toThrow(/ALIAS_ALREADY_ASSIGNED/);
