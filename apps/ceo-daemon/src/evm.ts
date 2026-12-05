@@ -20,6 +20,7 @@ export const vaultAbi = parseAbi([
   "function deposit(uint32 agentId, uint256 amountUsdc)",
   "function vaults(uint32 agentId) view returns (bytes32 root, uint64 burnedLeaves, bool frozen)",
   "function agentUsdcBalance(uint32 agentId) view returns (uint256)",
+  "function guillotine(uint32 agentId)",
 ]);
 
 export interface EvmPort {
@@ -35,6 +36,10 @@ export interface EvmPort {
   vaultBalanceUsdc6(agentId: number): Promise<bigint>;
   /** Submits a worker's WOTS+-signed intent (the CEO pays gas) and reports what the receipt says happened. */
   executeWithWots(req: WotsRelayRequest): Promise<RelayOutcome>;
+  /** Burns every leaf, freezes the vault and sweeps its USDC to the CEO. */
+  guillotineVault(agentId: number): Promise<Hex>;
+  /** Burns the ERC-8004 identity. */
+  retire(agentId: number): Promise<Hex>;
   headBlock(): Promise<bigint>;
   /** The hook's MevRebated events in [fromBlock, toBlock], in chain order. */
   mevRebates(fromBlock: bigint, toBlock: bigint): Promise<MevRebate[]>;
@@ -106,6 +111,12 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
       ] as const;
       const r = await send(vault, encodeFunctionData({ abi: relayAbi, functionName: "executeWithWots", args }), `executeWithWots agent ${i.agentId} leaf ${i.leafIndex}`);
       return parseRelayReceipt(r.transactionHash, r.logs);
+    },
+    async guillotineVault(agentId) {
+      return (await send(vault, encodeFunctionData({ abi: vaultAbi, functionName: "guillotine", args: [agentId] }), `guillotine vault ${agentId}`)).transactionHash;
+    },
+    async retire(agentId) {
+      return (await send(registries, encodeFunctionData({ abi: registriesAbi, functionName: "retire", args: [BigInt(agentId)] }), `retire identity ${agentId}`)).transactionHash;
     },
     headBlock: () => pub.getBlockNumber(),
     async mevRebates(fromBlock, toBlock) {

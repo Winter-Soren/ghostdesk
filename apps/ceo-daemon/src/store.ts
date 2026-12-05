@@ -28,7 +28,58 @@ const SCHEMA = `
     credit_score INTEGER NOT NULL,
     spawned_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS loans (
+    schedule_id TEXT PRIMARY KEY,
+    lender_agent_id INTEGER NOT NULL,
+    borrower_agent_id INTEGER NOT NULL,
+    principal_usdc6 TEXT NOT NULL,
+    apr_bps INTEGER NOT NULL,
+    amount_due_usdc6 TEXT NOT NULL,
+    opened_at INTEGER NOT NULL,
+    maturity INTEGER NOT NULL,
+    state TEXT NOT NULL
+  );
 `;
+
+/** A sibling micro-loan whose repayment is a Hedera schedule. */
+export interface LoanRow {
+  scheduleId: string;
+  lenderAgentId: number;
+  borrowerAgentId: number;
+  principalUsdc6: bigint;
+  aprBps: number;
+  amountDueUsdc6: bigint;
+  openedAt: number;
+  maturity: number;
+  state: "OPEN" | "REPAID" | "DEFAULTED";
+}
+
+interface LoanDbRow {
+  schedule_id: string;
+  lender_agent_id: number;
+  borrower_agent_id: number;
+  principal_usdc6: string;
+  apr_bps: number;
+  amount_due_usdc6: string;
+  opened_at: number;
+  maturity: number;
+  state: LoanRow["state"];
+}
+
+const toLoan = (r: LoanDbRow): LoanRow => ({
+  scheduleId: r.schedule_id,
+  lenderAgentId: r.lender_agent_id,
+  borrowerAgentId: r.borrower_agent_id,
+  principalUsdc6: BigInt(r.principal_usdc6),
+  aprBps: r.apr_bps,
+  amountDueUsdc6: BigInt(r.amount_due_usdc6),
+  openedAt: r.opened_at,
+  maturity: r.maturity,
+  state: r.state,
+});
+
+/** Per-agent integers the bureau accumulates (decision 015 §3–4). */
+export type AgentTally = "penalty" | "spread" | "mpsViolations";
 
 /** One worker as the daemon remembers it; the chain and ENS hold the authoritative copies. */
 export interface AgentRow {
@@ -150,9 +201,42 @@ export class Store implements Journal {
     return r ? toAgent(r) : null;
   }
 
-  /** Every agent not yet TERMINATED, oldest first. */
+  /** Every agent not yet guillotined (ACTIVE or CLONE_FROZEN), oldest first. */
   liveAgents(): AgentRow[] {
-    return (this.db.prepare("SELECT * FROM agents WHERE status != 'TERMINATED' ORDER BY agent_id").all() as unknown as AgentDbRow[]).map(toAgent);
+    return (this.db.prepare("SELECT * FROM agents WHERE status IN ('ACTIVE', 'CLONE_FROZEN') ORDER BY agent_id").all() as unknown as AgentDbRow[]).map(toAgent);
+  }
+
+  /** Appends this epoch's balance and returns the last `keep`, oldest first. */
+  async pushBalance(agentId: number, balanceUsdc6: bigint, keep: number): Promise<bigint[]> {
+    const key = `balances/${agentId}`;
+    const history = [...(JSON.parse((await this.get(key)) ?? "[]") as string[]), balanceUsdc6.toString()].slice(-keep);
+    await this.put(key, JSON.stringify(history));
+    return history.map(BigInt);
+  }
+
+  async tally(kind: AgentTally, agentId: number): Promise<number> {
+    return Number((await this.get(`${kind}/${agentId}`)) ?? "0");
+  }
+
+  async addTally(kind: AgentTally, agentId: number, n: number): Promise<void> {
+    await this.put(`${kind}/${agentId}`, String((await this.tally(kind, agentId)) + n));
+  }
+
+  insertLoan(l: LoanRow): void {
+    this.db
+      .prepare(
+        `INSERT INTO loans (schedule_id, lender_agent_id, borrower_agent_id, principal_usdc6, apr_bps, amount_due_usdc6, opened_at, maturity, state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(schedule_id) DO NOTHING`,
+      )
+      .run(l.scheduleId, l.lenderAgentId, l.borrowerAgentId, l.principalUsdc6.toString(), l.aprBps, l.amountDueUsdc6.toString(), l.openedAt, l.maturity, l.state);
+  }
+
+  openLoans(): LoanRow[] {
+    return (this.db.prepare("SELECT * FROM loans WHERE state = 'OPEN' ORDER BY opened_at").all() as unknown as LoanDbRow[]).map(toLoan);
+  }
+
+  closeLoan(scheduleId: string, state: "REPAID" | "DEFAULTED"): void {
+    this.db.prepare("UPDATE loans SET state = ? WHERE schedule_id = ?").run(state, scheduleId);
   }
 
   updateAgent(agentId: number, patch: Partial<Pick<AgentRow, "status" | "nextLeafIndex" | "creditScore">>): void {
