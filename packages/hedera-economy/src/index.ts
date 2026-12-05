@@ -6,6 +6,7 @@ export { createHieroPort, mirrorTxId, parsePrivateKey, tinybarToUsd } from "./hi
 export { MemoryJournal, type Journal } from "./journal";
 export { encodeLedgerMessage, ensureLedgerTopic, publishLedgerMessage, readLedger, type LedgerEntry, type LedgerPage } from "./ledger";
 export { createMirrorClient, type MirrorClient, type MirrorOptions } from "./mirror";
+export { guillotineSweep, PAYOUT_CAP_USDC6, performancePayout, type LedgerContext, type PayoutRequest, type SweptWorker } from "./payouts";
 export type { HederaPort, SubmitOutcome, TxStatus, UsdcTransfer, WorkerKey } from "./port";
 export { Secret } from "./secret";
 export { TransferFailedError, transferOnce, type TransferOnceOptions } from "./transfer-once";
