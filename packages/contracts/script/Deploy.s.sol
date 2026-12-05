@@ -4,11 +4,10 @@ pragma solidity 0.8.26;
 import {Script} from "forge-std/Script.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IPoolManager} from "v4-core/interfaces/IPoolManager.sol";
-import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {Currency} from "v4-core/types/Currency.sol";
 import {HookMiner} from "v4-periphery/test/shared/HookMiner.sol";
 import {ERC8004Registries} from "../src/ERC8004Registries.sol";
-import {EntropyRebateHook} from "../src/EntropyRebateHook.sol";
+import {EntropyRebateHook, HOOK_FLAGS} from "../src/EntropyRebateHook.sol";
 import {QAgentMerkleVault} from "../src/QAgentMerkleVault.sol";
 
 /// @notice Deploys ghost-desk's contracts on the chain `packages/shared/deployments.json` names, then writes their
@@ -60,7 +59,7 @@ contract Deploy is Script {
     }
 
     /// @notice Registries, then the vault (owned by `ceo`), then the hook at a CREATE2 address mined so that its
-    /// low 14 bits are exactly BEFORE_SWAP_FLAG.
+    /// low 14 bits are exactly HOOK_FLAGS.
     function deploy(address ceo, address qpuSigner, IPoolManager poolManager, address usdc)
         public
         returns (Deployed memory d)
@@ -71,8 +70,7 @@ contract Deploy is Script {
 
         bytes memory args = abi.encode(poolManager, address(d.vault), Currency.wrap(usdc), qpuSigner);
         bytes memory creationCode = type(EntropyRebateHook).creationCode;
-        (address mined, bytes32 salt) =
-            HookMiner.find(CREATE2_FACTORY, uint160(Hooks.BEFORE_SWAP_FLAG), creationCode, args);
+        (address mined, bytes32 salt) = HookMiner.find(CREATE2_FACTORY, HOOK_FLAGS, creationCode, args);
         // Called directly so the deployer is the factory in tests and broadcasts alike.
         (bool ok, bytes memory deployed) = CREATE2_FACTORY.call(abi.encodePacked(salt, creationCode, args));
         if (!ok || address(bytes20(deployed)) != mined) revert HookDeployFailed(mined);

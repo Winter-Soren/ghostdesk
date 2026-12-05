@@ -85,8 +85,8 @@ export const REBATE = {
   STALE_FALLBACK_FEE_PIPS: 3000,
   /** The IL insurance reserve takes this share of the surge fee (the part above BASE_FEE_PIPS). */
   IL_RESERVE_BPS: 500,
-  // shortcut: still the v1 hook's 120 s; becomes 300 with the v2 hook and qpu vector (M2.9).
-  ATTESTATION_MAX_AGE_SEC: 120,
+  /** Older attestations are stale: imbalancing swaps pay STALE_FALLBACK_FEE_PIPS (decision 009). */
+  ATTESTATION_MAX_AGE_SEC: 300,
 } as const;
 
 export const CREDIT_TIERS = ["AAA", "AA", "B", "C", "D"] as const;
