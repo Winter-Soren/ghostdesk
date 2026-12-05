@@ -202,6 +202,10 @@ export const HEDERA = {
   USDC_DECIMALS: 6,
   /** One HCS message chunk; ledger messages must fit in one so readers never reassemble. */
   HCS_MAX_MESSAGE_BYTES: 1024,
+  /** HIP-423 long-term schedules: the furthest a schedule may expire (ledger.schedule.maxExpirationFutureSeconds, 62 days). */
+  SCHEDULE_MAX_FUTURE_SEC: 5_356_800,
+  /** After its expiry, how long the mirror node gets to show a schedule's execution before we call it unexecuted. */
+  SCHEDULE_SETTLE_GRACE_SEC: 120,
 } as const;
 
 export const CEO = {
