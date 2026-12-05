@@ -294,15 +294,16 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
 
     // ── hookData reasoning check (decision 009 §2) ──
 
-    /// @notice True iff `hookData` is `abi.encode(uint32 agentId, bytes32 mpsCommitmentHash)` and the validation
-    /// registry holds that hash for that agent, answered by the qpuSigner at most ATTESTATION_MAX_AGE_SEC ago.
+    /// @notice True iff `hookData` is `abi.encode(uint32 agentId, bytes32 requestHash)` and the validation registry
+    /// holds that request for that agent, answered by the qpuSigner at most ATTESTATION_MAX_AGE_SEC ago. The daemon
+    /// salts `requestHash` over the MPS commitment so it cannot be squatted (decision 011 §4).
     /// Anything else (empty, malformed, unknown, forged, stale) is false and never reverts the swap.
     function isPrimeHookData(bytes calldata hookData) public view returns (bool) {
         if (hookData.length != 64) return false;
         // uint256 first: abi.decode into uint32 would revert on dirty high bits instead of returning false.
-        (uint256 agentId, bytes32 mpsCommitmentHash) = abi.decode(hookData, (uint256, bytes32));
+        (uint256 agentId, bytes32 requestHash) = abi.decode(hookData, (uint256, bytes32));
         if (agentId > type(uint32).max) return false;
-        try registries.getValidationStatus(mpsCommitmentHash) returns (
+        try registries.getValidationStatus(requestHash) returns (
             address validator, uint256 validatedAgent, uint8, bytes32, string memory, uint256 lastUpdate
         ) {
             return validator == qpuSigner && validatedAgent == agentId && lastUpdate != 0
