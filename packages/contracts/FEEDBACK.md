@@ -3,6 +3,11 @@
 **What we built.** `EntropyRebateHook` is a v4 hook that prices swaps and shares backrun profit according to the entropy of the order flow.
 - `beforeSwap` returns a dynamic LP fee: 0.05% when flow is diverse, rising to 1% when agents herd.
 - Backruns can only be submitted through a post-quantum WOTS+ vault. Their profit is donated to the hooked pool's LPs: 80% when flow is diverse, up to 95% when agents herd.
+- v2 ([decision 009](../../docs/decisions/009-v4-hook-v2-design.md)) adds four things:
+  - a directional fee: swaps away from a per-pool anchor pay the curve, swaps back pay 0.02%;
+  - a half fee when `hookData` carries an MPS commitment the qpuSigner validated;
+  - `afterSwap` backrun sizing;
+  - an IL insurance reserve held as ERC-6909 claims and paid out in `afterRemoveLiquidity`.
 
 **Versions.** v4-core `59d3ecf5` (2025-05-13), vendored through v4-periphery `c6e4754`. Built 2026-12-03 to 2026-12-10 with Foundry, solc 0.8.26, cancun, via-IR.
 
@@ -17,7 +22,9 @@ Measured on a local PoolManager (`forge test`; `.gas-snapshot` holds the full ta
 ## What worked well
 
 - **Flash accounting made the backrun small.** Both legs, the LP donation and the payout come down to one `unlock`, one `take` of the net USDC delta and no `settle` at all. The agent's stake never has to enter the PoolManager.
-- **`beforeSwap` fee override** (`fee | OVERRIDE_FEE_FLAG`) is the right primitive for a per-swap risk price. It needed no storage writes on the swap path.
+- **`beforeSwap` fee override** (`fee | OVERRIDE_FEE_FLAG`) is the right primitive for a per-swap risk price. v1 needed no storage writes on the swap path. v2 writes once per pool per attestation, to re-anchor.
+- **ERC-6909 claims made the IL reserve cheap.** `afterSwap` returns a positive delta and `mint`s the same amount, and `afterRemoveLiquidity` returns a negative one and `burn`s. The reserve never leaves the PoolManager, and no ERC-20 transfer happens on the swap path.
+- **Transient storage** (`tstore`/`tload`) carries the reserve share from `beforeSwap` to `afterSwap` without a storage write.
 - **`donate`** turned "rebate to LPs" into one call, and LPs see it as fee growth. Our integration test checks `feeGrowthGlobal0` rising.
 - **`Deployers` and the test routers** let us run a whole agent lifecycle, from identity to guillotine, against a real PoolManager in about 50 lines of setup.
 
@@ -38,8 +45,13 @@ Measured on a local PoolManager (`forge test`; `.gas-snapshot` holds the full ta
    - Deploy scripts import from a test folder, and its `deployer` argument behaves differently in `forge test` (the test contract) and `forge script` (the CREATE2 factory).
    - We deploy through the factory explicitly so both match.
    - Suggestion: ship it under `src/utils` with one address-computation path.
-5. **v4-periphery has no release tags.** We pinned a commit hash in `foundry.lock`. A tagged release would make audits and reproducible builds simpler.
-6. **The docs URL redirects twice** (`docs.uniswap.org` → `developers.uniswap.org` → an `.mdx` route). Fine in a browser, but awkward for scripts and agents that cite the deployments page.
+5. **Return-delta sign conventions took reading `Hooks.sol` twice.**
+   - `afterSwap`'s `int128` applies to the *unspecified* currency, and positive means "owed to the hook".
+   - `afterRemoveLiquidity`'s `BalanceDelta` is subtracted from the caller's.
+   - Both are right, but neither is stated in `IHooks` NatSpec. Suggestion: one line each there, plus an example that settles with `mint`/`burn`.
+6. **Adding callbacks means a new address.** Going from `beforeSwap` to five flags meant re-mining and redeploying (v1 `0xeEa5…0080`, v2 `0xF3D2…01c5`). This is expected, but worth a warning in the hook tutorials: plan the full flag set before the first testnet deploy.
+7. **v4-periphery has no release tags.** We pinned a commit hash in `foundry.lock`. A tagged release would make audits and reproducible builds simpler.
+8. **The docs URL redirects twice** (`docs.uniswap.org` → `developers.uniswap.org` → an `.mdx` route). Fine in a browser, but awkward for scripts and agents that cite the deployments page.
 
 ## What we'd like next
 

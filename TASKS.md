@@ -27,7 +27,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 |---|---|---|---|---|
 | **M0** | `packages/shared`: frozen types, constants, mock core; spec v2 migration | Web2 | — | ✅ |
 | **M1** | `crates/quantum-core` + `packages/quantum-core`: density matrix, MPS, photon, WOTS+, qpuSigner | Web2 (pure math, no chain) | M0 | ✅ |
-| **M2** | `packages/contracts`: registries, WOTS+ vault, entropy hook, deploy | Web3 (Base Sepolia) | M1 | 🟨 v1 ✅ deployed, hook v2 ⬜ |
+| **M2** | `packages/contracts`: registries, WOTS+ vault, entropy hook, deploy | Web3 (Base Sepolia) | M1 | ✅ v2 deployed |
 | **M3** | `packages/metabolic-core` (credit, survival, firewall, System-1) + `packages/hedera-economy` (accounts, HCS, x402, payouts, schedules) | Web2 + Web3 (Hedera Mainnet) | M2 | ⬜ |
 | **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` | Web3 (ENS) + Web2 | M3 | 🟨 web terminal ✅ |
 | **M5** | end-to-end demo, public deploy, external x402, submission | Web2 + Web3 | M4 | ⬜ |
@@ -91,7 +91,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M2.10 | `hookData` reasoning check: `(agentId, mpsCommitmentHash)` matched against `ValidationRegistry` → half fee; a forged or unknown hash pays full fee | Web3 | M2.9 | ✅ |
 | M2.11 | `afterSwap` backrun sizing, as decided in M2.8. *Matches `backrun-test-vector.json`.* | Web3 | M1.8, M2.9 | ✅ |
 | M2.12 | IL insurance reserve: 5% of surge fees accrue; `afterRemoveLiquidity` pays a pro-rata top-up while `S(ρ) < 0.5·ln 4`. *Invariant test: reserve in = reserve out + balance.* | Web3 | M2.9 | ✅ |
-| M2.13 | Redeploy the v2 hook (re-mine for the new flags) on Base Sepolia; update `deployments.json`, README deployments, `FEEDBACK.md`, gas snapshot | Web3 | M2.10–M2.12 | ⬜ |
+| M2.13 | Redeploy the v2 hook (re-mine for the new flags) on Base Sepolia; update `deployments.json`, README deployments, `FEEDBACK.md`, gas snapshot | Web3 | M2.10–M2.12 | ✅ |
 
 ## M3: metabolic core + Hedera economy · Web2 + Web3 (Hedera Mainnet) · needs M2
 
