@@ -15,6 +15,7 @@ export {
 } from "./lending";
 export { budgetMode, mitosis, royaltyUsdc6, type BudgetMode, type MitosisSplit } from "./mitosis";
 export { mutateGenome, seededRng, type Rng } from "./mutation";
+export { gateUpgrade, gradePocp, pocpChallenge, pocpExpected, type PocpAnswer, type PocpChallenge } from "./pocp";
 export {
   routeDecision,
   ruleSystemOne,
