@@ -5,12 +5,17 @@ import { createHieroPort, createMirrorClient, createX402GatewayRouter, createX40
 import { loadQuantumCore } from "@ghostdesk/quantum-core";
 import { createQpuSigner } from "@ghostdesk/quantum-core/qpu-signer";
 import { basisProjector, DAEMON, deployments, requireContract } from "@ghostdesk/shared";
+import { createViemEnsPort, requireFleet } from "@ghostdesk/ens-fleet";
 import { HTTPFacilitatorClient } from "@x402/core/server";
+import { createPublicClient, createWalletClient, http } from "viem";
+import { mainnet, sepolia } from "viem/chains";
 import { WsBus } from "./bus";
 import { loadDaemonConfig } from "./config";
 import { MarketDesk } from "./market";
 import { ceoEvmFetch, PAID_CALL_TIMEOUT_MS } from "./payer";
 import { stateDbKey } from "./sealed";
+import { createViemEvmPort } from "./evm";
+import { relay } from "./relayer";
 import { createDaemonServer } from "./server";
 import { Store } from "./store";
 
@@ -26,6 +31,18 @@ const mirror = createMirrorClient(config.hedera.mirrorNodeUrl);
 const hedera = createHieroPort(config.hedera, mirror);
 const topicId = await ensureLedgerTopic(hedera, store, config.hedera.hcsTopicId);
 const ledger: LedgerContext = { port: hedera, journal: store, topicId, clockSec: nowSec };
+
+const evm = createViemEvmPort(config.evm.rpcUrl, config.ceoEvm).port;
+const ensChain = config.ens.profile === "sepolia" ? sepolia : mainnet;
+const ensTransport = http(config.ens.rpcUrl);
+const ens = createViemEnsPort({
+  publicClient: createPublicClient({ chain: ensChain, transport: ensTransport }),
+  walletClient: createWalletClient({ account: config.ceoEvm, chain: ensChain, transport: ensTransport }),
+  ethRegistry: config.ens.deployment.external.ETHRegistry,
+  parentLabel: config.ens.parentLabel,
+  ...requireFleet(config.ens),
+});
+const relayDeps = { evm, ens, store, ledger, bus, parent: config.ens.parent, nowSec };
 
 const notWired = (what: string) => async (): Promise<never> => {
   throw new Error(`ceo-daemon: ${what} is not wired in this build`);
@@ -46,7 +63,7 @@ const gateway = await createX402GatewayRouter({
     const report = await core.ludersCollapse((await core.marketEntropy(m)).rho, basisProjector(req.basis));
     return { report, attestation: await qpu.attest(report, { swapSizeNorm: 0, poolImbalance: m.poolImbalances[0] }, nowSec()) };
   },
-  sponsorGas: notWired("the EVM gas relayer"),
+  sponsorGas: async (req) => ({ evmTx: (await relay(relayDeps, req)).tx }),
   signalSeller: async () => null,
   querySignal: notWired("signal selling"),
   penalizeSeller: notWired("signal selling"),

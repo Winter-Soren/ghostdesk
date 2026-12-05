@@ -1,9 +1,10 @@
 // EvmPort: ghost-desk's contracts on Base Sepolia, in domain terms. The CEO key sends every transaction (it owns the
 // vault and every ERC-8004 identity and pays all gas). `createViemEvmPort` is the real adapter; tests use FakeEvm.
-import { requireContract, deployments } from "@ghostdesk/shared";
+import { requireContract, deployments, type WotsRelayRequest } from "@ghostdesk/shared";
 import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, http, parseAbi, parseEventLogs, type Address, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
+import { parseRelayReceipt, relayAbi, type RelayOutcome } from "./relayer";
 
 export const EVM_TX_TIMEOUT_MS = 120_000;
 
@@ -32,6 +33,8 @@ export interface EvmPort {
   /** Moves `amountUsdc6` of the CEO's USDC into the agent's vault balance (approving first if needed). */
   deposit(agentId: number, amountUsdc6: bigint): Promise<Hex>;
   vaultBalanceUsdc6(agentId: number): Promise<bigint>;
+  /** Submits a worker's WOTS+-signed intent (the CEO pays gas) and reports what the receipt says happened. */
+  executeWithWots(req: WotsRelayRequest): Promise<RelayOutcome>;
 }
 
 const ZERO_ROOT: Hex = `0x${"0".repeat(64)}`;
@@ -81,6 +84,16 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
     },
     async vaultBalanceUsdc6(agentId) {
       return pub.readContract({ address: vault, abi: vaultAbi, functionName: "agentUsdcBalance", args: [agentId] });
+    },
+    async executeWithWots({ intent: i, policy, signature, proof }) {
+      const args = [
+        { agentId: i.agentId, leafIndex: i.leafIndex, target: i.target, spendAmount: BigInt(i.spendAmount), minProfit: BigInt(i.minProfit), deadline: BigInt(i.deadline), data: i.data },
+        { maxSpendUsdc: BigInt(policy.maxSpendUsdc), allowedTarget: policy.allowedTarget, expiry: BigInt(policy.expiry) },
+        signature,
+        proof,
+      ] as const;
+      const r = await send(vault, encodeFunctionData({ abi: relayAbi, functionName: "executeWithWots", args }), `executeWithWots agent ${i.agentId} leaf ${i.leafIndex}`);
+      return parseRelayReceipt(r.transactionHash, r.logs);
     },
   };
   return { port, pub, wallet, send };

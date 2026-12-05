@@ -1,10 +1,11 @@
 // In-memory EvmPort and a full daemon rig over the library fakes (FakeHedera, FakeEns, MockQuantumCore).
 import { FakeEns } from "@ghostdesk/ens-fleet";
 import { FakeHedera, MemoryJournal, type LedgerContext } from "@ghostdesk/hedera-economy";
-import { HcsLedgerMessage, MockQuantumCore, type WsEvent } from "@ghostdesk/shared";
+import { HcsLedgerMessage, MockQuantumCore, type WotsRelayRequest, type WsEvent } from "@ghostdesk/shared";
 import type { Hex } from "viem";
 import { WsBus } from "../src/bus";
 import type { EvmPort } from "../src/evm";
+import type { RelayOutcome } from "../src/relayer";
 import { stateDbKey } from "../src/sealed";
 import type { SpawnDeps } from "../src/spawn";
 import { Store } from "../src/store";
@@ -45,6 +46,22 @@ export class FakeEvm implements EvmPort {
   }
   async vaultBalanceUsdc6(agentId: number) {
     return this.balances.get(agentId) ?? 0n;
+  }
+  /** Mirrors QAgentMerkleVault: a burned leaf replayed with the same intent reverts; with a new one, it freezes. */
+  burned = new Map<string, Hex>();
+  frozen = new Set<number>();
+  async executeWithWots({ intent }: WotsRelayRequest): Promise<RelayOutcome> {
+    if (this.frozen.has(intent.agentId)) throw new Error(`VaultFrozen(${intent.agentId})`);
+    const leaf = `${intent.agentId}/${intent.leafIndex}`;
+    const spent = this.burned.get(leaf);
+    if (spent === intent.intentHash) throw new Error(`LeafAlreadyBurned(${leaf})`);
+    const tx = this.next("executeWithWots");
+    if (spent) {
+      this.frozen.add(intent.agentId);
+      return { kind: "CLONE_FROZEN", tx, agentId: intent.agentId, leafIndex: intent.leafIndex };
+    }
+    this.burned.set(leaf, intent.intentHash);
+    return { kind: "EXECUTED", tx, returnedUsdc6: BigInt(intent.spendAmount), rebate: null };
   }
 }
 
