@@ -6,6 +6,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IHooks} from "v4-core/interfaces/IHooks.sol";
 import {IPoolManager} from "v4-core/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "v4-core/interfaces/callback/IUnlockCallback.sol";
@@ -23,18 +24,20 @@ import {ERC8004Registries} from "./ERC8004Registries.sol";
 import {IEntropyBackrun} from "./interfaces/IEntropyBackrun.sol";
 
 /// @dev The hook address's low 14 bits must equal exactly these permission flags; tests and Deploy.s.sol mine to it.
-uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG;
+uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG;
 
 /// @title EntropyRebateHook
 /// @notice Uniswap v4 hook that prices swaps and splits backrun profit by market entropy S(ρ):
 /// - `beforeSwap` (v2, decision 009) charges swaps that push the pool away from its epoch anchor 500 pips at
 ///   S = ln 4 up to 10,000 pips at S = 0 (3,000 when no attestation is fresh), and swaps back toward it 200 pips;
 ///   a swap whose `hookData` names an agent and an MPS commitment the qpuSigner validated recently pays half;
+/// - `afterSwap` sizes the backrun that would bring the pool back to its anchor (closed form, `backrun.rs`) and
+///   emits `BackrunSized`; agents execute it through the vault, never inside the swapper's transaction;
 /// - `executeEntropyBackrun` (vault-only, so WOTS+-authorized agents only) runs a two-pool backrun and donates
 ///   80% → 95% of its profit to the entry pool's LPs as S falls, paying the rest back to the agent.
 /// Entropy comes from qpuSigner's EIP-712 `EntropyAttestation`; a stale or invalid one means S = ln 4 (base fee and
 /// base rebate). Fee math mirrors `crates/quantum-core` `hook_fees` and `swap_fee`, pinned by `entropy-test-vector.json`.
-/// @dev Implements IHooks directly (decision 005): only `beforeSwap` is enabled, every other callback reverts.
+/// @dev Implements IHooks directly (decision 005): only the callbacks in `getHookPermissions` run; the rest revert.
 contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, ReentrancyGuard {
     using SafeERC20 for IERC20;
     using PoolIdLibrary for PoolKey;
@@ -47,6 +50,17 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         uint8 toxicityScore;
         bytes32 mpsCommitmentHash;
         uint64 timestamp;
+    }
+
+    /// @notice The backrun that moves a pool's price to the external one (Rust `backrun_plan`).
+    struct BackrunPlan {
+        bool zeroForOne;
+        uint256 amount0;
+        uint256 amount1;
+        uint256 grossProfit;
+        uint256 netProfit;
+        uint256 lpRebate;
+        uint256 agentProfit;
     }
 
     /// @notice A two-pool backrun: buy the other token with USDC in `entryPool`, sell it back in `exitPool`.
@@ -107,6 +121,9 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         uint256 entropyWad
     );
 
+    /// @notice An outside swap left the pool off its anchor; agents may backrun this much through the vault.
+    event BackrunSized(PoolId indexed poolId, bool zeroForOne, uint256 amount0, uint256 amount1, uint256 grossProfit);
+
     error NotPoolManager();
     error NotVault();
     error HookNotImplemented();
@@ -134,9 +151,10 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         _;
     }
 
-    /// @notice beforeSwap only; the deployed address must carry exactly this flag (Deploy.s.sol mines it).
+    /// @notice The deployed address must carry exactly this flag (Deploy.s.sol mines it).
     function getHookPermissions() public pure returns (Hooks.Permissions memory p) {
         p.beforeSwap = true;
+        p.afterSwap = true;
     }
 
     // ── Fee math: integer, truncating, in Rust `hook_fees` order ──
@@ -173,6 +191,30 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         feePips = prime ? full / PRIME_FEE_DIVISOR : full;
         uint256 surge = feePips > BASE_FEE_PIPS ? feePips - BASE_FEE_PIPS : 0;
         ilReservePips = surge * IL_RESERVE_BPS / BPS_DENOMINATOR;
+    }
+
+    /// @notice Closed-form backrun from v4 liquidity and wad √-prices, in `backrun-test-vector.json` order:
+    /// Δy = L·d, Δx = L·d / (√p·√P), Π = L·d² / √p with d = |√p − √P|, all floor(mulDiv).
+    function backrunPlan(
+        uint256 liquidity,
+        uint256 sqrtPriceWad,
+        uint256 sqrtPriceExtWad,
+        uint256 gasCost,
+        uint256 entropyWad
+    ) public pure returns (BackrunPlan memory p) {
+        p.zeroForOne = sqrtPriceWad > sqrtPriceExtWad;
+        uint256 d = p.zeroForOne ? sqrtPriceWad - sqrtPriceExtWad : sqrtPriceExtWad - sqrtPriceWad;
+        p.amount1 = Math.mulDiv(liquidity, d, WAD);
+        p.amount0 = Math.mulDiv(Math.mulDiv(liquidity, d, sqrtPriceExtWad), WAD, sqrtPriceWad);
+        p.grossProfit = Math.mulDiv(p.amount1, d, sqrtPriceWad);
+        _splitProfit(p, gasCost, entropyWad);
+    }
+
+    /// @dev Π* = gross − gas (floored at 0), then α(S) of it to LPs and the rest to the agent.
+    function _splitProfit(BackrunPlan memory p, uint256 gasCost, uint256 entropyWad) private pure {
+        p.netProfit = p.grossProfit > gasCost ? p.grossProfit - gasCost : 0;
+        p.lpRebate = Math.mulDiv(p.netProfit, computeRebateBps(entropyWad), BPS_DENOMINATOR);
+        p.agentProfit = p.netProfit - p.lpRebate;
     }
 
     // ── Attestations ──
@@ -390,12 +432,27 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         revert HookNotImplemented();
     }
 
-    function afterSwap(address, PoolKey calldata, SwapParams calldata, BalanceDelta, bytes calldata)
+    /// @notice Sizes the backrun back to the pool's anchor and emits it; gas is netted off-chain, so G = 0 here.
+    function afterSwap(address, PoolKey calldata key, SwapParams calldata, BalanceDelta, bytes calldata)
         external
-        pure
+        onlyPoolManager
         returns (bytes4, int128)
     {
-        revert HookNotImplemented();
+        PoolId id = key.toId();
+        uint160 anchor = anchors[id].sqrtPriceX96; // beforeSwap of this same swap set it
+        (uint160 price,,,) = poolManager.getSlot0(id);
+        uint128 liquidity = poolManager.getLiquidity(id);
+        if (price != anchor && liquidity != 0) {
+            uint256 entropyWad = hasFreshAttestation() ? latestEntropyWad : LN_4_WAD;
+            BackrunPlan memory p = backrunPlan(liquidity, _x96ToWad(price), _x96ToWad(anchor), 0, entropyWad);
+            if (p.grossProfit != 0) emit BackrunSized(id, p.zeroForOne, p.amount0, p.amount1, p.grossProfit);
+        }
+        return (IHooks.afterSwap.selector, 0);
+    }
+
+    /// @dev Q64.96 √price → wad √price, truncating.
+    function _x96ToWad(uint160 sqrtPriceX96) private pure returns (uint256) {
+        return Math.mulDiv(sqrtPriceX96, WAD, 1 << 96);
     }
 
     function beforeDonate(address, PoolKey calldata, uint256, uint256, bytes calldata) external pure returns (bytes4) {
