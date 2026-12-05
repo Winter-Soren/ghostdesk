@@ -47,6 +47,16 @@ export class FakeEvm implements EvmPort {
   async vaultBalanceUsdc6(agentId: number) {
     return this.balances.get(agentId) ?? 0n;
   }
+  async guillotineVault(agentId: number) {
+    this.frozen.add(agentId);
+    this.balances.set(agentId, 0n);
+    return this.next("guillotine");
+  }
+  async retire(agentId: number) {
+    if (!this.identities.get(agentId)) throw new Error(`ERC721NonexistentToken(${agentId})`);
+    this.identities.set(agentId, null);
+    return this.next("retire");
+  }
   head = 0n;
   /** MevRebated logs by block. */
   logs: { block: bigint; rebate: MevRebate }[] = [];
