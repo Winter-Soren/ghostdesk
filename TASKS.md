@@ -120,7 +120,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M3.14 | Scheduled loan repayments: `ScheduleCreateTransaction` at maturity; mirror node flags a failed schedule → default (−120) | Web3 | M3.5, M3.13 | ✅ |
 | **x402 gateway** | | | | |
 | M3.15 | `createX402GatewayRouter`: payment middleware (no payment, no work) + `/heartbeat` + `/gas-sponsor` | Web2+3 | M3.1, M3.11, M3.12 | ✅ |
-| M3.16 | `/entropy-collapse` (qpuSigner attestation) + `/:label/signal` with the Lüders ΔS = 0 refund and seller credit penalty | Web2+3 | M3.15, M3.3, M1.6 | ⬜ |
+| M3.16 | `/entropy-collapse` (qpuSigner attestation) + `/:label/signal` with the Lüders ΔS = 0 refund and seller credit penalty → [decision 013](docs/decisions/013-luders-refund-sla.md) | Web2+3 | M3.15, M3.3, M1.6 | ✅ |
 | M3.17 | `/llm` (per M3.1's key decision) + `/pocp-challenge` | Web2+3 | M3.15, M3.8, M3.9 | ⬜ |
 | M3.18 | Live Hedera Mainnet smoke: one real $0.005 x402 call + its HCS receipt on HashScan; README HCS topic row | Web3 | M3.16 | ⬜ |
 | M3.19 | *Optional:* Laya System-1 adapter via a `laya-serve` sidecar; temperature fitted on our synthetic regimes; enabled only if measured CPU latency fits the RFQ window | Web2 | M3.8 | ⬜ |

@@ -98,6 +98,8 @@ export const CREDIT = {
   INITIAL_SCORE: 620,
   /** Points lost on a loan default (failed scheduled repayment). */
   DEFAULT_PENALTY: 120,
+  /** Points a seller loses per paid signal that revealed nothing (Lüders ΔS ≈ 0, refunded; decision 013). */
+  STALE_SIGNAL_PENALTY: 25,
   /** Highest first. A score at or above `min` earns the tier's revolving x402 line and APR. */
   TIERS: [
     { tier: "AAA", min: 800, lineUsdc6: 3_000_000n, aprBps: 150 },
