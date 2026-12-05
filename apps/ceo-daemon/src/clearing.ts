@@ -5,8 +5,9 @@ import { performancePayout, type LedgerContext } from "@ghostdesk/hedera-economy
 import type { EvmPort, MevRebate } from "./evm";
 import type { Store } from "./store";
 
-/** Most blocks one getLogs call spans; public Base Sepolia RPCs refuse wide ranges. */
-export const MAX_LOG_RANGE = 2_000n;
+/** Most blocks one getLogs call spans: sepolia.base.org refuses more than 200 ("eth_getLogs is limited to a 200
+ * range", seen 2026-12-06). Base makes 6 blocks an epoch, so the cursor still catches up. */
+export const MAX_LOG_RANGE = 200n;
 const CURSOR_KEY = "clearing/nextBlock";
 
 export interface ClearingDeps {
