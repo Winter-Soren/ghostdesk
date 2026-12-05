@@ -1,7 +1,7 @@
 // ceo-daemon entry point: load config (fails at boot naming every bad variable), open the sealed state db, then serve
 // the x402 gateway, the control API and the WsEvent stream on CEO_DAEMON_PORT.
 // Run from the repo root: pnpm --filter @ghostdesk/ceo-daemon start (needs .env, see README).
-import { createHieroPort, createMirrorClient, createX402GatewayRouter, ensureLedgerTopic, type LedgerContext } from "@ghostdesk/hedera-economy";
+import { createHieroPort, createMirrorClient, createX402GatewayRouter, createX402SystemTwo, ensureLedgerTopic, type LedgerContext } from "@ghostdesk/hedera-economy";
 import { loadQuantumCore } from "@ghostdesk/quantum-core";
 import { createQpuSigner } from "@ghostdesk/quantum-core/qpu-signer";
 import { basisProjector, DAEMON, deployments, requireContract } from "@ghostdesk/shared";
@@ -9,6 +9,7 @@ import { HTTPFacilitatorClient } from "@x402/core/server";
 import { WsBus } from "./bus";
 import { loadDaemonConfig } from "./config";
 import { MarketDesk } from "./market";
+import { ceoEvmFetch, PAID_CALL_TIMEOUT_MS } from "./payer";
 import { stateDbKey } from "./sealed";
 import { createDaemonServer } from "./server";
 import { Store } from "./store";
@@ -49,7 +50,7 @@ const gateway = await createX402GatewayRouter({
   signalSeller: async () => null,
   querySignal: notWired("signal selling"),
   penalizeSeller: notWired("signal selling"),
-  systemTwo: null,
+  systemTwo: config.llm ? createX402SystemTwo({ ...config.llm, fetch: ceoEvmFetch(config.ceoEvm), timeoutMs: PAID_CALL_TIMEOUT_MS }) : null,
   ecoMode: () => true,
   pocp: { challenge: () => { throw new Error("ceo-daemon: pocp is not wired in this build"); }, grade: notWired("pocp"), nowMs: Date.now, recordResult: notWired("pocp") },
   reportError: (e) => console.error(JSON.stringify({ level: "error", at: "gateway", message: e.message })),
