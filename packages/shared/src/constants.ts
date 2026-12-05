@@ -303,6 +303,18 @@ export const ROLE_TRAITS = {
   HIGH_BETA: { trades: true, calmOnly: false, minCoherenceGap: 0 },
 } as const;
 
+/** What a new worker starts with (M4.6). Mainnet Hedera USDC is real money: six seeds stay well under BUDGET. */
+export const SPAWN = {
+  /** The CEO's own id in vaults and ledger messages; ERC-8004 ids start at 1. */
+  CEO_AGENT_ID: 0,
+  /** Hedera USDC for the worker's x402 calls (heartbeats, System-2, signals). */
+  HEDERA_SEED_USDC6: 50_000n,
+  /** Base Sepolia USDC staked into the worker's vault for backruns. */
+  VAULT_SEED_USDC6: 1_000_000n,
+  /** Every WOTS+ leaf policy expires this long after genesis. */
+  LEAF_EXPIRY_SEC: 30 * 24 * 3600,
+} as const;
+
 /** Worker economics for Stage-1 proposals. */
 export const WORKER = {
   /** Expected backrun profit as a share of spend, before the LP rebate: the ROI gate's E[ΔΠ]. */

@@ -135,7 +135,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M4.3 | ENS firewall (5 s TTL on `agent-status` / `credit-score`), guillotine revoker with HCS log, bidirectional ENSIP-25 ↔ ERC-8004 verifier. The HCS `GUILLOTINE` entry is written by the daemon's guillotine step (M4.11) | Web3 | M4.2, M3.11 | ✅ |
 | M4.4 | `ceo-daemon` core: env loader (3 secrets, fails at boot naming the var), SQLite `data/state.db` with AES-256-GCM keys, Express + WS on :4000, gateway mounted | Web2 | M3.15 | ✅ |
 | M4.5 | One parametric `WorkerRuntime` (6 roles from `AgentGenome`), self-funded heartbeat, Stage 1 → Stage 2 through metabolic-core, `MAX_CONCURRENT_WORKERS` | Web2 | M4.4, M3.7, M3.8 | ✅ |
-| M4.6 | Genesis + spawn pipeline: photon seed → WOTS+ root → Hedera account → ERC-8004 → vault → ENS subname → signal route → persist + boot; idempotent per step | Web2+3 | M4.5, M4.2, M3.10, M2.6 | ⬜ |
+| M4.6 | Genesis + spawn pipeline: photon seed → WOTS+ root → Hedera account → ERC-8004 → vault → ENS subname → signal route → persist + boot; idempotent per step. The identity is minted before the root (leaves bind its agentId) | Web2+3 | M4.5, M4.2, M3.10, M2.6 | ✅ |
 | M4.7 | `apps/web` terminal on `WsEvent` with the in-browser wasm sandbox, Photon Genesis, chaos arena | Web2 | M0.2, M1.5 | ✅ |
 | M4.8 | EVM gas relayer for `executeWithWots` (with `hookData` = `(agentId, salted requestHash)` per decision 011 §4), `CloneAttackFrozen` parsing from receipts | Web3 | M4.6, M2.10 | ⬜ |
 | M4.9 | Clearing desk: `MevRebated` → capped HTS payout → HCS log with `evmTx` + `hederaTx`; idempotent by tx hash + log index | Web2+3 | M4.8, M3.13 | ⬜ |

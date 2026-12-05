@@ -1,0 +1,68 @@
+// In-memory EvmPort and a full daemon rig over the library fakes (FakeHedera, FakeEns, MockQuantumCore).
+import { FakeEns } from "@ghostdesk/ens-fleet";
+import { FakeHedera, MemoryJournal, type LedgerContext } from "@ghostdesk/hedera-economy";
+import { HcsLedgerMessage, MockQuantumCore, type WsEvent } from "@ghostdesk/shared";
+import type { Hex } from "viem";
+import { WsBus } from "../src/bus";
+import type { EvmPort } from "../src/evm";
+import { stateDbKey } from "../src/sealed";
+import type { SpawnDeps } from "../src/spawn";
+import { Store } from "../src/store";
+import { TEST_EVM_KEY } from "./fixtures";
+
+export const CEO = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+
+export class FakeEvm implements EvmPort {
+  identities = new Map<number, string | null>();
+  roots = new Map<number, Hex>();
+  balances = new Map<number, bigint>();
+  calls: string[] = [];
+  private tx = 0;
+
+  next(what: string): Hex {
+    this.calls.push(what);
+    return `0x${(++this.tx).toString(16).padStart(64, "0")}`;
+  }
+  async registerIdentity(agentUri: string) {
+    const agentId = this.identities.size + 1;
+    this.identities.set(agentId, agentUri);
+    return { agentId, tx: this.next("register") };
+  }
+  async agentUri(agentId: number) {
+    return this.identities.get(agentId) ?? null;
+  }
+  async vaultRoot(agentId: number) {
+    return this.roots.get(agentId) ?? null;
+  }
+  async createVault(agentId: number, root: Hex) {
+    if (this.roots.has(agentId)) throw new Error("VaultExists");
+    this.roots.set(agentId, root);
+    return this.next("createVault");
+  }
+  async deposit(agentId: number, amount: bigint) {
+    this.balances.set(agentId, (this.balances.get(agentId) ?? 0n) + amount);
+    return this.next("deposit");
+  }
+  async vaultBalanceUsdc6(agentId: number) {
+    return this.balances.get(agentId) ?? 0n;
+  }
+}
+
+export function rig() {
+  const hedera = new FakeHedera(10_000_000n);
+  const store = new Store(":memory:", stateDbKey(TEST_EVM_KEY));
+  const ledger: LedgerContext = { port: hedera, journal: store, topicId: "0.0.500", clockSec: () => 1_000 };
+  hedera.topics.set("0.0.500", []);
+  const bus = new WsBus();
+  const events: WsEvent[] = [];
+  bus.subscribe((e) => events.push(e));
+  const evm = new FakeEvm();
+  const ens = new FakeEns(CEO);
+  let room = true;
+  const deps: SpawnDeps = {
+    quantum: new MockQuantumCore(), evm, ens, ledger, store, bus, ceo: CEO, parent: "ghostdesk.eth",
+    publicUrl: "https://desk.example", nowSec: () => 1_000, hasRoom: () => room,
+  };
+  const hcs = () => (hedera.topics.get("0.0.500") ?? []).map((m) => HcsLedgerMessage.parse(JSON.parse(new TextDecoder().decode(m))));
+  return { deps, hedera, store, evm, ens, events, hcs, fill: () => (room = false), journal: new MemoryJournal() };
+}
