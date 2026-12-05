@@ -17,6 +17,7 @@ const FRAME_INTERVAL_MS = (PHOTON.GENESIS_SECONDS * 1000) / PHOTON.LAB_FRAMES;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface Extracted {
+  frames: Uint8Array;
   seed: PhotonSeed;
   vaultRoot: Hex;
   leafExpiry: number;
@@ -59,7 +60,7 @@ async function extract(frames: Uint8Array, source: Extracted["source"]): Promise
   const t1 = performance.now();
   const leafExpiry = Math.floor(Date.now() / 1000) + LEAF_EXPIRY_SEC;
   const { root } = await deriveWorkerVault(seed.masterSeed, SANDBOX.CEO_AGENT_ID, SANDBOX.PAYOUT_CAP_USDC6.toString(), leafExpiry);
-  return { seed, vaultRoot: root, leafExpiry, extractMs: t1 - t0, vaultMs: performance.now() - t1, source };
+  return { frames, seed, vaultRoot: root, leafExpiry, extractMs: t1 - t0, vaultMs: performance.now() - t1, source };
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -115,7 +116,7 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
     if (!commands) return;
     setBooting(true);
     try {
-      await commands.genesis(result.seed, result.leafExpiry);
+      await commands.genesis(result.frames, result.seed, result.leafExpiry);
       onClose();
     } catch (e) {
       fail(message(e));

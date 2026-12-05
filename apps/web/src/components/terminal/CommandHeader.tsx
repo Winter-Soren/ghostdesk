@@ -1,6 +1,6 @@
 "use client";
 import { BUDGET, PROJECT } from "@ghostdesk/shared";
-import { Camera, Copy, Fuel, Plus, Waves } from "lucide-react";
+import { Camera, Copy, Fuel, Plus, ShieldAlert, Umbrella, Waves } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
@@ -33,6 +33,8 @@ export function CommandHeader({ onPhoton, onSpawn }: { onPhoton: () => void; onS
   const budget = useGhostDeskStore((s) => s.budget);
   const agents = useGhostDeskStore((s) => s.agents);
   const genesis = useGhostDeskStore((s) => s.genesis);
+  const blocked = useGhostDeskStore((s) => s.hallucinationsBlocked);
+  const ilReserve6 = useGhostDeskStore((s) => s.ilReserve6);
   const fail = useGhostDeskStore((s) => s.fail);
 
   const active = useMemo(() => Object.values(agents).filter((a) => a.status === "ACTIVE"), [agents]);
@@ -56,6 +58,16 @@ export function CommandHeader({ onPhoton, onSpawn }: { onPhoton: () => void; onS
           <Fuel aria-hidden className="size-3" />
           Ghost Gas 0 ETH / 0 HBAR
         </Pill>
+        <Pill tone={blocked > 0 ? "warn" : "muted"} className="hidden xl:inline-flex">
+          <ShieldAlert aria-hidden className="size-3" />
+          {blocked} hallucinations blocked
+        </Pill>
+        {ilReserve6 !== undefined && (
+          <Pill tone="quantum" className="hidden xl:inline-flex">
+            <Umbrella aria-hidden className="size-3" />
+            IL reserve {usd(ilReserve6)}
+          </Pill>
+        )}
         {budget.mode === "ECO_DEMO" && <Pill tone="warn">ECO / DEMO</Pill>}
       </div>
 

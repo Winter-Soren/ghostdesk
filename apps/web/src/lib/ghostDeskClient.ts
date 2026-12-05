@@ -1,9 +1,10 @@
 // Dual-mode transport: stream WsEvents from ceo-daemon when it answers, otherwise run the
 // firm in the browser on the real wasm core. Either way the store sees the same events.
-import { WsEvent } from "@ghostdesk/shared";
+import { AgentGenome, DAEMON, SPAWN, WsEvent } from "@ghostdesk/shared";
 import { useGhostDeskStore, type Commands } from "@/store/useGhostDeskStore";
-import { CEO_WS_URL } from "./env";
-import { SANDBOX } from "./params";
+import { CEO_API_URL, CEO_WS_URL } from "./env";
+import { decodeMirrorPage, mirrorMessagesUrl } from "./mirrorTape";
+import { LIVE, SANDBOX } from "./params";
 import { WasmSandboxEngine } from "./sandbox/engine";
 import { loadCore } from "./wasmBridge";
 
@@ -35,8 +36,73 @@ function probeDaemon(url: string, timeoutMs: number): Promise<WebSocket | undefi
   });
 }
 
-function attachDaemon(socket: WebSocket) {
-  store().connected("DAEMON");
+/** POSTs to ceo-daemon's control API; a refusal throws with the daemon's own reason. */
+async function control<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${CEO_API_URL}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(LIVE.CONTROL_TIMEOUT_MS),
+  });
+  const json = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(`ceo-daemon ${path}: ${json.error ?? res.status}`);
+  return json as T;
+}
+
+const daemonCommands: Commands = {
+  genesis: async (frames) => {
+    let binary = "";
+    for (const byte of frames) binary += String.fromCharCode(byte);
+    await control("/api/genesis/register-root", { samples: btoa(binary) });
+  },
+  // The daemon seeds every worker the same (SPAWN.*); the modal's seed amount only sizes sandbox workers.
+  spawn: async (spec) => {
+    const genome = AgentGenome.parse({
+      version: 1, role: spec.role, label: spec.label, generation: 0, parentAgentId: null,
+      params: { riskAppetite: spec.riskAppetite, toxicityThreshold: spec.toxicityThreshold, maxSlippageBps: spec.maxSlippageBps, maxSpendUsdcPerLeaf: SPAWN.VAULT_SEED_USDC6.toString(), heartbeatMs: DAEMON.EPOCH_MS },
+    });
+    return (await control<{ agentId: number }>("/api/agents/spawn", genome)).agentId;
+  },
+  injectWhale: async () => {
+    await control("/api/chaos/whale-swap", {});
+  },
+  // The vault froze it after verifying the WOTS+ signature on chain: a clone's signature is valid by construction.
+  cloneAttack: async () => ({ ...(await control<{ agentId: number; leafIndex: number }>("/api/chaos/clone-attack", {})), signatureValid: true }),
+};
+
+/** Replays the daemon's HCS topic from the Mirror Node onto the tape, then follows it. Returns a stop function. */
+function followMirror(): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  void (async () => {
+    const health = (await (await fetch(`${CEO_API_URL}/health`, { signal: AbortSignal.timeout(LIVE.MIRROR_TIMEOUT_MS) })).json()) as { topicId?: string; network?: string };
+    if (!health.topicId || !health.network) throw new Error("ceo-daemon /health names no HCS topic");
+    const mirror = `https://${health.network}.mirrornode.hedera.com`;
+    let last = 0;
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const res = await fetch(mirrorMessagesUrl(mirror, health.topicId as string, last, LIVE.MIRROR_PAGE), { signal: AbortSignal.timeout(LIVE.MIRROR_TIMEOUT_MS) });
+        if (!res.ok) throw new Error(`mirror node answered ${res.status}`);
+        const page = decodeMirrorPage(await res.json(), last);
+        last = page.last;
+        page.events.forEach((e) => store().dispatch(e));
+        for (let i = 0; i < page.rejected; i++) store().rejectEvent();
+      } catch (error) {
+        console.error({ at: "ghostDeskClient", code: "MIRROR_POLL_FAILED", error: message(error) });
+      }
+      timer = setTimeout(poll, LIVE.MIRROR_POLL_MS);
+    };
+    await poll();
+  })().catch((error: unknown) => store().fail(`HCS tape unavailable: ${message(error)}`));
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
+function attachDaemon(socket: WebSocket): () => void {
+  store().connected("DAEMON", daemonCommands);
   socket.onmessage = (frame) => {
     let parsed: ReturnType<typeof WsEvent.safeParse>;
     try {
@@ -53,6 +119,11 @@ function attachDaemon(socket: WebSocket) {
     }
   };
   socket.onclose = () => store().fail("ceo-daemon closed the event stream; reload to reconnect or fall back to the sandbox");
+  const stopMirror = followMirror();
+  return () => {
+    stopMirror();
+    socket.close();
+  };
 }
 
 /** Starts the sandbox engine on a fixed tick; engine calls run one at a time. */
@@ -71,7 +142,7 @@ async function startSandbox(isStopped: () => boolean): Promise<() => void> {
     return run;
   };
   const commands: Commands = {
-    genesis: (seed, leafExpiry) => serial(() => engine.genesis(seed, leafExpiry)),
+    genesis: (_frames, seed, leafExpiry) => serial(() => engine.genesis(seed, leafExpiry)),
     spawn: (spec) => serial(() => engine.spawn(spec)),
     injectWhale: () => serial(() => engine.injectWhale()),
     cloneAttack: () => serial(() => engine.cloneAttack()),
@@ -95,10 +166,8 @@ export function startGhostDesk(): () => void {
   void probeDaemon(CEO_WS_URL, SANDBOX.DAEMON_PROBE_MS)
     .then(async (socket) => {
       if (stopped) return socket?.close();
-      if (socket) {
-        attachDaemon(socket);
-        cleanup = () => socket.close();
-      } else cleanup = await startSandbox(() => stopped);
+      if (socket) cleanup = attachDaemon(socket);
+      else cleanup = await startSandbox(() => stopped);
       if (stopped) cleanup();
     })
     .catch((error: unknown) => store().fail(`could not start the quantum core: ${message(error)}`));

@@ -65,5 +65,15 @@ export const SANDBOX_ROUTES = {
   ROYALTY: "/mitosis/royalty",
 } as const;
 
+/** Live mode against ceo-daemon. */
+export const LIVE = {
+  /** How often the tape asks the Mirror Node for new HCS messages. */
+  MIRROR_POLL_MS: 3_000,
+  MIRROR_PAGE: 100,
+  MIRROR_TIMEOUT_MS: 10_000,
+  /** A spawn waits on several chain transactions; genesis and chaos are quicker. */
+  CONTROL_TIMEOUT_MS: 300_000,
+} as const;
+
 /** GUILLOTINE reasons starting with this mark a credit default (graveyard + contagion). */
 export const DEFAULT_REASON_PREFIX = "DEFAULT";

@@ -91,7 +91,12 @@ pnpm verify:hygiene             # prints nothing when clean: no private keys or 
 pnpm --filter web dev           # http://localhost:3000
 ```
 
-With no `ceo-daemon` answering on `ws://localhost:4000/ws` (it lands in M4.4), the terminal runs the wasm sandbox and marks its numbers SIM. `pnpm --filter web build` makes the production build, and `pnpm --filter web start` serves it.
+When `ceo-daemon` answers on `NEXT_PUBLIC_CEO_WS_URL` (default `ws://localhost:4000/ws`), the terminal goes LIVE DAEMON:
+- Photon Genesis, Spawn Agent and the two chaos buttons call the daemon's control API.
+- The HCS tape replays the daemon's ledger topic from the Hedera Mirror Node.
+- The header counts the firewall's blocked hallucinations and shows the IL reserve once the hook reports it.
+
+With no daemon, it runs the wasm sandbox and marks its numbers SIM. `pnpm --filter web build` makes the production build, and `pnpm --filter web start` serves it.
 
 ### 4. Rust and contracts (only if you touch them)
 
