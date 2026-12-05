@@ -19,6 +19,8 @@ export interface UsdcTransfer {
   amountUsdc6: bigint;
   /** Keys of `from` (and any other non-CEO sender); the CEO signs as payer anyway. */
   signers: readonly Secret[];
+  /** Ghost Gas: `from` also pays the CEO this much USDC in the same transaction, for the HBAR fee the CEO paid. */
+  gasCreditUsdc6?: bigint;
   memo: string;
 }
 
@@ -42,6 +44,8 @@ export interface HederaPort {
   /** How a submitted transaction ended, from the mirror node; null while it is unknown there. */
   transactionStatus(txId: string): Promise<TxStatus | null>;
   usdcBalance(accountId: string): Promise<bigint>;
+  /** What the CEO paid for a transaction, from the mirror node; null while it is unknown there. */
+  transactionFeeUsd(txId: string): Promise<number | null>;
   /** A new HCS topic that only the CEO key may submit to. */
   createTopic(memo: string): Promise<{ topicId: string }>;
   submitMessage(topicId: string, message: Uint8Array): Promise<{ txId: string; sequenceNumber: number }>;
