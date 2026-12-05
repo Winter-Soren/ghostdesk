@@ -48,6 +48,7 @@ contract PoolsTest is Test, Deployers {
         Pools.Route memory r = script.create(manager, address(usdc), d.hook, address(script));
         assertEq(address(r.entry.hooks), address(d.hook));
         assertEq(address(r.exit.hooks), address(0));
+        assertTrue(r.swapRouter.code.length > 0);
         assertTrue(
             Currency.unwrap(r.entry.currency0) == address(usdc) || Currency.unwrap(r.entry.currency1) == address(usdc)
         );

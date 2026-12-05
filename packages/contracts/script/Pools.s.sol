@@ -23,6 +23,8 @@ contract Pools is Script {
     struct Route {
         PoolKey entry;
         PoolKey exit;
+        /// @dev The swap router the daemon's whale shock dumps through.
+        address swapRouter;
     }
 
     string internal constant DEPLOYMENTS = "/../shared/deployments.json";
@@ -33,6 +35,7 @@ contract Pools is Script {
     /// highest prime fee (0.5%, entropy 0), and leave the CEO the rest of a 20 USDC faucet drip for vault seeds.
     uint256 internal constant ENTRY_USDC6 = 4e6;
     uint256 internal constant EXIT_USDC6 = 6e6;
+    /// @dev The same size as CHAOS.WHALE_DUMP_ROUTE_TOKEN6 in packages/shared: every whale shock reopens this gap.
     uint256 internal constant VICTIM_DUMP = 1_600_000;
     int24 internal constant ENTRY_TICK_SPACING = 60;
     uint24 internal constant EXIT_FEE_PIPS = 500;
@@ -60,7 +63,19 @@ contract Pools is Script {
         );
         vm.stopBroadcast();
 
-        vm.writeJson(string.concat('{"entry":', _json(r.entry), ',"exit":', _json(r.exit), "}"), path, ".evm.pools");
+        vm.writeJson(
+            string.concat(
+                '{"entry":',
+                _json(r.entry),
+                ',"exit":',
+                _json(r.exit),
+                ',"swapRouter":"',
+                vm.toString(r.swapRouter),
+                '"}'
+            ),
+            path,
+            ".evm.pools"
+        );
     }
 
     /// @notice Deploys the route token and routers, opens both pools with `holder`'s USDC, then dumps into entry.
@@ -70,6 +85,7 @@ contract Pools is Script {
         token.mint(holder, TOKEN_MINT);
         PoolModifyLiquidityTest lp = new PoolModifyLiquidityTest(manager);
         PoolSwapTest swapper = new PoolSwapTest(manager);
+        r.swapRouter = address(swapper);
         IERC20(usdc).approve(address(lp), ENTRY_USDC6 + EXIT_USDC6);
         token.approve(address(lp), TOKEN_MINT);
         token.approve(address(swapper), VICTIM_DUMP);
