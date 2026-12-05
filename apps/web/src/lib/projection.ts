@@ -1,10 +1,10 @@
 // Pure projection of the ceo-daemon WsEvent stream into what the terminal renders.
 // Balances, burned leaves, loans and the graveyard are folded from ledger messages, so the
 // same reducer serves the live daemon and the in-browser sandbox.
-import { PROJECT, WOTS, X402_ROUTES, type AgentGenome, type CreditProfile, type EntropyReport, type HcsLedgerMessage, type Hex, type WsEvent } from "@ghostdesk/shared";
+import { PROJECT, WOTS, X402_ROUTES, type AgentGenome, type AgentStatus, type CreditProfile, type EntropyReport, type HcsLedgerMessage, type Hex, type WsEvent } from "@ghostdesk/shared";
 import { DEFAULT_REASON_PREFIX, SANDBOX, SANDBOX_ROUTES } from "./params";
 
-export type AgentStatus = "ACTIVE" | "TERMINATED" | "DEFAULTED" | "CLONE_FROZEN";
+export type { AgentStatus };
 
 export interface AgentView {
   agentId: number;
@@ -86,6 +86,8 @@ export interface Projection {
   /** Mitosis parent → child. */
   tethers: [number, number][];
   sla?: "FRESH" | "AUTO_REFUND";
+  /** EntropyRebateHook IL insurance reserve, USDC base units. */
+  ilReserve6?: bigint;
   nextRowId: number;
 }
 
@@ -208,6 +210,17 @@ function applyLedger<P extends Projection>(p: P, m: HcsLedgerMessage): P {
       return pushRow(p, { ts: m.ts, kind: "CLONE_FROZEN", agentId: m.agentId, evmTx: m.evmTx, note: `leaf ${m.leafIndex} replayed` });
     case "BUDGET_MODE":
       return pushRow(p, { ts: m.ts, kind: "BUDGET_MODE", note: `${m.mode} at $${m.spentUsd.toFixed(2)}` });
+    // shortcut: spec v2 ledger types are not folded into balances or the tape yet; M4.13 adds them before the daemon emits them.
+    case "GENESIS":
+    case "LOAN_OPENED":
+    case "LOAN_REPAID":
+    case "LOAN_DEFAULTED":
+    case "LUDERS_REFUND":
+    case "HALLUCINATION_BLOCKED":
+    case "POCP_RESULT":
+    case "GAS_CREDIT":
+    case "CONTAGION":
+      return p;
   }
 }
 
@@ -259,5 +272,11 @@ export function applyEvent<P extends Projection>(p: P, e: WsEvent): P {
       return { ...p, agents: patchAgent(p, e.agentId, () => ({ status: "CLONE_FROZEN" })) };
     case "BUDGET_MODE":
       return { ...p, budget: { mode: e.mode, spentUsd: e.spentUsd } };
+    case "AGENT_BALANCE":
+      return { ...p, agents: patchAgent(p, e.agentId, () => ({ balance6: BigInt(e.hederaUsdc) + BigInt(e.vaultUsdc) })) };
+    case "LUDERS_QUERY":
+      return { ...p, sla: e.isStaleSlaViolation ? "AUTO_REFUND" : "FRESH" };
+    case "IL_RESERVE":
+      return { ...p, ilReserve6: BigInt(e.reserveUsdc) };
   }
 }

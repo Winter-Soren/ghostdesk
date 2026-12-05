@@ -145,6 +145,22 @@ export const HcsLedgerMessage = z.discriminatedUnion("type", [
   z.object({ ...hcsBase, type: z.literal("MITOSIS"), childAgentId: AgentId, childGenome: AgentGenome }),
   z.object({ ...hcsBase, type: z.literal("CLONE_FROZEN"), leafIndex: LeafIndex, evmTx: Bytes32 }),
   z.object({ ...hcsBase, type: z.literal("BUDGET_MODE"), mode: z.enum(["NORMAL", "ECO_DEMO"]), spentUsd: z.number().nonnegative() }),
+  // spec v2 (decision 007)
+  /** agentId is the CEO; the photon-seeded master vault root it registered. */
+  z.object({ ...hcsBase, type: z.literal("GENESIS"), vaultRoot: Bytes32, minEntropyBits: z.number().nonnegative() }),
+  /** agentId is the borrower; repayment is a Hedera scheduled transaction maturing at `maturity`. */
+  z.object({ ...hcsBase, type: z.literal("LOAN_OPENED"), lenderAgentId: AgentId, principalUsdc: Uint, aprBps: Bps, maturity: UnixSeconds, scheduleId: HederaEntityId, hederaTx: HederaTxId }),
+  z.object({ ...hcsBase, type: z.literal("LOAN_REPAID"), lenderAgentId: AgentId, scheduleId: HederaEntityId, repaidUsdc: Uint, hederaTx: HederaTxId }),
+  /** The schedule failed at maturity: the borrower loses CREDIT.DEFAULT_PENALTY points. */
+  z.object({ ...hcsBase, type: z.literal("LOAN_DEFAULTED"), lenderAgentId: AgentId, scheduleId: HederaEntityId, outstandingUsdc: Uint }),
+  /** agentId is the seller; ΔS ≈ 0 means the query revealed nothing, so the buyer pays zero or is refunded. */
+  z.object({ ...hcsBase, type: z.literal("LUDERS_REFUND"), route: z.string(), payer: HederaEntityId, refundedUsdc: Uint, deltaS: z.number().nonnegative(), hederaTx: HederaTxId.nullable() }),
+  z.object({ ...hcsBase, type: z.literal("HALLUCINATION_BLOCKED"), brain: DecisionBrain, failedChecks: z.array(PolicyCheck).min(1) }),
+  z.object({ ...hcsBase, type: z.literal("POCP_RESULT"), targetTier: CreditTier, passed: z.boolean(), latencyMs: z.number().int().nonnegative() }),
+  /** Ghost Gas: the CEO paid `sponsoredTx`'s native fee and debited this USDC credit from the worker. */
+  z.object({ ...hcsBase, type: z.literal("GAS_CREDIT"), chain: z.enum(["HEDERA", "EVM"]), feeUsdc: Uint, sponsoredTx: z.string().min(1) }),
+  /** agentId is the defaulted borrower. */
+  z.object({ ...hcsBase, type: z.literal("CONTAGION"), ...ContagionEvent.omit({ borrowerAgentId: true }).shape }),
 ]);
 export type HcsLedgerMessage = z.infer<typeof HcsLedgerMessage>;
 
@@ -200,7 +216,7 @@ export type MpsAction = z.infer<typeof MpsAction>;
 
 
 export const WsEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("AGENT_SPAWNED"), agentId: AgentId, ensName: z.string(), genome: AgentGenome }),
+  z.object({ type: z.literal("AGENT_SPAWNED"), agentId: AgentId, ensName: z.string(), genome: AgentGenome, vaultRoot: Bytes32 }),
   z.object({ type: z.literal("CREDIT_UPDATED"), profile: CreditProfile }),
   z.object({ type: z.literal("ENTROPY_TICK"), ts: UnixSeconds, report: EntropyReport, toxicityScore: z.number().int().min(0).max(100) }),
   z.object({ type: z.literal("HCS_MESSAGE"), sequence: z.number().int().nonnegative(), message: HcsLedgerMessage }),
@@ -208,6 +224,11 @@ export const WsEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("GUILLOTINE"), agentId: AgentId, reason: z.string() }),
   z.object({ type: z.literal("CLONE_FROZEN"), agentId: AgentId, leafIndex: LeafIndex }),
   z.object({ type: z.literal("BUDGET_MODE"), mode: z.enum(["NORMAL", "ECO_DEMO"]), spentUsd: z.number().nonnegative() }),
+  /** Authoritative balances: the worker's Hedera USDC and its share of the EVM vault. */
+  z.object({ type: z.literal("AGENT_BALANCE"), agentId: AgentId, hederaUsdc: Uint, vaultUsdc: Uint }),
+  /** One paid Lüders query and what it revealed; agentId is the buyer. */
+  z.object({ type: z.literal("LUDERS_QUERY"), agentId: AgentId, deltaS: z.number().nonnegative(), isStaleSlaViolation: z.boolean() }),
+  z.object({ type: z.literal("IL_RESERVE"), ts: UnixSeconds, reserveUsdc: Uint }),
 ]);
 export type WsEvent = z.infer<typeof WsEvent>;
 

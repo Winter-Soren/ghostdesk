@@ -59,7 +59,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M0.2 | Workspaces (`pnpm-workspace.yaml`, `tsconfig.base.json`, `Cargo.toml`) + `packages/shared` v1: Zod schemas, constants, `IQuantumCore`, `MockQuantumCore`, placeholder `deployments.json`. *`pnpm typecheck && pnpm test` green on a clean clone.* | Web2 | M0.1 | ✅ |
 | M0.3 | [Decision 007](docs/decisions/007-project-log-spec-v2.md): adopt the project-log spec v2, its 14 features, and the Laya/Jev findings | Docs | M0.2 | ✅ |
 | M0.4 | Constants v2: credit tiers AAA/AA/B/C/D (800/720/620/500) with line + APR, start score 620, −120 default, P/U/A/M/R weights, survival modes APEX_PREDATOR/HOMEOSTASIS/AUSTERITY/HIBERNATION + bands, ROI 1.5×, fitness and guillotine thresholds, mutation σ, mitosis 200% / 10% royalty, PoCP 500 ms, Ghost Gas fee range, x402 routes `/gas-sponsor` + `/pocp-challenge` and route prices; the web sandbox moves to the new names. Hook-fee values (stale fallback, rebalancing fee, IL reserve) move to M1.7, because the Rust vector owns them (AGENTS.md §1). *A test pins every value.* | Web2 | M0.3 | ✅ |
-| M0.5 | Schemas v2: `TradeProposal`, `SystemOneDecision` (`{action, confidence, sizeBps}`), `ContagionEvent`, `AgentStatus`; HCS types `LOAN_OPENED`, `LOAN_REPAID`, `LOAN_DEFAULTED`, `LUDERS_REFUND`, `HALLUCINATION_BLOCKED`, `POCP_RESULT`, `GAS_CREDIT`, `CONTAGION`; `WsEvent` fields for worker balance, vault root, ΔS and IL reserve (closes the gaps listed under Current Handoff State). *Round-trip test per schema; `pnpm typecheck` green across the workspace.* | Web2 | M0.4 | ⬜ |
+| M0.5 | Schemas v2: `TradeProposal`, `SystemOneDecision` (`{action, confidence, sizeBps}`), `ContagionEvent`, `AgentStatus`; HCS types `LOAN_OPENED`, `LOAN_REPAID`, `LOAN_DEFAULTED`, `LUDERS_REFUND`, `HALLUCINATION_BLOCKED`, `POCP_RESULT`, `GAS_CREDIT`, `CONTAGION`; `WsEvent` fields for worker balance, vault root, ΔS and IL reserve (closes the gaps listed under Current Handoff State). *Round-trip test per schema; `pnpm typecheck` green across the workspace.* | Web2 | M0.4 | ✅ |
 
 ## M1: quantum core (`crates/quantum-core`, `packages/quantum-core`) · Web2 (pure Rust math, no I/O, no chain) · needs M0
 
@@ -175,7 +175,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 
 *Dec 5 2026 · `feat/web-terminal`: M4.7 `apps/web` terminal.*
 
-M0–M2 are closed. `apps/web` now renders the whole firm from the shared `WsEvent` stream. Spec v2 is adopted ([decision 007](docs/decisions/007-project-log-spec-v2.md)). Next up is **M0.4–M0.5** (constants and schemas v2), then **M3** (`metabolic-core`, `hedera-economy`), then the `ceo-daemon` that replaces the sandbox.
+M0–M2 are closed. `apps/web` now renders the whole firm from the shared `WsEvent` stream. Spec v2 is adopted ([decision 007](docs/decisions/007-project-log-spec-v2.md)), and its constants (M0.4) and schemas (M0.5) are in `packages/shared`. Next up is **M3** (`metabolic-core`, `hedera-economy`), then the `ceo-daemon` that replaces the sandbox; M1.7 → M2.13 (hook v2) can run alongside.
 
 **Run it**
 
@@ -199,7 +199,7 @@ What the daemon must keep true (the web reads nothing else):
 - Balances are folded from `HcsLedgerMessage`s: `X402_PAYMENT` moves `amountUsdc` from `agentId` to the account in `payTo`, `PERFORMANCE_PAYOUT` credits a payout and burns one leaf, `GUILLOTINE` sweeps. The sandbox's non-x402 transfers (seed, credit draw/repay, mitosis royalty) use the routes in `apps/web/src/lib/params.ts` `SANDBOX_ROUTES` until metabolic-core (M3.5) defines credit lines.
 - `pq-wots-root` comes from ENS text records (ens-fleet, M4.2); the sandbox mirrors them in the store.
 
-Gaps against the v1 schema, closed by M0.5:
+Gaps against the v1 schema. M0.5 added the types that close them; the web folds them into the tape and balances in M4.13:
 - `HcsLedgerMessage` has no loan, refund or genesis types. The tape derives `MICRO_LOAN`, `LUDERS_REFUND` (a zero-charge `/entropy-collapse` payment) and others from routes and amounts.
 - `SurvivalMode` is `THRIVING / AUSTERITY / HIBERNATE / TERMINATED`, and `CreditProfile.tier` has 4 tiers. The UI shows those, plus display grades AAA/AA/B/C/D from the score (`GRADES` in `params.ts`).
 - Nothing in `WsEvent` carries a worker balance, vault root or ΔS value; the UI derives the first two and shows the SLA as fresh vs. refunded.

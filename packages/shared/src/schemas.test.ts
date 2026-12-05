@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AgentGenome, AgentStatus, ContagionEvent, HcsLedgerMessage, SystemOneDecision, TradeProposal } from "./schemas";
+import { AgentGenome, AgentStatus, ContagionEvent, HcsLedgerMessage, SystemOneDecision, TradeProposal, WsEvent } from "./schemas";
 
 const genome = {
   version: 1, role: "BACKRUN", label: "backrun-g0", generation: 0, parentAgentId: null,
@@ -21,6 +21,7 @@ describe("schemas", () => {
 
 const HASH = `0x${"ab".repeat(32)}`;
 const ADDR = `0x${"cd".repeat(20)}`;
+const base = { v: 1, ts: 1_765_000_000, agentId: 7 } as const;
 
 const proposal = {
   agentId: 7, brain: "SYSTEM_ONE", action: "BACKRUN", sizeBps: 2_500, pWin: 0.71,
@@ -29,6 +30,19 @@ const proposal = {
 } as const;
 
 const contagion = { lenderAgentId: 2, writtenOffUsdc: "250000", lenderScoreBefore: 780, lenderScoreAfter: 745, spreadTighteningBps: 50 } as const;
+
+/** One valid example per spec v2 ledger type (decision 007). */
+const v2Ledger = [
+  { ...base, type: "GENESIS", vaultRoot: HASH, minEntropyBits: 1024 },
+  { ...base, type: "LOAN_OPENED", lenderAgentId: 2, principalUsdc: "250000", aprBps: 400, maturity: 1_765_000_600, scheduleId: "0.0.5005", hederaTx: "0.0.42@1765000000.000000001" },
+  { ...base, type: "LOAN_REPAID", lenderAgentId: 2, scheduleId: "0.0.5005", repaidUsdc: "251000", hederaTx: "0.0.42@1765000600.000000001" },
+  { ...base, type: "LOAN_DEFAULTED", lenderAgentId: 2, scheduleId: "0.0.5005", outstandingUsdc: "250000" },
+  { ...base, type: "LUDERS_REFUND", route: "/api/x402/entropy-collapse", payer: "0.0.9001", refundedUsdc: "0", deltaS: 0, hederaTx: null },
+  { ...base, type: "HALLUCINATION_BLOCKED", brain: "SYSTEM_TWO", failedChecks: ["ROI_GATE", "LEAF_CAP"] },
+  { ...base, type: "POCP_RESULT", targetTier: "AA", passed: true, latencyMs: 41 },
+  { ...base, type: "GAS_CREDIT", chain: "HEDERA", feeUsdc: "1000", sponsoredTx: "0.0.42@1765000000.000000002" },
+  { ...base, type: "CONTAGION", ...contagion },
+] as const;
 
 describe("spec v2 schemas", () => {
   it("round-trips a trade proposal and a System-1 decision", () => {
@@ -49,6 +63,29 @@ describe("spec v2 schemas", () => {
     const event = { borrowerAgentId: 7, ...contagion };
     expect(ContagionEvent.parse(event)).toEqual(event);
     expect(ContagionEvent.safeParse({ ...event, lenderScoreAfter: 299 }).success).toBe(false);
+  });
+
+  it("round-trips every v2 ledger type", () => {
+    for (const msg of v2Ledger) expect(HcsLedgerMessage.parse(msg)).toEqual(msg);
+  });
+
+  it("fits every v2 ledger example in one 1024-byte HCS message", () => {
+    for (const msg of v2Ledger) expect(new TextEncoder().encode(JSON.stringify(msg)).length).toBeLessThan(1024);
+  });
+
+  it("rejects a blocked hallucination with no failed check", () => {
+    expect(HcsLedgerMessage.safeParse({ ...base, type: "HALLUCINATION_BLOCKED", brain: "SYSTEM_ONE", failedChecks: [] }).success).toBe(false);
+  });
+
+  it("requires the vault root on spawn and accepts the new live events", () => {
+    const spawned = { type: "AGENT_SPAWNED", agentId: 7, ensName: "backrun-g0.ghostdesk.eth", genome };
+    expect(WsEvent.safeParse(spawned).success).toBe(false);
+    expect(WsEvent.safeParse({ ...spawned, vaultRoot: HASH }).success).toBe(true);
+    for (const e of [
+      { type: "AGENT_BALANCE", agentId: 7, hederaUsdc: "1500000", vaultUsdc: "250000" },
+      { type: "LUDERS_QUERY", agentId: 7, deltaS: 0.31, isStaleSlaViolation: false },
+      { type: "IL_RESERVE", ts: 1_765_000_000, reserveUsdc: "42000" },
+    ]) expect(WsEvent.parse(e)).toEqual(e);
   });
 
   it("names the four agent statuses", () => {
