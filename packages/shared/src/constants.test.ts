@@ -60,6 +60,8 @@ describe("lending and contagion constants (decision 010)", () => {
     expect(CONTAGION).toEqual({ LENDER_SCORE_DIP_MAX: 60, SPREAD_TIGHTENING_BPS_MAX: 500 });
     // One write-off as large as the lender's line costs half a default.
     expect(CONTAGION.LENDER_SCORE_DIP_MAX * 2).toBe(CREDIT.DEFAULT_PENALTY);
+    // Five refunded stale signals cost about one default.
+    expect(CREDIT.STALE_SIGNAL_PENALTY * 5).toBeGreaterThanOrEqual(CREDIT.DEFAULT_PENALTY);
   });
 });
 
