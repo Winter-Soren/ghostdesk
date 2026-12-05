@@ -11,6 +11,7 @@ import {
   POCP,
   QUANTUM,
   REBATE,
+  CONTAGION,
   SURVIVAL,
   SURVIVAL_MODES,
   WOTS,
@@ -43,6 +44,15 @@ describe("constants", () => {
   it("orders MPS bands highest first and names every action once", () => {
     expect(MPS_BANDS.map((b) => b.action)).toEqual([...MPS_ACTIONS]);
     expect(MPS_BANDS[2].minToxicity).toBe(0);
+  });
+});
+
+describe("lending and contagion constants (decision 010)", () => {
+  it("pins the interest year and the contagion caps", () => {
+    expect(CREDIT.APR_YEAR_SEC).toBe(365 * 24 * 3600);
+    expect(CONTAGION).toEqual({ LENDER_SCORE_DIP_MAX: 60, SPREAD_TIGHTENING_BPS_MAX: 500 });
+    // One write-off as large as the lender's line costs half a default.
+    expect(CONTAGION.LENDER_SCORE_DIP_MAX * 2).toBe(CREDIT.DEFAULT_PENALTY);
   });
 });
 
