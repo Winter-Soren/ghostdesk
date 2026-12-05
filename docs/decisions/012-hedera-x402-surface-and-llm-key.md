@@ -44,3 +44,9 @@ Sources: the npm registry, each package's README and `.d.ts` (installed and read
 ## Amendment (2026-12-05, M3.15)
 
 Decision 2 needs no custom settlement code. `@x402/hedera`'s `ExactHederaScheme` supports two payment flows for `cryptoTransfer`: `authorization` (the default: verify, run the handler, settle) and `upfront` (settle, then run the handler). Each gateway route sets `extra.paymentFlow = "upfront"`, so `x402HTTPResourceServer.processHTTPRequest` settles with the facilitator before it returns `payment-verified`. A refused settlement comes back as `payment-error` (402) and the handler never runs. Read from `@x402/core` and `@x402/hedera` 2.33.0 (`dist/esm`, `paymentFlow.ts`).
+
+## Amendment (2026-12-05, M3.17)
+
+- **`/llm` never charges for System-1.** With no `LLM_X402_URL`, or in Eco/Demo mode, the route quotes nothing and answers 404. The worker then decides with its own $0 System-1, as `routeDecision` already does when it may not pay. Decision 7 above instead had `/llm` answer from System-1 and label the answer `SYSTEM_1`. That would have charged for a free answer.
+- **Upstream format.** `LLM_X402_URL` is an OpenAI-compatible `/chat/completions` endpoint. `LLM_X402_MODEL_FAST` and `LLM_X402_MODEL_FRONTIER` (plain config) name the model for each price tier. The reply must be one JSON `SystemOneDecision`, or the call fails.
+- **A failed upstream call is refunded.** When a handler throws after settlement, the gateway returns the price from the CEO to the payer, once per payment (`transferOnce` keyed by the payment's transaction id). This covers every route, not only Lüders queries (decision 013).
