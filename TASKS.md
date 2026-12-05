@@ -85,7 +85,7 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 - [ ] **M4.4** genesis: Photon seed → WOTS vault → Hedera account → ENS subname → ERC-8004 registration. **← M1.5, M2.6, M3.2**
 - [ ] **M4.5** clearing desk: `MevRebated` listener → capped HTS payout → HCS log with `evmTx` + `hederaTx`; gas relayer for `executeWithWots()`.
 - [ ] **M4.6** epoch loop: credit scoring, survival modes, guillotine + respawn, Eco/Demo mode on budget breach.
-- [ ] **M4.7** `apps/web`: Next.js 15 terminal on `WsEvent` (mock first), Photon Genesis modal, Red-Team Chaos Arena.
+- [x] **M4.7** `apps/web`: Next.js 15 terminal on `WsEvent` (mock first), Photon Genesis modal, Red-Team Chaos Arena. *Runs on the in-browser wasm sandbox until M4.3–M4.6 stream real events; the chaos controls are sandbox-only until the daemon exposes a control API.*
 
 ---
 ---
@@ -119,18 +119,33 @@ M2, M3 and M4 start in parallel right after M0. Until M1's bindings land they us
 
 ## Current Handoff State
 
-*Dec 5 2026 · `feat/quantum-core-engines` merged to `main`.*
+*Dec 5 2026 · `feat/web-terminal`: M4.7 `apps/web` terminal.*
 
-M1 is closed and `crates/quantum-core` is frozen: reopen it only for a bug, and only with a failing test first. Next up is **M2 `packages/contracts`**.
+M0–M2 are closed. `apps/web` now renders the whole firm from the shared `WsEvent` stream. Next up is **M3** (`hedera-economy`, `metabolic-core`), then the `ceo-daemon` that replaces the sandbox.
+
+**Run it**
+
+```bash
+pnpm install
+pnpm --filter web dev           # http://localhost:3000
+```
+
+1. The page probes `NEXT_PUBLIC_CEO_WS_URL` (default `ws://localhost:4000/ws`, from `CEO.DAEMON_PORT`) for 1.5 s. Until `ceo-daemon` exists it falls back to the **WASM SANDBOX** (violet pill), and the browser logs one refused-connection line for that probe.
+2. **Photon Genesis** → *Capture 2s* (webcam) or *Use Lab CMOS Sample* → *Initialize firm & spawn initial fleet*. *Skip to active demo* does it in one click.
+3. Drive it with **Spawn Agent**, **Inject $50K Toxic Whale** (S(ρ) collapses first, Shannon H follows, `degen` defaults, `lender` writes off the credit line) and **Simulate Clone Attack** (valid WOTS+ signature on a burned leaf → vault freeze → guillotine → `-g1` respawn).
 
 | Check | Result |
 |---|---|
-| `cd crates && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings` | clean (native and `wasm32-unknown-unknown --features wasm`) |
-| `cd crates && cargo test --workspace --release` | 35 passed (33 unit, entropy vector, keccak KAT) |
-| `pnpm typecheck && pnpm test` | clean · 30 passed (shared 11, quantum-core 19, wasm loaded in Node) |
-| `pnpm verify:hygiene` | clean |
+| `pnpm typecheck && pnpm test` | clean · 38 passed (shared 12, quantum-core 19, web 7) |
+| `pnpm --filter web build` | 0 errors · `/` 289 kB first load · wasm emitted as a static asset, no copy step |
+| headless Chrome (genesis → whale → clone → spawn) | no exceptions; only the expected daemon-probe refusal |
 
-Fixtures for Solidity:
-- [`packages/shared/wots-test-vector.json`](packages/shared/wots-test-vector.json): the `WotsVerifier` + `MerkleProof.verify` round trip (leaf 5), and `sigLeaf1` for a second execution and burned-leaf replay.
-- [`packages/shared/entropy-test-vector.json`](packages/shared/entropy-test-vector.json): `computeRebateBps`, dynamic and prime fee pips, 3 regimes plus 6 boundaries.
-- [`packages/quantum-core/qpu-attestation-test-vector.json`](packages/quantum-core/qpu-attestation-test-vector.json): EIP-712 `EntropyAttestation` digest, signature and `qpuSigner`.
+What the daemon must keep true (the web reads nothing else):
+- Every frame on `/ws` is a shared `WsEvent`; invalid frames are dropped and counted (`rejectedEvents`).
+- Balances are folded from `HcsLedgerMessage`s: `X402_PAYMENT` moves `amountUsdc` from `agentId` to the account in `payTo`, `PERFORMANCE_PAYOUT` credits a payout and burns one leaf, `GUILLOTINE` sweeps. The sandbox's non-x402 transfers (seed, credit draw/repay, mitosis royalty) use the routes in `apps/web/src/lib/params.ts` `SANDBOX_ROUTES` until metabolic-core (M3.6) defines credit lines.
+- `pq-wots-root` comes from ENS text records (ens-fleet, M4.2); the sandbox mirrors them in the store.
+
+Gaps against the frozen schema, kept out of `packages/shared` on purpose (flag before changing it):
+- `HcsLedgerMessage` has no loan, refund or genesis types. The tape derives `MICRO_LOAN`, `LUDERS_REFUND` (a zero-charge `/entropy-collapse` payment) and others from routes and amounts.
+- `SurvivalMode` is `THRIVING / AUSTERITY / HIBERNATE / TERMINATED`, and `CreditProfile.tier` has 4 tiers. The UI shows those, plus display grades AAA/AA/B/C/D from the score (`GRADES` in `params.ts`).
+- Nothing in `WsEvent` carries a worker balance, vault root or ΔS value; the UI derives the first two and shows the SLA as fresh vs. refunded.
