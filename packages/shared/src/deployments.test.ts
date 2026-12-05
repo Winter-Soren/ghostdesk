@@ -11,8 +11,15 @@ describe("deployments", () => {
   });
 
   it("rejects a deployments file without the Hedera USDC token id", () => {
-    const { usdcTokenId: _, ...hedera } = deployments.hedera;
-    expect(DeploymentsConfig.safeParse({ ...deployments, hedera }).success).toBe(false);
+    const { usdcTokenId: _, ...testnet } = deployments.hedera.testnet;
+    expect(DeploymentsConfig.safeParse({ ...deployments, hedera: { ...deployments.hedera, testnet } }).success).toBe(false);
+  });
+
+  it("keeps both Hedera networks, each with its own Circle USDC", () => {
+    expect(deployments.hedera.mainnet.usdcTokenId).toBe("0.0.456858");
+    expect(deployments.hedera.testnet.usdcTokenId).toBe("0.0.429274");
+    const { mainnet: _, ...onlyTestnet } = deployments.hedera;
+    expect(DeploymentsConfig.safeParse({ ...deployments, hedera: onlyTestnet }).success).toBe(false);
   });
 
   it("rejects a deployments file without the external v4 and USDC addresses", () => {

@@ -8,7 +8,7 @@ const KEY = "11".repeat(32);
 const env = {
   CEO_HEDERA_ACCOUNT_ID: "0.0.1234",
   CEO_HEDERA_PRIVATE_KEY: KEY,
-  HEDERA_NETWORK: deployments.hedera.network,
+  HEDERA_NETWORK: "testnet",
   HEDERA_MIRROR_NODE_URL: "https://mirror.example/",
   X402_FACILITATOR_URL: "https://facilitator.example",
 };
@@ -16,7 +16,7 @@ const env = {
 describe("hedera config", () => {
   it("parses env and takes the USDC token from deployments.json", () => {
     const c = loadHederaConfig(env);
-    expect(c).toMatchObject({ ceoAccountId: "0.0.1234", mirrorNodeUrl: "https://mirror.example", usdcTokenId: deployments.hedera.usdcTokenId });
+    expect(c).toMatchObject({ ceoAccountId: "0.0.1234", mirrorNodeUrl: "https://mirror.example", usdcTokenId: deployments.hedera.testnet.usdcTokenId });
     expect(c.ceoPrivateKey.reveal()).toBe(KEY);
   });
 
@@ -31,9 +31,10 @@ describe("hedera config", () => {
     }
   });
 
-  it("refuses a network that does not match deployments.json", () => {
-    const other = deployments.hedera.network === "mainnet" ? "testnet" : "mainnet";
-    expect(() => loadHederaConfig({ ...env, HEDERA_NETWORK: other })).toThrow(/deployments.json is for/);
+  it("lets HEDERA_NETWORK alone pick that network's USDC and ledger topic", () => {
+    const d = { ...deployments, hedera: { mainnet: { usdcTokenId: "0.0.456858", hcsTopicId: "0.0.7" }, testnet: { usdcTokenId: "0.0.429274", hcsTopicId: null } } };
+    expect(loadHederaConfig({ ...env, HEDERA_NETWORK: "mainnet" }, d)).toMatchObject({ network: "mainnet", usdcTokenId: "0.0.456858", hcsTopicId: "0.0.7" });
+    expect(loadHederaConfig(env, d)).toMatchObject({ network: "testnet", usdcTokenId: "0.0.429274", hcsTopicId: null });
   });
 });
 
