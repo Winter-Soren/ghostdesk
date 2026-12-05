@@ -150,7 +150,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 
 | ID | Task (done when) | Domain | Needs | Status |
 |---|---|---|---|---|
-| M5.1 | One-command demo: genesis → backrun → cross-chain payout → whale shock → default + contagion → guillotine → respawn → clone freeze. *Exits non-zero on any failed step.* | Web2+3 | M4.14 | ⬜ |
+| M5.1 | One-command demo: genesis → backrun → cross-chain payout → whale shock → default + contagion → guillotine → respawn → clone freeze. *Exits non-zero on any failed step.* Script ready (*ceo-daemon demo*, whale before backrun, clone before guillotine so the cut and respawn always happen); the live run needs the funded *.env* | Web2+3 | M4.14 | 🟨 |
 | M5.2 | Public deploy: *apps/web* + *ceo-daemon* on HTTPS | Web2 | M5.1 | ⬜ |
 | M5.3 | External counterparty x402 calls, logged with HashScan links | Web3 | M5.2, M3.18 | ⬜ |
 | M5.4 | Compliance: final *FEEDBACK.md* + Uniswap form, *AI_DISCLOSURE.md*, README final pass (claims match the build) | Docs | M5.1, M2.13 | ⬜ |

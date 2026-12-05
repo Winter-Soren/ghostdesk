@@ -365,6 +365,7 @@ cp .env.example .env            # fill CEO_EVM_PRIVATE_KEY, CEO_HEDERA_ACCOUNT_I
 pnpm --filter @ghostdesk/hedera-economy hedera:setup    # once per network: associate the CEO with USDC, print HBAR + USDC balances
 pnpm --filter @ghostdesk/hedera-economy smoke:hedera    # one $0.005 x402 call + HCS receipt on HEDERA_NETWORK (mainnet spends real USDC/HBAR)
 pnpm --filter @ghostdesk/ceo-daemon start               # the daemon on CEO_DAEMON_PORT: x402 gateway, control API, epoch loop, /health, /ws; state in data/state.db
+pnpm --filter @ghostdesk/ceo-daemon demo                # with the daemon up: the whole story, each step proven from HCS + Base Sepolia; exits 1 on the first missing step
 pnpm --filter @ghostdesk/ens-fleet ens:setup            # once per ENS_CHAIN_ID: fleet registry + resolver, register ENS_PARENT_DOMAIN (Sepolia: CEO needs Sepolia ETH)
 (cd packages/contracts && set -a && . ../../.env && set +a && forge script script/Deploy.s.sol --rpc-url "$EVM_RPC_URL" --broadcast)  # loads the root .env; writes packages/shared/deployments.json
 (cd packages/contracts && set -a && . ../../.env && set +a && forge script script/Pools.s.sol --rpc-url "$EVM_RPC_URL" --broadcast)  # once, after Deploy: the backrun pools (10 of the CEO's USDC); writes evm.pools
@@ -373,6 +374,8 @@ pnpm --filter @ghostdesk/ens-fleet ens:setup            # once per ENS_CHAIN_ID:
 *HEDERA_NETWORK=testnet* with the testnet mirror and facilitator URLs is the safe default for rehearsals. Runtime state (encrypted worker keys, genomes, credit history, loans) lives in SQLite at *GHOSTDESK_DB_PATH* (default *data/state.db*, gitignored); the daemon creates it on first boot.
 
 The daemon's control API: *POST /api/genesis/register-root* (*{ samples: \<base64 camera frames\> }*, once per firm), *POST /api/agents/spawn* (an *AgentGenome*), *POST /api/chaos/whale-swap*, *POST /api/chaos/clone-attack* (*{ agentId? }*), and *GET /.well-known/agent.json* (the A2A card with the live fleet). It is unauthenticated for the testnet demo; the fleet cap, one genesis per firm and a one-epoch cooldown on each chaos route bound it. The whale swap moves the QPU market, dumps *CHAOS.WHALE_DUMP_ROUTE_TOKEN6* route tokens into the entry pool on Base Sepolia (its *dumpTx*), then runs the RFQ. Worker backruns trade the *evm.pools* route: each dump opens a price gap, and once backruns close it, further ones revert with *NoBackrunProfit* until the next whale.
+
+The demo (`demo`) needs no secret: it reads `NEXT_PUBLIC_CEO_API_URL` and `EVM_RPC_URL`, the topic from `/health`, and the ledger from the public mirror node. It runs genesis (the lab CMOS sample, a demo-only seed) → the opening fleet (`arb`, `lender`, `broker`, `degen`) → whale shock → backrun (receipt checked for `MevRebated`) → cross-chain HTS payout → loan default + contagion → clone freeze → guillotine → generation-1 respawn, printing BaseScan and HashScan links. The whale comes before the backrun because a closed gap only reopens on a dump. Only ledger entries written after it starts count (genesis excepted), so a rehearsal's evidence never passes a rerun. Lending needs a Prime lender and a broke borrower, so that step may wait up to 60 epochs (12 min).
 
 ---
 
