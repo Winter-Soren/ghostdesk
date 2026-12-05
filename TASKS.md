@@ -117,7 +117,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M3.11 | HCS ledger: create topic if absent, publish v2 `HcsLedgerMessage` (< 1024 B), mirror-node poller | Web3 | M3.2 | ✅ |
 | M3.12 | Ghost Gas on Hedera: CEO co-signs worker HTS/HCS txs as fee payer, debits the USDC gas credit | Web3 | M3.10 | ✅ |
 | M3.13 | HTS USDC payouts (capped per tx) + guillotine sweep back to `ceo` | Web3 | M3.10, M3.11 | ✅ |
-| M3.14 | Scheduled loan repayments: `ScheduleCreateTransaction` at maturity; mirror node flags a failed schedule → default (−120) | Web3 | M3.5, M3.13 | ⬜ |
+| M3.14 | Scheduled loan repayments: `ScheduleCreateTransaction` at maturity; mirror node flags a failed schedule → default (−120) | Web3 | M3.5, M3.13 | ✅ |
 | **x402 gateway** | | | | |
 | M3.15 | `createX402GatewayRouter`: payment middleware (no payment, no work) + `/heartbeat` + `/gas-sponsor` | Web2+3 | M3.1, M3.11, M3.12 | ⬜ |
 | M3.16 | `/entropy-collapse` (qpuSigner attestation) + `/:label/signal` with the Lüders ΔS = 0 refund and seller credit penalty | Web2+3 | M3.15, M3.3, M1.6 | ⬜ |
