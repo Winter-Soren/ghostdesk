@@ -167,6 +167,14 @@ export const METABOLIC = {
   MITOSIS_ROYALTY_BPS: 1_000,
 } as const;
 
+/** System-1 → System-2 escalation (decision 007 §3, feature 14). */
+export const SYSTEM_ONE = {
+  /** Below this calibrated confidence a worker may pay x402 to ask the System-2 LLM. */
+  ESCALATE_BELOW_CONFIDENCE: 0.65,
+  /** Toxicity points from the nearest MPS band edge at which the rule model is fully confident. */
+  FULL_CONFIDENCE_BAND_DISTANCE: 10,
+} as const;
+
 /** Proof-of-competence micro-challenge, required before AA/AAA upgrades and bailouts. */
 export const POCP = {
   /** The worker must answer with the right risk posture and a valid MPS hash within this. */
