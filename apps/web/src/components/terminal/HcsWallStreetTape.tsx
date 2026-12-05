@@ -56,7 +56,7 @@ export function HcsWallStreetTape({ className = "" }: { className?: string }) {
       title="HCS ledger tape"
       icon={ScrollText}
       className={className}
-      actions={<span className="text-[10px] text-zinc-500 tabular-nums">{topic ? `topic ${topic}` : "HCS topic pending (M3.3)"} · {tape.length} rows</span>}
+      actions={<span className="text-[10px] text-zinc-500 tabular-nums">{topic ? `topic ${topic}` : "HCS topic pending (M3.11)"} · {tape.length} rows</span>}
     >
       <div className="absolute inset-0 overflow-y-auto">
         {tape.length === 0 ? (

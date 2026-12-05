@@ -7,7 +7,7 @@ import type { EnsRecords, SpawnSpec } from "@/lib/sandbox/engine";
 
 export type Transport = "CONNECTING" | "DAEMON" | "SANDBOX";
 
-/** Firm controls. Only the sandbox offers them until ceo-daemon exposes a control API (M4.6). */
+/** Firm controls. Only the sandbox offers them until ceo-daemon exposes a control API (M4.12). */
 export interface Commands {
   genesis(seed: PhotonSeed, leafExpiry: number): Promise<void>;
   spawn(spec: SpawnSpec): Promise<number>;
