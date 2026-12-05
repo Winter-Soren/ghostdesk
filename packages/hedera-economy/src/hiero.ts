@@ -8,6 +8,8 @@ import {
   PublicKey,
   Status,
   StatusError,
+  TopicCreateTransaction,
+  TopicMessageSubmitTransaction,
   TransactionId,
   TransferTransaction,
 } from "@hiero-ledger/sdk";
@@ -98,6 +100,20 @@ export function createHieroPort(config: HederaConfig, mirror: MirrorClient): Hed
       const tx = body?.transactions?.find((t) => !t.scheduled);
       if (!tx) return null;
       return tx.result === "SUCCESS" ? { ok: true } : { ok: false, result: tx.result };
+    },
+
+    async createTopic(memo) {
+      const response = await new TopicCreateTransaction().setTopicMemo(memo).setSubmitKey(ceoKey.publicKey).execute(client);
+      const receipt = await response.getReceipt(client);
+      if (!receipt.topicId) throw new Error(`hedera: topic create ${response.transactionId.toString()} returned no topic id`);
+      return { topicId: receipt.topicId.toString() };
+    },
+
+    async submitMessage(topicId, message) {
+      // One chunk only: the ledger refuses anything larger before it gets here.
+      const response = await new TopicMessageSubmitTransaction().setTopicId(topicId).setMessage(message).setMaxChunks(1).execute(client);
+      const receipt = await response.getReceipt(client);
+      return { txId: response.transactionId.toString(), sequenceNumber: Number(receipt.topicSequenceNumber ?? 0) };
     },
 
     async usdcBalance(accountId) {
