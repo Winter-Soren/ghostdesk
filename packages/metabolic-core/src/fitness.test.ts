@@ -6,10 +6,10 @@ const usdc = (xs: number[]) => xs.map((x) => BigInt(Math.round(x * 1e6)));
 
 describe("fitness", () => {
   it("is μ / (σ + 0.01) − 0.5 · DD on returns as shares of seed", () => {
-    // Returns +0.02, −0.01, +0.02: μ = 0.01, σ = √(0.0002), DD = 0.01.
-    const f = fitness(usdc([1, 1.02, 1.01, 1.03]), seed);
+    // Ten returns alternating +0.02, −0.01: μ = 0.005, σ = 0.015, DD = 0.01.
+    const f = fitness(usdc([1, 1.02, 1.01, 1.03, 1.02, 1.04, 1.03, 1.05, 1.04, 1.06, 1.05]), seed);
     expect(f.drawdownSeedRatio).toBeCloseTo(0.01, 12);
-    expect(f.fitness).toBeCloseTo(0.01 / (Math.sqrt(0.0002) + 0.01) - 0.005, 9);
+    expect(f.fitness).toBeCloseTo(0.005 / (0.015 + 0.01) - 0.005, 9);
   });
 
   it("only scores the last 10 epochs", () => {
@@ -18,16 +18,18 @@ describe("fitness", () => {
   });
 
   it("keeps an idle agent that paid one heartbeat (testnet rehearsal: the lender died for 0.0005 USDC)", () => {
-    const f = fitness([1_050_000n, 1_049_500n, 1_049_500n], 1_050_000n);
+    const f = fitness([1_050_000n, 1_049_500n, ...Array<bigint>(9).fill(1_049_500n)], 1_050_000n);
     expect(guillotineReason(f, 696)).toBeNull();
   });
 
   it("guillotines an agent that bleeds its x402 fees every epoch with no income", () => {
-    const f = fitness([1_050_000n, 1_042_500n, 1_035_000n], 1_050_000n);
+    const f = fitness(Array.from({ length: 11 }, (_, i) => 1_050_000n - 7_500n * BigInt(i)), 1_050_000n);
     expect(guillotineReason(f, 696)).toBe("FITNESS");
   });
 
-  it("has no fitness before two returns", () => {
+  it("has no fitness before a full window: a young agent is on probation, so it can still borrow", () => {
+    const bleeding = Array.from({ length: 10 }, (_, i) => 1_050_000n - 7_500n * BigInt(i));
+    expect(fitness(bleeding, 1_050_000n).fitness).toBeNull();
     expect(fitness([], seed).fitness).toBeNull();
     expect(fitness(usdc([1, 1.1]), seed).fitness).toBeNull();
   });

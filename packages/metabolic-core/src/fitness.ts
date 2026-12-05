@@ -3,7 +3,7 @@ import { METABOLIC } from "@ghostdesk/shared";
 import { creditTerms } from "./credit";
 
 export interface Fitness {
-  /** F = μ / (σ + floor) − weight · DD; null with fewer than two epoch returns. */
+  /** F = μ / (σ + floor) − weight · DD; null until a full FITNESS_WINDOW_EPOCHS of returns (probation, decision 016). */
   fitness: number | null;
   /** Worst peak-to-trough fall in the window, as a share of seed. */
   drawdownSeedRatio: number;
@@ -25,7 +25,7 @@ export function fitness(balancesUsdc6: readonly bigint[], seedUsdc6: bigint): Fi
     drawdownSeedRatio = Math.max(drawdownSeedRatio, peak - b);
   }
   const returns = window.slice(1).map((b, i) => b - window[i]!);
-  if (returns.length < 2) return { fitness: null, drawdownSeedRatio };
+  if (returns.length < METABOLIC.FITNESS_WINDOW_EPOCHS) return { fitness: null, drawdownSeedRatio };
   const mean = returns.reduce((a, r) => a + r, 0) / returns.length;
   const sigma = Math.sqrt(returns.reduce((a, r) => a + (r - mean) ** 2, 0) / returns.length);
   return {

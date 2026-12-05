@@ -97,7 +97,8 @@ describe("epoch loop", () => {
 
     r.hedera.accounts.get(borrowerAccount)!.usdc6 = 0n;
     while (at() <= loan!.maturity + EPOCH_SEC) await epoch();
-    expect(r.store.openLoans()).toEqual([]);
+    // The defaulted loan closes; a borrower on probation that owes nothing may be lent to again (decision 015 §4).
+    expect(r.store.openLoans().map((o) => o.scheduleId)).not.toContain(loan!.scheduleId);
     expect(r.hcs().map((m) => m.type)).toEqual(expect.arrayContaining(["LOAN_DEFAULTED", "CONTAGION"]));
     const hit = r.hcs().find((m) => m.type === "CONTAGION");
     expect(hit).toMatchObject({ agentId: b, lenderAgentId: l });
