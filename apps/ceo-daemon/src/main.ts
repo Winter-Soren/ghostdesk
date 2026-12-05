@@ -16,6 +16,7 @@ import { MarketDesk } from "./market";
 import { ceoEvmFetch, PAID_CALL_TIMEOUT_MS, workerPayer, type PayGateway } from "./payer";
 import { stateDbKey } from "./sealed";
 import { pollRebates } from "./clearing";
+import { createControlRouter } from "./control";
 import { createDesk } from "./desk";
 import { pocpKey, runEpoch } from "./epoch";
 import { createViemEvmPort } from "./evm";
@@ -120,14 +121,23 @@ const desk = createDesk({
   nowSec,
 });
 
+const spawnDeps = {
+  quantum: core, evm, ens, ledger, store, bus, ceo: config.ceoEvm.address, parent: config.ens.parent, publicUrl: config.publicUrl, nowSec,
+  hasRoom: () => store.liveAgents().length < BUDGET.MAX_CONCURRENT_WORKERS,
+};
+const control = createControlRouter({
+  spawn: spawnDeps, relay: relayDeps, market, desk,
+  card: { url: config.publicUrl, hederaNetwork: config.hedera.network, hcsTopicId: topicId },
+  nowMs: Date.now,
+});
+
 // One epoch at a time: overlapping epochs could pay a rebate or guillotine an agent twice before either records it.
 let epochBusy = false;
 const epochs = setInterval(() => {
   if (epochBusy) return;
   epochBusy = true;
   runEpoch({
-    quantum: core, evm, ens, ledger, store, bus, ceo: config.ceoEvm.address, parent: config.ens.parent, publicUrl: config.publicUrl, nowSec,
-    hasRoom: () => store.liveAgents().length < BUDGET.MAX_CONCURRENT_WORKERS,
+    ...spawnDeps,
     market,
     tickWorker: desk.tickWorker,
     spendUsd: async () => ({ gasUsd: 0, llmUsd: await llmSpendUsd() }),
@@ -141,7 +151,7 @@ const epochs = setInterval(() => {
     .finally(() => (epochBusy = false));
 }, DAEMON.EPOCH_MS);
 
-const server = createDaemonServer({ bus, routers: [gateway], health: () => ({ topicId, network: config.hedera.network }), corsOrigin: "*" });
+const server = createDaemonServer({ bus, routers: [gateway, control], health: () => ({ topicId, network: config.hedera.network }), corsOrigin: "*" });
 server.listen(config.port, () => console.log(JSON.stringify({ level: "info", msg: "ceo-daemon up", port: config.port, topicId })));
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => (clearInterval(epochs), server.close(() => (store.close(), process.exit(0)))));
