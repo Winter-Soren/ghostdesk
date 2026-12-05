@@ -57,6 +57,16 @@ export const ExecutionIntent = z.object({
 });
 export type ExecutionIntent = z.infer<typeof ExecutionIntent>;
 
+/** Everything the CEO relayer needs to submit `QAgentMerkleVault.executeWithWots` for a worker (Ghost Gas on EVM). */
+export const WotsRelayRequest = z.object({
+  intent: ExecutionIntent,
+  /** `WotsVerifier.LeafPolicy` (the `LeafPolicy` the quantum core signs under). */
+  policy: z.object({ maxSpendUsdc: Uint, allowedTarget: Address, expiry: UnixSeconds }),
+  signature: z.string().regex(new RegExp(`^0x[0-9a-fA-F]{${WOTS.SIG_BYTES * 2}}$`), `expected ${WOTS.SIG_BYTES}-byte WOTS+ signature`).transform((s) => s as Hex),
+  proof: z.array(Bytes32).length(WOTS.TREE_HEIGHT),
+});
+export type WotsRelayRequest = z.infer<typeof WotsRelayRequest>;
+
 // ── EntropyAttestation: signed by qpuSigner, checked by EntropyRebateHook ──
 export const EntropyAttestation = z.object({
   entropyWad: Uint,

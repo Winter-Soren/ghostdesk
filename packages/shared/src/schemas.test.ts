@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AgentGenome, AgentStatus, ContagionEvent, HcsLedgerMessage, SystemOneDecision, TradeProposal, WsEvent } from "./schemas";
+import { WOTS } from "./constants";
+import { AgentGenome, AgentStatus, ContagionEvent, HcsLedgerMessage, SystemOneDecision, TradeProposal, WotsRelayRequest, WsEvent } from "./schemas";
 
 const genome = {
   version: 1, role: "BACKRUN", label: "backrun-g0", generation: 0, parentAgentId: null,
@@ -90,5 +91,23 @@ describe("spec v2 schemas", () => {
 
   it("names the four agent statuses", () => {
     expect(AgentStatus.options).toEqual(["ACTIVE", "CLONE_FROZEN", "DEFAULTED", "TERMINATED"]);
+  });
+});
+
+describe("WotsRelayRequest", () => {
+  const relay = {
+    intent: { agentId: 7, leafIndex: 5, target: ADDR, spendAmount: "500000", minProfit: "1", deadline: 1_765_000_600, data: "0x", intentHash: HASH },
+    policy: { maxSpendUsdc: "500000", allowedTarget: ADDR, expiry: 1_765_003_600 },
+    signature: `0x${"ef".repeat(WOTS.SIG_BYTES)}`,
+    proof: Array.from({ length: WOTS.TREE_HEIGHT }, () => HASH),
+  };
+
+  it("round-trips a relay request", () => {
+    expect(WotsRelayRequest.parse(relay)).toEqual(relay);
+  });
+
+  it("rejects a short signature and a proof of the wrong depth", () => {
+    expect(WotsRelayRequest.safeParse({ ...relay, signature: `0x${"ef".repeat(WOTS.SIG_BYTES - 1)}` }).success).toBe(false);
+    expect(WotsRelayRequest.safeParse({ ...relay, proof: relay.proof.slice(1) }).success).toBe(false);
   });
 });

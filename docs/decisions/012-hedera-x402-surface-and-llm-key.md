@@ -40,3 +40,7 @@ Sources: the npm registry, each package's README and `.d.ts` (installed and read
 
 - New dependencies in `packages/hedera-economy`: `@hiero-ledger/sdk` 2.90.1, `@x402/core`, `@x402/hedera`, `@x402/express` and `@x402/fetch` 2.33.0, and `express` 5.
 - Real-money checks (M3.18) need a funded mainnet CEO account: HBAR for fees and USDC `0.0.456858` for seeds and payouts. `/llm` with an upstream also needs USDC on that upstream's network in the CEO EVM wallet.
+
+## Amendment (2026-12-05, M3.15)
+
+Decision 2 needs no custom settlement code. `@x402/hedera`'s `ExactHederaScheme` supports two payment flows for `cryptoTransfer`: `authorization` (the default: verify, run the handler, settle) and `upfront` (settle, then run the handler). Each gateway route sets `extra.paymentFlow = "upfront"`, so `x402HTTPResourceServer.processHTTPRequest` settles with the facilitator before it returns `payment-verified`. A refused settlement comes back as `payment-error` (402) and the handler never runs. Read from `@x402/core` and `@x402/hedera` 2.33.0 (`dist/esm`, `paymentFlow.ts`).
