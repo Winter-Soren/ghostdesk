@@ -4,7 +4,7 @@ import { WsBus } from "../src/bus";
 import { runRfq, type RfqBidder } from "../src/rfq";
 
 const score = (tier: string) => CREDIT.TIERS.find((t) => t.tier === tier)?.min ?? 0;
-const opp = { rfqId: "whale-1", sizeUsdc6: 100_000n, toxicityScore: 80 };
+const opp = { rfqId: "whale-1", toxicityScore: 80 };
 const bidder = (agentId: number, tier: string, quote: RfqBidder["quote"]): RfqBidder => ({ agentId, creditScore: score(tier), quote });
 const quoting = (edge: number | null) => async () => edge;
 

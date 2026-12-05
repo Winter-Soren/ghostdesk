@@ -7,7 +7,6 @@ import type { WsBus } from "./bus";
 
 export interface RfqOpportunity {
   rfqId: string;
-  sizeUsdc6: bigint;
   toxicityScore: number;
 }
 
