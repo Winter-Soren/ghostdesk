@@ -5,14 +5,13 @@ import {Test, Vm} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Deployers} from "@uniswap/v4-core/test/utils/Deployers.sol";
 import {IHooks} from "v4-core/interfaces/IHooks.sol";
-import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
 import {StateLibrary} from "v4-core/libraries/StateLibrary.sol";
 import {Currency} from "v4-core/types/Currency.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {ModifyLiquidityParams} from "v4-core/types/PoolOperation.sol";
 import {ERC8004Registries} from "../src/ERC8004Registries.sol";
-import {EntropyRebateHook} from "../src/EntropyRebateHook.sol";
+import {EntropyRebateHook, HOOK_FLAGS} from "../src/EntropyRebateHook.sol";
 import {QAgentMerkleVault} from "../src/QAgentMerkleVault.sol";
 import {WotsVerifier} from "../src/WotsVerifier.sol";
 import {WotsTestSigner} from "./utils/WotsTestSigner.sol";
@@ -45,7 +44,7 @@ contract IntegrationTest is Test, Deployers {
 
         registries = new ERC8004Registries();
         vault = new QAgentMerkleVault(IERC20(Currency.unwrap(currency0)), ceo);
-        address hookAddress = address(uint160(Hooks.BEFORE_SWAP_FLAG) | (uint160(0x4444) << 144));
+        address hookAddress = address(HOOK_FLAGS | (uint160(0x4444) << 144));
         deployCodeTo(
             "EntropyRebateHook.sol:EntropyRebateHook",
             abi.encode(manager, address(vault), currency0, vm.addr(qpuKey)),

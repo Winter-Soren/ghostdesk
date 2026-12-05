@@ -7,6 +7,7 @@ import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
 import {Currency} from "v4-core/types/Currency.sol";
 import {Deploy} from "../script/Deploy.s.sol";
+import {HOOK_FLAGS} from "../src/EntropyRebateHook.sol";
 
 contract DeployTest is Test, Deployers {
     Deploy internal script;
@@ -29,7 +30,7 @@ contract DeployTest is Test, Deployers {
         address qpu = makeAddr("qpu");
         Deploy.Deployed memory d = script.deploy(ceo, qpu, manager, Currency.unwrap(currency0));
 
-        assertEq(uint160(address(d.hook)) & Hooks.ALL_HOOK_MASK, Hooks.BEFORE_SWAP_FLAG);
+        assertEq(uint160(address(d.hook)) & Hooks.ALL_HOOK_MASK, HOOK_FLAGS);
         assertEq(address(d.hook.poolManager()), address(manager));
         assertEq(d.hook.vault(), address(d.vault));
         assertEq(Currency.unwrap(d.hook.usdc()), Currency.unwrap(currency0));

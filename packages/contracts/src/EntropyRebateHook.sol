@@ -11,6 +11,7 @@ import {IPoolManager} from "v4-core/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "v4-core/interfaces/callback/IUnlockCallback.sol";
 import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
+import {StateLibrary} from "v4-core/libraries/StateLibrary.sol";
 import {TickMath} from "v4-core/libraries/TickMath.sol";
 import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/types/BeforeSwapDelta.sol";
@@ -20,17 +21,22 @@ import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/types/PoolOperation.sol";
 import {IEntropyBackrun} from "./interfaces/IEntropyBackrun.sol";
 
+/// @dev The hook address's low 14 bits must equal exactly these permission flags; tests and Deploy.s.sol mine to it.
+uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG;
+
 /// @title EntropyRebateHook
 /// @notice Uniswap v4 hook that prices swaps and splits backrun profit by market entropy S(ρ):
-/// - `beforeSwap` charges a dynamic LP fee, 500 pips at S = ln 4 up to 10,000 pips at S = 0;
+/// - `beforeSwap` (v2, decision 009) charges swaps that push the pool away from its epoch anchor 500 pips at
+///   S = ln 4 up to 10,000 pips at S = 0 (3,000 when no attestation is fresh), and swaps back toward it 200 pips;
 /// - `executeEntropyBackrun` (vault-only, so WOTS+-authorized agents only) runs a two-pool backrun and donates
 ///   80% → 95% of its profit to the entry pool's LPs as S falls, paying the rest back to the agent.
 /// Entropy comes from qpuSigner's EIP-712 `EntropyAttestation`; a stale or invalid one means S = ln 4 (base fee and
-/// base rebate). Fee math mirrors `crates/quantum-core` `hook_fees`, pinned by `entropy-test-vector.json`.
+/// base rebate). Fee math mirrors `crates/quantum-core` `hook_fees` and `swap_fee`, pinned by `entropy-test-vector.json`.
 /// @dev Implements IHooks directly (decision 005): only `beforeSwap` is enabled, every other callback reverts.
 contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, ReentrancyGuard {
     using SafeERC20 for IERC20;
     using PoolIdLibrary for PoolKey;
+    using StateLibrary for IPoolManager;
 
     /// @notice What the qpuSigner signs: entropy and MPS risk of the current market, at `timestamp` (unix s).
     struct EntropyAttestation {
@@ -56,7 +62,11 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     uint256 public constant BASE_FEE_PIPS = 500;
     uint256 public constant FEE_SPAN_PIPS = 9500;
     uint256 public constant PRIME_FEE_DIVISOR = 2;
-    uint256 public constant ATTESTATION_MAX_AGE_SEC = 120;
+    uint256 public constant REBALANCING_FEE_PIPS = 200;
+    uint256 public constant STALE_FALLBACK_FEE_PIPS = 3000;
+    /// @notice Share of the surge fee (above BASE_FEE_PIPS) that the IL insurance reserve takes.
+    uint256 public constant IL_RESERVE_BPS = 500;
+    uint256 public constant ATTESTATION_MAX_AGE_SEC = 300;
 
     bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
         "EntropyAttestation(uint256 entropyWad,uint256 relativeEntWad,uint8 toxicityScore,bytes32 mpsCommitmentHash,uint64 timestamp)"
@@ -72,6 +82,14 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     /// @notice Last fresh attestation posted; `beforeSwap` prices from it until it is ATTESTATION_MAX_AGE_SEC old.
     uint256 public latestEntropyWad;
     uint64 public latestAttestedAt;
+
+    /// @notice A pool's √price at the first swap after `attestedAt`: swaps toward it rebalance the pool.
+    struct Anchor {
+        uint160 sqrtPriceX96;
+        uint64 attestedAt;
+    }
+
+    mapping(PoolId => Anchor) public anchors;
 
     event EntropyAttested(uint256 entropyWad, bytes32 mpsCommitmentHash, uint64 timestamp);
     /// @notice The clearing desk pays the agent's Hedera performance payout from this (AGENTS.md §2.2).
@@ -135,6 +153,19 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         return dynamicFeePips(entropyWad) / PRIME_FEE_DIVISOR;
     }
 
+    /// @notice `beforeSwap` v2 fee and the IL reserve's part of it, in pips (Rust `swap_fee`).
+    /// @param fresh false when no attestation is fresh; `entropyWad` is then ignored.
+    function swapFeePips(bool fresh, uint256 entropyWad, bool rebalancing, bool prime)
+        public
+        pure
+        returns (uint256 feePips, uint256 ilReservePips)
+    {
+        uint256 full = rebalancing ? REBALANCING_FEE_PIPS : fresh ? dynamicFeePips(entropyWad) : STALE_FALLBACK_FEE_PIPS;
+        feePips = prime ? full / PRIME_FEE_DIVISOR : full;
+        uint256 surge = feePips > BASE_FEE_PIPS ? feePips - BASE_FEE_PIPS : 0;
+        ilReservePips = surge * IL_RESERVE_BPS / BPS_DENOMINATOR;
+    }
+
     // ── Attestations ──
 
     /// @notice The EIP-712 digest the qpuSigner signs for `a` on this chain and hook.
@@ -168,10 +199,9 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         emit EntropyAttested(a.entropyWad, a.mpsCommitmentHash, a.timestamp);
     }
 
-    /// @notice The entropy swaps are priced at now: the latest attestation while fresh, else ln 4 (base fee).
-    function currentEntropyWad() public view returns (uint256) {
-        if (latestAttestedAt == 0 || block.timestamp - latestAttestedAt > ATTESTATION_MAX_AGE_SEC) return LN_4_WAD;
-        return latestEntropyWad;
+    /// @notice True while the latest posted attestation is at most ATTESTATION_MAX_AGE_SEC old.
+    function hasFreshAttestation() public view returns (bool) {
+        return latestAttestedAt != 0 && block.timestamp - latestAttestedAt <= ATTESTATION_MAX_AGE_SEC;
     }
 
     // ── Backrun ──
@@ -260,15 +290,29 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
 
     // ── IHooks ──
 
-    /// @notice Prices every outside swap at the attested entropy's dynamic fee (dynamic-fee pools only).
-    function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+    /// @notice Prices every outside swap by direction and the latest attestation (dynamic-fee pools only).
+    function beforeSwap(address, PoolKey calldata key, SwapParams calldata params, bytes calldata)
         external
-        view
         onlyPoolManager
         returns (bytes4, BeforeSwapDelta, uint24)
     {
-        uint24 fee = uint24(dynamicFeePips(currentEntropyWad()));
-        return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, fee | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+        bool rebalancing = _isRebalancing(key.toId(), params.zeroForOne);
+        (uint256 fee,) = swapFeePips(hasFreshAttestation(), latestEntropyWad, rebalancing, false);
+        return (
+            IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, uint24(fee) | LPFeeLibrary.OVERRIDE_FEE_FLAG
+        );
+    }
+
+    /// @dev Re-anchors the pool at its current price on the first swap after a new attestation, then asks whether
+    /// this swap moves the price back toward the anchor. zeroForOne lowers the price.
+    function _isRebalancing(PoolId id, bool zeroForOne) private returns (bool) {
+        (uint160 price,,,) = poolManager.getSlot0(id);
+        Anchor storage anchor = anchors[id];
+        if (anchor.sqrtPriceX96 == 0 || anchor.attestedAt != latestAttestedAt) {
+            anchor.sqrtPriceX96 = price;
+            anchor.attestedAt = latestAttestedAt;
+        }
+        return zeroForOne ? price > anchor.sqrtPriceX96 : price < anchor.sqrtPriceX96;
     }
 
     function beforeInitialize(address, PoolKey calldata, uint160) external pure returns (bytes4) {
