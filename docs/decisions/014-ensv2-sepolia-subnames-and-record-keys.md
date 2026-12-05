@@ -85,3 +85,9 @@ Sources: the docs pages below, `ensdomains/contracts-v2` source on GitHub (`Perm
 - One browser step before M4.2 runs live: the CEO EVM address needs Sepolia ETH for gas (about 0.05 ETH covers registration, two factory deploys and dozens of subnames). MockUSDC is minted by script.
 - `ens-fleet` takes `viem` and no ENS SDK. Every call above is a plain ABI call, so `ens-fleet` pins only the ABI fragments it calls; `ens:setup` exercises each one on Sepolia before any worker is named.
 - If ENSIP-31 later defines a binary form for Hedera, `payment-preference` gains the Hedera USDC entry. Until then it lists only what verifies.
+
+## Amendment (2026-12-06, M4.2)
+
+- `0xeEeE…EeEe` on Sepolia now resolves ENSv2: its `ROOT_REGISTRY()` is the v2 `RootRegistry` `0xb458…c43f`. `getEnsText` through it returned the records `ens-fleet` wrote. The v1-repointing note in the contracts-v2 README is out of date, so `deployments.json` names `0xeEeE…EeEe` as the `UniversalResolver`.
+- The `main` branch of `ensdomains/contracts-v2` carries a later, unwired Sepolia redeploy: a different `ETHRegistrar` and a resolver whose setters take a `bytes32` node. We use the deployment `RootRegistry` points at, which matches the docs and the ABIs at commit `5026725d`.
+- `UserRegistry.initialize` takes `Grant[]`, as `UserRegistryImpl` `0x0822…a126` shows, and `PermissionedResolver.initialize(Grant[], bytes[])`. The CEO gets `ALL_ROLES` on both.
