@@ -6,6 +6,9 @@ import {
   Hbar,
   PrivateKey,
   PublicKey,
+  Status,
+  StatusError,
+  TransactionId,
   TransferTransaction,
 } from "@hiero-ledger/sdk";
 import type { HederaConfig } from "./config";
@@ -20,6 +23,13 @@ const MAX_ATTEMPTS = 5;
 export function parsePrivateKey(key: Secret): PrivateKey {
   const text = key.reveal().replace(/^0x/, "");
   return text.startsWith("30") ? PrivateKey.fromStringDer(text) : PrivateKey.fromStringECDSA(text);
+}
+
+/** SDK `0.0.2@1700000000.123456789` → mirror `0.0.2-1700000000-123456789`. */
+export function mirrorTxId(txId: string): string {
+  const [account, time] = txId.split("@");
+  if (!account || !time) throw new Error(`hedera: malformed transaction id ${txId}`);
+  return `${account}-${time.replace(".", "-")}`;
 }
 
 export function createHieroPort(config: HederaConfig, mirror: MirrorClient): HederaPort {
@@ -57,16 +67,37 @@ export function createHieroPort(config: HederaConfig, mirror: MirrorClient): Hed
       return account?.account ?? null;
     },
 
+    newTransactionId() {
+      return TransactionId.generate(config.ceoAccountId).toString();
+    },
+
     async transferUsdc(t) {
       const tx = new TransferTransaction()
+        .setTransactionId(TransactionId.fromString(t.txId))
         .addTokenTransfer(config.usdcTokenId, t.from, -t.amountUsdc6)
         .addTokenTransfer(config.usdcTokenId, t.to, t.amountUsdc6)
         .setTransactionMemo(t.memo)
         .freezeWith(client);
       for (const signer of t.signers) await tx.sign(parsePrivateKey(signer));
-      const response = await tx.execute(client);
-      await response.getReceipt(client); // throws ReceiptStatusError on anything but SUCCESS
-      return { txId: response.transactionId.toString() };
+      try {
+        const response = await tx.execute(client);
+        await response.getReceipt(client); // throws on anything but SUCCESS
+        return "EXECUTED";
+      } catch (error) {
+        const status = error instanceof StatusError ? error.status.toString() : null;
+        if (status === Status.DuplicateTransaction.toString()) return "DUPLICATE";
+        if (status === Status.TransactionExpired.toString()) return "EXPIRED";
+        throw error;
+      }
+    },
+
+    async transactionStatus(txId) {
+      const body = (await mirror.getJson(`/api/v1/transactions/${mirrorTxId(txId)}`)) as {
+        transactions?: { result: string; scheduled: boolean }[];
+      } | null;
+      const tx = body?.transactions?.find((t) => !t.scheduled);
+      if (!tx) return null;
+      return tx.result === "SUCCESS" ? { ok: true } : { ok: false, result: tx.result };
     },
 
     async usdcBalance(accountId) {

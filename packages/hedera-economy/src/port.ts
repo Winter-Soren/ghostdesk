@@ -12,6 +12,8 @@ export interface WorkerKey {
 }
 
 export interface UsdcTransfer {
+  /** From `newTransactionId()`, saved before submitting: resubmitting the same id cannot pay twice. */
+  txId: string;
   from: string;
   to: string;
   amountUsdc6: bigint;
@@ -20,6 +22,9 @@ export interface UsdcTransfer {
   memo: string;
 }
 
+export type TxStatus = { ok: true } | { ok: false; result: string };
+export type SubmitOutcome = "EXECUTED" | "DUPLICATE" | "EXPIRED";
+
 export interface HederaPort {
   readonly ceoAccountId: string;
   generateWorkerKey(): WorkerKey;
@@ -27,6 +32,14 @@ export interface HederaPort {
   createAccount(publicKeyDer: string): Promise<{ accountId: string; txId: string }>;
   /** The account that owns this EVM alias, or null. */
   findAccountByEvmAddress(evmAddress: Hex): Promise<string | null>;
-  transferUsdc(t: UsdcTransfer): Promise<{ txId: string }>;
+  /** A fresh transaction id with the CEO as payer. */
+  newTransactionId(): string;
+  /**
+   * DUPLICATE: the network already has this txId, so the first submission decides the outcome. EXPIRED: the id's
+   * validity window has passed, so it can never execute; submit under a new id. Any other failure throws.
+   */
+  transferUsdc(t: UsdcTransfer): Promise<SubmitOutcome>;
+  /** How a submitted transaction ended, from the mirror node; null while it is unknown there. */
+  transactionStatus(txId: string): Promise<TxStatus | null>;
   usdcBalance(accountId: string): Promise<bigint>;
 }
