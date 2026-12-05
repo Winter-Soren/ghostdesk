@@ -51,7 +51,8 @@ const MirrorMessages = (body: unknown) =>
 
 /** Messages after `afterSequence`, oldest first, one mirror page per call. */
 export async function readLedger(mirror: MirrorClient, topicId: string, afterSequence: number): Promise<LedgerPage> {
-  const body = await mirror.getJson(`/api/v1/topics/${topicId}/messages?sequencenumber=gt:${afterSequence}&order=asc&limit=${PAGE_LIMIT}`);
+  // Sequence numbers start at 1 and the mirror refuses a bound below it (`gt:0` is a 400), so ask from the next one.
+  const body = await mirror.getJson(`/api/v1/topics/${topicId}/messages?sequencenumber=gte:${afterSequence + 1}&order=asc&limit=${PAGE_LIMIT}`);
   const page: LedgerPage = { entries: [], rejected: [], lastSequence: afterSequence };
   for (const m of MirrorMessages(body)) {
     page.lastSequence = Math.max(page.lastSequence, m.sequence_number);

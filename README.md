@@ -68,7 +68,7 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 | `ERC8004Registries` | Base Sepolia | `0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5` | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5) |
 | Parent Namespace | Ethereum Sepolia (ENSv2) | `ghostdesk.eth` | — |
 | HCS Ledger Topic | Hedera Mainnet | created by the first mainnet `smoke:hedera` run (M3.18) | — |
-| HCS Ledger Topic (rehearsal) | Hedera Testnet (reset quarterly, not demo evidence) | created by the first testnet `smoke:hedera` run (M3.20) | — |
+| HCS Ledger Topic (rehearsal) | Hedera Testnet (reset quarterly, not demo evidence) | `0.0.11748657` | [HashScan](https://hashscan.io/testnet/topic/0.0.11748657) |
 
 ---
 
