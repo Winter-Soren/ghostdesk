@@ -4,7 +4,8 @@
 //! empirical Fano factor (shot noise ⇒ ≈ 1) and a NIST SP 800-90B
 //! Most-Common-Value min-entropy estimate → XOR-fold into one 2048-bit block → a
 //! 256 × 2048 binary Toeplitz matrix-vector product (mod 2) → a 32-byte `masterSeed`.
-//! Fails closed if the block carries less than `MIN_ENTROPY_BITS`.
+//! Fails closed if the block carries less than `MIN_ENTROPY_BITS`, or if the raw samples
+//! fail the SP 800-90B §4.4 continuous health tests (a stuck or biased sensor).
 
 use crate::keccak256;
 use crate::testutil::Lcg;
@@ -20,6 +21,10 @@ const MCV_Z: f64 = 2.576;
 /// Public Toeplitz seed: 256 + 2048 − 1 = 2303 bits, expanded from this tag.
 const TOEPLITZ_TAG: &[u8] = b"GHOSTDESK_TOEPLITZ_V1";
 const TOEPLITZ_SEED_BYTES: usize = (TOEPLITZ_ROWS + TOEPLITZ_COLS).div_ceil(8);
+/// SP 800-90B §4.4 health-test false-positive rate α = 2^-20, as −log2 α.
+const HEALTH_ALPHA_BITS: f64 = 20.0;
+/// §4.4.2 Adaptive Proportion Test window for non-binary samples.
+pub const APT_WINDOW: usize = 512;
 /// One 32×32 green-channel frame.
 pub const FRAME_PIXELS: usize = 32 * 32;
 /// Mean brightness outside this range means the sensor is crushed or blown out, where
@@ -32,9 +37,26 @@ pub const LAB_FRAMES: usize = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PhotonError {
-    TooFewSamples { got: usize, need: usize },
-    Saturated { mean_brightness: f64 },
-    InsufficientEntropy { bits: f64 },
+    TooFewSamples {
+        got: usize,
+        need: usize,
+    },
+    Saturated {
+        mean_brightness: f64,
+    },
+    InsufficientEntropy {
+        bits: f64,
+    },
+    /// §4.4.1: one value repeated `run` times in a row, at or past `cutoff` (stuck pixel).
+    RepetitionCount {
+        run: usize,
+        cutoff: usize,
+    },
+    /// §4.4.2: one value filled `count` of a 512-sample window, at or past `cutoff` (bias).
+    AdaptiveProportion {
+        count: usize,
+        cutoff: usize,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -113,6 +135,47 @@ pub fn mcv_min_entropy(counts: &[usize; 256]) -> f64 {
     -p_upper.log2()
 }
 
+/// §4.4.1 cutoff C = 1 + ⌈−log2 α / H⌉ for `h` bits of min-entropy per sample.
+fn repetition_cutoff(h: f64) -> usize {
+    1 + (HEALTH_ALPHA_BITS / h).ceil() as usize
+}
+
+/// §4.4.2 cutoff C = 1 + CRITBINOM(W, 2^−H, 1 − α): the smallest k whose binomial CDF
+/// reaches 1 − α, from the pmf recurrence. Needs `h` > 0, which the entropy check ensures.
+fn adaptive_proportion_cutoff(h: f64) -> usize {
+    let p = (-h).exp2();
+    let target = 1.0 - (-HEALTH_ALPHA_BITS).exp2();
+    let mut pmf = (1.0 - p).powi(APT_WINDOW as i32);
+    let (mut cdf, mut k) = (pmf, 0);
+    while cdf < target && k < APT_WINDOW {
+        pmf *= (APT_WINDOW - k) as f64 / (k + 1) as f64 * p / (1.0 - p);
+        k += 1;
+        cdf += pmf;
+    }
+    1 + k
+}
+
+/// SP 800-90B §4.4.1 Repetition Count and §4.4.2 Adaptive Proportion tests over the raw
+/// samples in sensor order, with cutoffs from the MCV estimate `h`.
+fn health_tests(samples: &[u8], h: f64) -> Result<(), PhotonError> {
+    let cutoff = repetition_cutoff(h);
+    let mut run = 1;
+    for pair in samples.windows(2) {
+        run = if pair[0] == pair[1] { run + 1 } else { 1 };
+        if run >= cutoff {
+            return Err(PhotonError::RepetitionCount { run, cutoff });
+        }
+    }
+    let cutoff = adaptive_proportion_cutoff(h);
+    for window in samples.as_chunks::<APT_WINDOW>().0 {
+        let count = window.iter().filter(|&&s| s == window[0]).count();
+        if count >= cutoff {
+            return Err(PhotonError::AdaptiveProportion { count, cutoff });
+        }
+    }
+    Ok(())
+}
+
 pub fn extract_seed(samples: &[u8]) -> Result<PhotonSeed, PhotonError> {
     if samples.len() < BLOCK_BYTES {
         return Err(PhotonError::TooFewSamples {
@@ -134,6 +197,7 @@ pub fn extract_seed(samples: &[u8]) -> Result<PhotonSeed, PhotonError> {
     if bits.is_nan() || bits < MIN_ENTROPY_BITS {
         return Err(PhotonError::InsufficientEntropy { bits });
     }
+    health_tests(samples, h)?;
     let mut block = [0u8; BLOCK_BYTES];
     for chunk in samples.chunks(BLOCK_BYTES) {
         block.iter_mut().zip(chunk).for_each(|(b, &s)| *b ^= s);
@@ -350,6 +414,43 @@ mod tests {
                 Err(PhotonError::Saturated { .. })
             ));
         }
+    }
+
+    #[test]
+    fn health_test_cutoffs_match_sp800_90b() {
+        // §4.4.1 example: H = 2 bits → C = 1 + ⌈20/2⌉ = 11.
+        assert_eq!(repetition_cutoff(2.0), 11);
+        // §4.4.2 Table 2 (W = 512, α = 2^-20), rechecked with an exact big-int binomial.
+        for (h, table) in [(1.0, 311), (2.0, 177), (4.0, 62), (8.0, 13)] {
+            assert_eq!(adaptive_proportion_cutoff(h), table, "H = {h}");
+        }
+    }
+
+    #[test]
+    fn health_tests_reject_a_stuck_pixel_run_and_a_biased_window() {
+        let frames = lab_cmos_frames();
+        let h = mcv_min_entropy(&byte_counts(&frames));
+        assert_eq!(health_tests(&frames, h), Ok(()));
+
+        let mut stuck = frames.clone();
+        let cutoff = repetition_cutoff(h);
+        stuck[5_000..5_000 + cutoff].fill(77);
+        assert!(matches!(
+            extract_seed(&stuck),
+            Err(PhotonError::RepetitionCount { .. })
+        ));
+
+        // Every other sample of one window equals its first: no long run, but far too common.
+        let mut biased = frames.clone();
+        let first = biased[APT_WINDOW];
+        biased[APT_WINDOW..2 * APT_WINDOW]
+            .iter_mut()
+            .step_by(2)
+            .for_each(|s| *s = first);
+        assert!(matches!(
+            extract_seed(&biased),
+            Err(PhotonError::AdaptiveProportion { .. })
+        ));
     }
 
     #[test]
