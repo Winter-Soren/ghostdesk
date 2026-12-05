@@ -8,9 +8,13 @@ export {
   GasSponsorReceipt,
   HeartbeatLease,
   HeartbeatRequest,
+  LlmRequest,
   LudersQuery,
+  PocpAnswer,
+  PocpRequest,
   type GatewayDeps,
   type PaidCall,
+  type PocpPorts,
   type SignalSeller,
 } from "./gateway";
 export { gasCreditUsdc6, HederaGhostGas, type SponsoredResult, type SponsoredTransfer } from "./ghost-gas";

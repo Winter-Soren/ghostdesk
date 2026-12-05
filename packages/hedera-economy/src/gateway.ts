@@ -1,17 +1,24 @@
-// x402 gateway (M3.15, M3.16): every paid route settles with the facilitator before its handler runs, so a failed
-// payment never buys work (AGENTS.md §3.8). Each settled payment is logged as X402_PAYMENT on the HCS ledger, and a
-// Lüders query that revealed nothing is refunded (decision 013).
+// x402 gateway (M3.15–M3.17): every paid route settles with the facilitator before its handler runs, so a failed
+// payment never buys work (AGENTS.md §3.8). Each settled payment is logged as X402_PAYMENT on the HCS ledger. A paid
+// call that delivered nothing (a failed handler, or a Lüders query that revealed nothing) is refunded (decision 013).
+import { randomUUID } from "node:crypto";
 import {
   AgentGenome,
   AgentId,
   Bytes32,
+  CEO,
+  CREDIT,
   EntropyAttestation,
   HederaEntityId,
   LudersReport,
+  MpsAction,
+  POCP,
   QUANTUM,
+  SystemOneDecision,
   WotsRelayRequest,
   X402_PRICE_USDC6,
   X402_ROUTES,
+  type MarketState,
 } from "@ghostdesk/shared";
 import {
   x402HTTPResourceServer,
@@ -25,6 +32,7 @@ import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import express, { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { publishLedgerMessage } from "./ledger";
+import { LlmTier, SystemTwoInput, type SystemTwo } from "./llm";
 import type { LedgerContext } from "./payouts";
 import { transferOnce } from "./transfer-once";
 
@@ -49,11 +57,28 @@ export const EntropyCollapseRequest = LudersQuery.extend({ agentId: AgentId });
 export type EntropyCollapseRequest = z.infer<typeof EntropyCollapseRequest>;
 export const EntropyCollapse = z.object({ report: LudersReport, attestation: EntropyAttestation });
 export type EntropyCollapse = z.infer<typeof EntropyCollapse>;
+export const LlmRequest = z.object({ agentId: AgentId, tier: LlmTier, input: SystemTwoInput });
+export type LlmRequest = z.infer<typeof LlmRequest>;
+export const PocpRequest = z.object({ agentId: AgentId, targetTier: z.enum(CREDIT.PRIME_TIERS) });
+export type PocpRequest = z.infer<typeof PocpRequest>;
+export const PocpAnswer = z.object({ recommendedAction: MpsAction, mpsCommitmentHash: Bytes32 });
+export type PocpAnswer = z.infer<typeof PocpAnswer>;
 
 /** A signal seller the ENS firewall reports ACTIVE, and its ask. */
 export interface SignalSeller {
   agentId: number;
   priceUsdc6: bigint;
+}
+
+/** metabolic-core's proof-of-competence, bound to the daemon's rng, clock and quantum core. */
+export interface PocpPorts {
+  /** `pocpChallenge(rng, nowMs())`. */
+  challenge(): { issuedAtMs: number; market: MarketState; swapSizeNorm: number };
+  /** `gradePocp(challenge, answer, receivedAtMs, quantum)`. */
+  grade(challenge: ReturnType<PocpPorts["challenge"]>, answer: PocpAnswer, receivedAtMs: number): Promise<{ passed: boolean; latencyMs: number }>;
+  nowMs(): number;
+  /** Feeds `gateUpgrade`: the agent may now be scored into `targetTier`, or not. */
+  recordResult(agentId: number, targetTier: PocpRequest["targetTier"], passed: boolean): Promise<void>;
 }
 
 export interface GatewayDeps {
@@ -76,6 +101,11 @@ export interface GatewayDeps {
   querySignal(seller: SignalSeller, req: LudersQuery, paid: PaidCall): Promise<LudersReport>;
   /** Applies `applyStaleSignal` to a seller whose paid signal was refunded. */
   penalizeSeller(agentId: number): Promise<void>;
+  /** The x402 upstream (decision 012), or null when none is configured. */
+  systemTwo: SystemTwo | null;
+  /** True while the budget breaker holds Eco/Demo mode: no LLM spend. */
+  ecoMode(): boolean;
+  pocp: PocpPorts;
   /** Errors after the payer's money moved (a failed handler, refund or ledger write): the daemon logs them. */
   reportError(error: Error): void;
 }
@@ -87,12 +117,14 @@ interface Served {
   luders?: { sellerAgentId: number; report: LudersReport; penalize: boolean };
 }
 
+type Params = Record<string, string>;
+
 interface PaidRoute<T> {
   path: string;
   body: z.ZodType<T>;
   /** The price for this request, or null when the route has nothing to sell (404, before any quote). */
-  price(params: Record<string, string>): Promise<bigint | null>;
-  handle(req: T, paid: PaidCall, params: Record<string, string>): Promise<Served>;
+  price(req: T, params: Params): Promise<bigint | null>;
+  handle(req: T, paid: PaidCall, params: Params): Promise<Served>;
 }
 
 /** Carries the price resolved for one request into x402's quote. */
@@ -117,7 +149,7 @@ function signalRoute(deps: GatewayDeps) {
   return route({
     path: X402_ROUTES.SIGNAL,
     body: LudersQuery,
-    price: async (params) => (await seller(params.label))?.priceUsdc6 ?? null,
+    price: async (_req, params) => (await seller(params.label))?.priceUsdc6 ?? null,
     handle: async (req, paid, params) => {
       const s = await seller(params.label);
       if (!s) throw new Error(`x402 gateway: signal seller ${params.label} vanished after payment`);
@@ -127,8 +159,48 @@ function signalRoute(deps: GatewayDeps) {
   });
 }
 
+function llmRoute(deps: GatewayDeps) {
+  const prices = { FAST: X402_PRICE_USDC6.LLM_FAST, FRONTIER: X402_PRICE_USDC6.LLM_FRONTIER } as const;
+  return route({
+    path: X402_ROUTES.LLM,
+    body: LlmRequest,
+    // No upstream, or Eco/Demo: nothing to sell. The worker falls back to its own $0 System-1 instead of paying for it.
+    price: async (req) => (deps.systemTwo && !deps.ecoMode() ? prices[req.tier] : null),
+    handle: async (req) => {
+      if (!deps.systemTwo) throw new Error("x402 gateway: System-2 was unconfigured after payment");
+      const decision = SystemOneDecision.parse(await deps.systemTwo(req.tier, req.input));
+      return { agentId: req.agentId, response: { brain: "SYSTEM_TWO", decision } };
+    },
+  });
+}
+
+/** One paid challenge per call; its answer arrives on a free route and is graded once. */
+class PocpDesk {
+  readonly #open = new Map<string, { req: PocpRequest; challenge: ReturnType<PocpPorts["challenge"]> }>();
+  constructor(private readonly ports: PocpPorts) {}
+
+  issue(req: PocpRequest) {
+    const now = this.ports.nowMs();
+    // Abandoned challenges would pile up: drop any a full epoch old (long past the 500 ms deadline).
+    for (const [id, c] of this.#open) if (now - c.challenge.issuedAtMs > CEO.EPOCH_MS) this.#open.delete(id);
+    const challengeId = randomUUID();
+    const challenge = this.ports.challenge();
+    this.#open.set(challengeId, { req, challenge });
+    return { challengeId, ...challenge };
+  }
+
+  /** Grades and forgets the challenge, so a replayed answer finds nothing; null when unknown. */
+  async answer(challengeId: string, answer: PocpAnswer, receivedAtMs: number) {
+    const open = this.#open.get(challengeId);
+    if (!open) return null;
+    this.#open.delete(challengeId);
+    return { req: open.req, ...(await this.ports.grade(open.challenge, answer, receivedAtMs)) };
+  }
+}
+
 /** Builds the gateway; fetches the facilitator's supported kinds first, so a facilitator that is down fails boot. */
 export async function createX402GatewayRouter(deps: GatewayDeps): Promise<Router> {
+  const desk = new PocpDesk(deps.pocp);
   const routes = [
     route({
       path: X402_ROUTES.HEARTBEAT,
@@ -152,6 +224,13 @@ export async function createX402GatewayRouter(deps: GatewayDeps): Promise<Router
       },
     }),
     signalRoute(deps),
+    llmRoute(deps),
+    route({
+      path: X402_ROUTES.POCP_CHALLENGE,
+      body: PocpRequest,
+      price: fixed(X402_PRICE_USDC6.POCP_CHALLENGE),
+      handle: async (req) => ({ agentId: req.agentId, response: { ...desk.issue(req), deadlineMs: POCP.DEADLINE_MS } }),
+    }),
   ];
   const network = `hedera:${deps.network}` as const;
   const config: RoutesConfig = Object.fromEntries(routes.map((r) => [`POST ${r.path}`, {
@@ -169,6 +248,25 @@ export async function createX402GatewayRouter(deps: GatewayDeps): Promise<Router
 
   const router = Router();
   router.use(express.json());
+  router.post(X402_ROUTES.POCP_ANSWER, async (req, res) => {
+    const receivedAtMs = deps.pocp.nowMs();
+    const answer = PocpAnswer.safeParse(req.body);
+    if (!answer.success) {
+      res.status(400).json({ error: "invalid answer", issues: answer.error.issues });
+      return;
+    }
+    const graded = await desk.answer(req.params.challengeId, answer.data, receivedAtMs);
+    if (!graded) {
+      res.status(404).json({ error: "no open challenge with this id" });
+      return;
+    }
+    const { req: { agentId, targetTier }, passed, latencyMs } = graded;
+    await deps.pocp.recordResult(agentId, targetTier, passed);
+    const { port, topicId, clockSec } = deps.ledger;
+    await publishLedgerMessage(port, topicId, { v: 1, ts: clockSec(), agentId, type: "POCP_RESULT", targetTier, passed, latencyMs })
+      .catch((e: unknown) => deps.reportError(asError(e, `x402 gateway: ledger write for PoCP of agent ${agentId}`)));
+    res.json({ passed, latencyMs });
+  });
   for (const r of routes) {
     router.post(r.path, async (req, res) => {
       // Parse and price before charging: a malformed request or an unknown seller is refused for free.
@@ -177,7 +275,7 @@ export async function createX402GatewayRouter(deps: GatewayDeps): Promise<Router
         res.status(400).json({ error: "invalid request body", issues: parsed.error.issues });
         return;
       }
-      const priceUsdc6 = await r.price(req.params as Record<string, string>);
+      const priceUsdc6 = await r.price(parsed.data, req.params as Params);
       if (priceUsdc6 === null) {
         res.status(404).json({ error: "nothing for sale at this route" });
         return;
@@ -204,11 +302,11 @@ async function serve<T>(http: x402HTTPResourceServer, deps: GatewayDeps, r: Paid
 
   let served: Served;
   try {
-    served = await r.handle(body, paid, req.params as Record<string, string>);
+    served = await r.handle(body, paid, req.params as Params);
   } catch (e) {
-    // shortcut: the payer is not refunded when a handler fails after settlement; add a CEO → payer transferOnce if it matters.
     deps.reportError(asError(e, `x402 gateway: ${path} failed after settling ${paid.hederaTx}`));
-    res.status(500).json({ error: "handler failed after payment settled", hederaTx: paid.hederaTx });
+    const refund = await refundPayer(deps, paid, priceUsdc6);
+    res.status(500).json({ error: "handler failed after payment settled", hederaTx: paid.hederaTx, refund: refund && publicRefund(refund) });
     return;
   }
   const { port, topicId, clockSec } = deps.ledger;
@@ -220,28 +318,41 @@ async function serve<T>(http: x402HTTPResourceServer, deps: GatewayDeps, r: Paid
   res.json(refund === undefined ? served.response : { ...served.response, refund });
 }
 
-/** Decision 013: a Lüders query that revealed nothing is refunded in full, once, and its seller may be penalized. */
-async function refundStale(deps: GatewayDeps, route: string, paid: PaidCall, priceUsdc6: bigint, luders: NonNullable<Served["luders"]>) {
-  const { port, journal, topicId, clockSec, options } = deps.ledger;
-  if (luders.penalize) {
-    await deps.penalizeSeller(luders.sellerAgentId).catch((e: unknown) => deps.reportError(asError(e, `x402 gateway: penalty for seller ${luders.sellerAgentId}`)));
-  }
-  let refund: { hederaTx: string; amountUsdc6: string; payer: string };
+interface Refund {
+  hederaTx: string;
+  amountUsdc6: bigint;
+  payer: string;
+}
+const publicRefund = (r: Refund) => ({ hederaTx: r.hederaTx, amountUsdc6: r.amountUsdc6.toString() });
+
+/** Returns the full price from the CEO to the payer, once per payment; null (reported) if it cannot. */
+async function refundPayer(deps: GatewayDeps, paid: PaidCall, amountUsdc6: bigint): Promise<Refund | null> {
+  const { port, journal, options } = deps.ledger;
   try {
     const payer = HederaEntityId.parse(paid.payer);
     const hederaTx = await transferOnce(port, journal, `refund:${paid.hederaTx}`, {
-      from: port.ceoAccountId, to: payer, amountUsdc6: priceUsdc6, signers: [], memo: "ghostdesk luders refund",
+      from: port.ceoAccountId, to: payer, amountUsdc6, signers: [], memo: "ghostdesk x402 refund",
     }, options);
-    refund = { hederaTx, amountUsdc6: priceUsdc6.toString(), payer };
+    return { hederaTx, amountUsdc6, payer };
   } catch (e) {
     deps.reportError(asError(e, `x402 gateway: refund of ${paid.hederaTx}`));
     return null;
   }
+}
+
+/** Decision 013: a Lüders query that revealed nothing is refunded and logged; a stale signal's seller is penalized. */
+async function refundStale(deps: GatewayDeps, route: string, paid: PaidCall, priceUsdc6: bigint, luders: NonNullable<Served["luders"]>) {
+  if (luders.penalize) {
+    await deps.penalizeSeller(luders.sellerAgentId).catch((e: unknown) => deps.reportError(asError(e, `x402 gateway: penalty for seller ${luders.sellerAgentId}`)));
+  }
+  const refund = await refundPayer(deps, paid, priceUsdc6);
+  if (!refund) return null;
+  const { port, topicId, clockSec } = deps.ledger;
   await publishLedgerMessage(port, topicId, {
     v: 1, ts: clockSec(), agentId: luders.sellerAgentId, type: "LUDERS_REFUND",
-    route, payer: refund.payer, refundedUsdc: refund.amountUsdc6, deltaS: luders.report.deltaS, hederaTx: refund.hederaTx,
+    route, payer: refund.payer, refundedUsdc: refund.amountUsdc6.toString(), deltaS: luders.report.deltaS, hederaTx: refund.hederaTx,
   }).catch((e: unknown) => deps.reportError(asError(e, `x402 gateway: ledger write for refund ${refund.hederaTx}`)));
-  return { hederaTx: refund.hederaTx, amountUsdc6: refund.amountUsdc6 };
+  return publicRefund(refund);
 }
 
 function send(res: Response, response: HTTPResponseInstructions) {

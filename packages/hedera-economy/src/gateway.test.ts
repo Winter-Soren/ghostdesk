@@ -1,11 +1,11 @@
 import type { AddressInfo } from "node:net";
-import { basisProjector, EntropyAttestation, HcsLedgerMessage, LudersReport, MockQuantumCore, WOTS, X402_PRICE_USDC6, X402_ROUTES } from "@ghostdesk/shared";
+import { basisProjector, EntropyAttestation, HcsLedgerMessage, LudersReport, MockQuantumCore, POCP, WOTS, X402_PRICE_USDC6, X402_ROUTES } from "@ghostdesk/shared";
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, encodePaymentSignatureHeader } from "@x402/core/http";
 import type { FacilitatorClient } from "@x402/core/server";
 import express from "express";
 import { afterEach, describe, expect, it } from "vitest";
 import { FakeHedera } from "./fake";
-import { createX402GatewayRouter, type GatewayDeps, type SignalSeller } from "./gateway";
+import { createX402GatewayRouter, type GatewayDeps, type PocpPorts, type SignalSeller } from "./gateway";
 import { MemoryJournal } from "./journal";
 
 const USDC = "0.0.429274";
@@ -69,6 +69,18 @@ async function setup(overrides: Partial<GatewayDeps> = {}, reports?: { signal?: 
   const errors: Error[] = [];
   const penalized: number[] = [];
   const sellers = new Map<string, SignalSeller>([["seller-g0", { agentId: 9, priceUsdc6: X402_PRICE_USDC6.SIGNAL_MIN }]]);
+  const clock = { nowMs: 1_765_000_000_000 };
+  const pocpResults: [number, string, boolean][] = [];
+  const pocp: PocpPorts = {
+    nowMs: () => clock.nowMs,
+    challenge: () => ({ issuedAtMs: clock.nowMs, market: {} as never, swapSizeNorm: 0.5 }),
+    // Stand-in grader: the right posture for this fixture is HEDGE_ONLY.
+    grade: async (c, answer, receivedAtMs) => {
+      const latencyMs = receivedAtMs - c.issuedAtMs;
+      return { passed: answer.recommendedAction === "HEDGE_ONLY" && latencyMs <= POCP.DEADLINE_MS, latencyMs };
+    },
+    recordResult: async (agentId, tier, passed) => { pocpResults.push([agentId, tier, passed]); },
+  };
   const router = await createX402GatewayRouter({
     network: "testnet", usdcTokenId: USDC, facilitator, ceoAgentId: CEO_AGENT,
     ledger: { port: h, journal: new MemoryJournal(), topicId, clockSec: () => 1_765_000_000, options: { sleep: async () => {} } },
@@ -78,6 +90,9 @@ async function setup(overrides: Partial<GatewayDeps> = {}, reports?: { signal?: 
     signalSeller: async (label) => sellers.get(label) ?? null,
     querySignal: async (s) => { calls.push(`querySignal:${s.agentId}`); return reports?.signal ?? fresh; },
     penalizeSeller: async (agentId) => { penalized.push(agentId); },
+    systemTwo: async (tier) => { calls.push(`systemTwo:${tier}`); return { action: "HEDGE", confidence: 0.8, sizeBps: 1_500 }; },
+    ecoMode: () => false,
+    pocp,
     reportError: (e) => errors.push(e),
     ...overrides,
   });
@@ -98,7 +113,7 @@ async function setup(overrides: Partial<GatewayDeps> = {}, reports?: { signal?: 
     return post(path, body, encodePaymentSignatureHeader({ x402Version: 2, accepted, payload: { transaction: "signed-transfer" } }));
   };
   const ledger = () => (h.topics.get(topicId) ?? []).map((m) => HcsLedgerMessage.parse(JSON.parse(new TextDecoder().decode(m))));
-  return { h, payer, facilitator, calls, errors, penalized, sellers, post, pay, ledger };
+  return { h, payer, facilitator, calls, errors, penalized, sellers, post, pay, ledger, clock, pocpResults };
 }
 
 describe("x402 gateway: payment", () => {
@@ -157,11 +172,13 @@ describe("x402 gateway: payment", () => {
     expect(facilitator.settles + facilitator.verifies).toBe(0);
   });
 
-  it("reports a handler that fails after settlement and returns the receipt", async () => {
-    const { pay, errors, ledger } = await setup({ heartbeat: async () => { throw new Error("lease store down"); } });
+  it("refunds and reports a handler that fails after settlement, and returns the receipt", async () => {
+    const { h, payer, pay, errors, ledger } = await setup({ heartbeat: async () => { throw new Error("lease store down"); } });
     const res = await pay(X402_ROUTES.HEARTBEAT, { agentId: 7 });
     expect(res.status).toBe(500);
     expect(res.headers.get("payment-response")).not.toBeNull();
+    expect((await res.json()).refund).toMatchObject({ amountUsdc6: X402_PRICE_USDC6.HEARTBEAT.toString() });
+    expect(await h.usdcBalance(payer)).toBe(X402_PRICE_USDC6.HEARTBEAT);
     expect(errors.map((e) => e.message)).toEqual([expect.stringMatching(/heartbeat failed after settling .*lease store down/)]);
     expect(ledger()).toEqual([]);
   });
@@ -241,5 +258,70 @@ describe("x402 gateway: Lüders routes (decision 013)", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).refund).toBeNull();
     expect(errors.map((e) => e.message)).toEqual([expect.stringMatching(/refund of/)]);
+  });
+});
+
+describe("x402 gateway: System-2 (decision 012)", () => {
+  const ask = (tier: "FAST" | "FRONTIER") => ({
+    agentId: 7, tier,
+    input: { toxicityScore: 44, recommendedAction: "ALLOW_AGGRESSIVE", preCrashAlert: false, riskAppetite: 0.4, systemOne: { action: "BACKRUN", confidence: 0.55, sizeBps: 4_000 } },
+  });
+
+  it("prices each tier and answers a paid call from the upstream", async () => {
+    const { post, pay, calls } = await setup();
+    for (const [tier, price] of [["FAST", X402_PRICE_USDC6.LLM_FAST], ["FRONTIER", X402_PRICE_USDC6.LLM_FRONTIER]] as const) {
+      const quote = decodePaymentRequiredHeader((await post(X402_ROUTES.LLM, ask(tier))).headers.get("payment-required") ?? "");
+      expect(quote.accepts[0]?.amount).toBe(price.toString());
+    }
+    const res = await pay(X402_ROUTES.LLM, ask("FRONTIER"));
+    expect(await res.json()).toEqual({ brain: "SYSTEM_TWO", decision: { action: "HEDGE", confidence: 0.8, sizeBps: 1_500 } });
+    expect(calls).toEqual(["systemTwo:FRONTIER"]);
+  });
+
+  it("sells nothing without an upstream or in Eco/Demo mode, so no one pays for System-1", async () => {
+    expect((await (await setup({ systemTwo: null })).post(X402_ROUTES.LLM, ask("FAST"))).status).toBe(404);
+    expect((await (await setup({ ecoMode: () => true })).post(X402_ROUTES.LLM, ask("FAST"))).status).toBe(404);
+  });
+
+  it("refunds the payer when the upstream fails", async () => {
+    const { h, payer, pay, errors } = await setup({ systemTwo: async () => { throw new Error("upstream 503"); } });
+    const res = await pay(X402_ROUTES.LLM, ask("FAST"));
+    expect(res.status).toBe(500);
+    expect(await h.usdcBalance(payer)).toBe(X402_PRICE_USDC6.LLM_FAST);
+    expect(errors.map((e) => e.message)).toEqual([expect.stringMatching(/upstream 503/)]);
+  });
+});
+
+describe("x402 gateway: proof-of-competence", () => {
+  const challenge = async (s: Awaited<ReturnType<typeof setup>>) => {
+    const res = await s.pay(X402_ROUTES.POCP_CHALLENGE, { agentId: 7, targetTier: "AA" });
+    expect(res.status).toBe(200);
+    return (await res.json()) as { challengeId: string; deadlineMs: number; swapSizeNorm: number };
+  };
+  const answer = (s: Awaited<ReturnType<typeof setup>>, id: string, recommendedAction: string) =>
+    s.post(X402_ROUTES.POCP_ANSWER.replace(":challengeId", id), { recommendedAction, mpsCommitmentHash: HASH });
+
+  it("sells a challenge, grades a timely right answer once, records it and logs POCP_RESULT", async () => {
+    const s = await setup();
+    const c = await challenge(s);
+    expect(c).toMatchObject({ deadlineMs: POCP.DEADLINE_MS, swapSizeNorm: 0.5 });
+    s.clock.nowMs += 120;
+    expect(await (await answer(s, c.challengeId, "HEDGE_ONLY")).json()).toEqual({ passed: true, latencyMs: 120 });
+    expect(s.pocpResults).toEqual([[7, "AA", true]]);
+    expect(s.ledger().at(-1)).toMatchObject({ type: "POCP_RESULT", agentId: 7, targetTier: "AA", passed: true, latencyMs: 120 });
+    // Replay: the challenge is gone.
+    expect((await answer(s, c.challengeId, "HEDGE_ONLY")).status).toBe(404);
+  });
+
+  it("fails a late or wrong answer and 404s an unknown challenge", async () => {
+    const s = await setup();
+    const late = await challenge(s);
+    s.clock.nowMs += POCP.DEADLINE_MS + 1;
+    expect((await (await answer(s, late.challengeId, "HEDGE_ONLY")).json()).passed).toBe(false);
+    const wrong = await challenge(s);
+    expect((await (await answer(s, wrong.challengeId, "ALLOW_AGGRESSIVE")).json()).passed).toBe(false);
+    expect(s.pocpResults.map((r) => r[2])).toEqual([false, false]);
+    expect((await answer(s, "no-such-challenge", "HEDGE_ONLY")).status).toBe(404);
+    expect((await s.post(X402_ROUTES.POCP_ANSWER.replace(":challengeId", "x"), { recommendedAction: "NOPE" })).status).toBe(400);
   });
 });
