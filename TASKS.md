@@ -138,7 +138,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M4.6 | Genesis + spawn pipeline: photon seed → WOTS+ root → Hedera account → ERC-8004 → vault → ENS subname → signal route → persist + boot; idempotent per step. The identity is minted before the root (leaves bind its agentId) | Web2+3 | M4.5, M4.2, M3.10, M2.6 | ✅ |
 | M4.7 | `apps/web` terminal on `WsEvent` with the in-browser wasm sandbox, Photon Genesis, chaos arena | Web2 | M0.2, M1.5 | ✅ |
 | M4.8 | EVM gas relayer for `executeWithWots` (with `hookData` = `(agentId, salted requestHash)` per decision 011 §4), `CloneAttackFrozen` parsing from receipts | Web3 | M4.6, M2.10 | ✅ |
-| M4.9 | Clearing desk: `MevRebated` → capped HTS payout → HCS log with `evmTx` + `hederaTx`; idempotent by tx hash + log index | Web2+3 | M4.8, M3.13 | ⬜ |
+| M4.9 | Clearing desk: `MevRebated` → capped HTS payout → HCS log with `evmTx` + `hederaTx`; idempotent by tx hash + log index | Web2+3 | M4.8, M3.13 | ✅ |
 | M4.10 | A-AMM RFQ bus: Prime (AAA/AA) workers quote over WS before a deadline; no quote → plain v4 path | Web2 | M4.5, M3.3 | ⬜ |
 | M4.11 | Epoch loop: scoring, survival modes, contagion, guillotine + `gen2` respawn, scheduled-repayment defaults, Eco/Demo on breach | Web2+3 | M4.6, M4.3, M3.6, M3.14 | ⬜ |
 | M4.12 | Control API: `/api/genesis/register-root`, `/api/agents/spawn`, `/api/chaos/whale-swap`, `/api/chaos/clone-attack`, dynamic `/.well-known/agent.json` | Web2+3 | M4.11, M4.8 | ⬜ |

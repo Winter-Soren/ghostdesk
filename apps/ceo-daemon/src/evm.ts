@@ -35,6 +35,18 @@ export interface EvmPort {
   vaultBalanceUsdc6(agentId: number): Promise<bigint>;
   /** Submits a worker's WOTS+-signed intent (the CEO pays gas) and reports what the receipt says happened. */
   executeWithWots(req: WotsRelayRequest): Promise<RelayOutcome>;
+  headBlock(): Promise<bigint>;
+  /** The hook's MevRebated events in [fromBlock, toBlock], in chain order. */
+  mevRebates(fromBlock: bigint, toBlock: bigint): Promise<MevRebate[]>;
+}
+
+/** One EntropyRebateHook.MevRebated: what the clearing desk pays out on Hedera. */
+export interface MevRebate {
+  tx: Hex;
+  logIndex: number;
+  agentId: number;
+  agentShareUsdc6: bigint;
+  profitUsdc6: bigint;
 }
 
 const ZERO_ROOT: Hex = `0x${"0".repeat(64)}`;
@@ -94,6 +106,11 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
       ] as const;
       const r = await send(vault, encodeFunctionData({ abi: relayAbi, functionName: "executeWithWots", args }), `executeWithWots agent ${i.agentId} leaf ${i.leafIndex}`);
       return parseRelayReceipt(r.transactionHash, r.logs);
+    },
+    headBlock: () => pub.getBlockNumber(),
+    async mevRebates(fromBlock, toBlock) {
+      const logs = await pub.getContractEvents({ address: requireContract("EntropyRebateHook"), abi: relayAbi, eventName: "MevRebated", fromBlock, toBlock, strict: true });
+      return logs.map((l) => ({ tx: l.transactionHash, logIndex: l.logIndex, agentId: l.args.agentId, agentShareUsdc6: l.args.agentShareUsdc, profitUsdc6: l.args.profitUsdc }));
     },
   };
   return { port, pub, wallet, send };

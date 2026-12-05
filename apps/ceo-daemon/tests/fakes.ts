@@ -4,7 +4,7 @@ import { FakeHedera, MemoryJournal, type LedgerContext } from "@ghostdesk/hedera
 import { HcsLedgerMessage, MockQuantumCore, type WotsRelayRequest, type WsEvent } from "@ghostdesk/shared";
 import type { Hex } from "viem";
 import { WsBus } from "../src/bus";
-import type { EvmPort } from "../src/evm";
+import type { EvmPort, MevRebate } from "../src/evm";
 import type { RelayOutcome } from "../src/relayer";
 import { stateDbKey } from "../src/sealed";
 import type { SpawnDeps } from "../src/spawn";
@@ -46,6 +46,17 @@ export class FakeEvm implements EvmPort {
   }
   async vaultBalanceUsdc6(agentId: number) {
     return this.balances.get(agentId) ?? 0n;
+  }
+  head = 0n;
+  /** MevRebated logs by block. */
+  logs: { block: bigint; rebate: MevRebate }[] = [];
+  ranges: [bigint, bigint][] = [];
+  async headBlock() {
+    return this.head;
+  }
+  async mevRebates(from: bigint, to: bigint) {
+    this.ranges.push([from, to]);
+    return this.logs.filter((l) => l.block >= from && l.block <= to).map((l) => l.rebate);
   }
   /** Mirrors QAgentMerkleVault: a burned leaf replayed with the same intent reverts; with a new one, it freezes. */
   burned = new Map<string, Hex>();
