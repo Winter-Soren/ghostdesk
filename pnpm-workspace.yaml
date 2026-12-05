@@ -5,3 +5,5 @@ packages:
 # esbuild (via vitest) ships its binary as an optional dep; its postinstall is not needed.
 allowBuilds:
   esbuild: false
+  # protobufjs (via @hiero-ledger/sdk) runs a version-notice postinstall only.
+  protobufjs: false

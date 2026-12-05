@@ -1,0 +1,32 @@
+// HederaPort: everything ghost-desk does on Hedera, in domain terms. `createHieroPort` is the real adapter,
+// `FakeHedera` the in-memory one tests use (ENGINEERING.md §3, ports and adapters). The CEO pays every fee.
+import type { Hex } from "@ghostdesk/shared";
+import type { Secret } from "./secret";
+
+/** A runtime-minted ECDSA worker key (AGENTS.md §3.3). Persist `privateKey` only encrypted. */
+export interface WorkerKey {
+  privateKey: Secret;
+  publicKeyDer: string;
+  /** The key's EVM alias; the account is created with it (setECDSAKeyWithAlias). */
+  evmAddress: Hex;
+}
+
+export interface UsdcTransfer {
+  from: string;
+  to: string;
+  amountUsdc6: bigint;
+  /** Keys of `from` (and any other non-CEO sender); the CEO signs as payer anyway. */
+  signers: readonly Secret[];
+  memo: string;
+}
+
+export interface HederaPort {
+  readonly ceoAccountId: string;
+  generateWorkerKey(): WorkerKey;
+  /** New account keyed (and aliased) by an ECDSA public key: 0 HBAR, HEDERA.MAX_AUTO_TOKEN_ASSOCIATIONS slots. */
+  createAccount(publicKeyDer: string): Promise<{ accountId: string; txId: string }>;
+  /** The account that owns this EVM alias, or null. */
+  findAccountByEvmAddress(evmAddress: Hex): Promise<string | null>;
+  transferUsdc(t: UsdcTransfer): Promise<{ txId: string }>;
+  usdcBalance(accountId: string): Promise<bigint>;
+}
