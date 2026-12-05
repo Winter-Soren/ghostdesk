@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 import vector from "../entropy-test-vector.json" with { type: "json" };
-import { BUDGET, CREDIT, GHOST_GAS, METABOLIC, MPS_ACTIONS, MPS_BANDS, POCP, QUANTUM, REBATE, WOTS, X402_PRICE_USDC6, X402_ROUTES } from "./constants";
+import {
+  BUDGET,
+  CREDIT,
+  CREDIT_TIERS,
+  GHOST_GAS,
+  METABOLIC,
+  MPS_ACTIONS,
+  MPS_BANDS,
+  POCP,
+  QUANTUM,
+  REBATE,
+  SURVIVAL,
+  SURVIVAL_MODES,
+  WOTS,
+  X402_PRICE_USDC6,
+  X402_ROUTES,
+} from "./constants";
 
 describe("constants", () => {
   it("pins WOTS+ and budget invariants", () => {
@@ -8,7 +24,6 @@ describe("constants", () => {
     expect(WOTS.SIG_BYTES).toBe(2144);
     expect(2 ** WOTS.TREE_HEIGHT).toBe(WOTS.LEAVES);
     expect(BUDGET.EXTERNAL_SPEND_CAP_USD).toBeLessThan(BUDGET.TOTAL_USD);
-    expect(Object.values(CREDIT.WEIGHTS).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
   });
 
   it("pins hook-fee constants to the Rust-generated entropy vector", () => {
@@ -25,7 +40,51 @@ describe("constants", () => {
   });
 });
 
+describe("credit bureau constants (decision 007)", () => {
+  it("pins the spec v2 tiers, lines and APRs, highest first", () => {
+    expect(CREDIT.TIERS.map((t) => [t.tier, t.min, t.lineUsdc6, t.aprBps])).toEqual([
+      ["AAA", 800, 3_000_000n, 150],
+      ["AA", 720, 1_500_000n, 400],
+      ["B", 620, 500_000n, 800],
+      ["C", 500, 100_000n, 1_800],
+      ["D", 300, 0n, 0],
+    ]);
+    expect(CREDIT.TIERS.map((t) => t.tier)).toEqual([...CREDIT_TIERS]);
+  });
+
+  it("covers the whole 300–850 range with no gap", () => {
+    expect(CREDIT.TIERS.at(-1)?.min).toBe(CREDIT.MIN_SCORE);
+    expect(CREDIT.TIERS[0].min).toBeLessThanOrEqual(CREDIT.MAX_SCORE);
+    const mins = CREDIT.TIERS.map((t) => t.min);
+    expect([...mins].sort((a, b) => b - a)).toEqual(mins);
+    expect(new Set(mins).size).toBe(mins.length);
+  });
+
+  it("starts a new agent in tier B; one default drops it to C, a second to D", () => {
+    const tierOf = (score: number) => CREDIT.TIERS.find((t) => score >= t.min)?.tier;
+    expect(CREDIT.INITIAL_SCORE).toBe(620);
+    expect(tierOf(CREDIT.INITIAL_SCORE)).toBe("B");
+    expect(tierOf(CREDIT.INITIAL_SCORE - CREDIT.DEFAULT_PENALTY)).toBe("C");
+    expect(tierOf(CREDIT.INITIAL_SCORE - 2 * CREDIT.DEFAULT_PENALTY)).toBe("D");
+  });
+
+  it("weights P/U/A/M/R 0.35/0.30/0.15/0.10/0.10, summing to 1", () => {
+    expect(CREDIT.WEIGHTS).toEqual({ profit: 0.35, utilization: 0.3, age: 0.15, mpsAdherence: 0.1, risk: 0.1 });
+    expect(Object.values(CREDIT.WEIGHTS).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+  });
+
+  it("names prime, mitosis and MPS-cap tiers that exist", () => {
+    for (const t of [...CREDIT.PRIME_TIERS, CREDIT.MITOSIS_TIER, CREDIT.MPS_VIOLATION_TIER_CAP]) expect(CREDIT_TIERS).toContain(t);
+    expect(CREDIT.PRIME_TIERS).not.toContain(CREDIT.MPS_VIOLATION_TIER_CAP);
+  });
+});
+
 describe("metabolic constants (decision 007)", () => {
+  it("orders survival bands highest first, one per mode, down to zero", () => {
+    expect(SURVIVAL.BANDS.map((b) => b.mode)).toEqual([...SURVIVAL_MODES]);
+    expect(SURVIVAL.BANDS.map((b) => b.minSeedRatio)).toEqual([1.2, 0.5, 0.15, 0]);
+  });
+
   it("pins the ROI gate, fitness, guillotine, mutation and mitosis values", () => {
     expect(METABOLIC).toEqual({
       ROI_GATE_MULTIPLE: 1.5,

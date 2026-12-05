@@ -4,7 +4,7 @@ import { Camera, Network } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
-import { gradeOf, usd } from "@/lib/format";
+import { tierOf, usd } from "@/lib/format";
 import { SANDBOX } from "@/lib/params";
 import { hubName, type AgentView, type TapeRow } from "@/lib/projection";
 import { useGhostDeskStore } from "@/store/useGhostDeskStore";
@@ -69,9 +69,9 @@ function orbit(index: number, count: number) {
 function WorkerCard({ agent, x, y, selected, onSelect }: { agent: AgentView; x: number; y: number; selected: boolean; onSelect: () => void }) {
   const dead = agent.status !== "ACTIVE";
   const score = agent.credit?.score;
-  const grade = score === undefined ? "NR" : gradeOf(score);
+  const grade = score === undefined ? "NR" : tierOf(score);
   const gradeTone = GRADE_TONE[grade] ?? "muted";
-  const mode = dead ? "TERMINATED" : (agent.credit?.survivalMode ?? "THRIVING");
+  const mode = agent.credit?.survivalMode ?? "HOMEOSTASIS";
   const left = WOTS.LEAVES - agent.leavesBurned;
   const barW = CARD.W - 68;
   const onKey = (e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelect());
@@ -98,7 +98,7 @@ function WorkerCard({ agent, x, y, selected, onSelect }: { agent: AgentView; x: 
         {agent.genome.role.replace("_", " ")}
       </text>
       <text x={CARD.W - 8} y={34} textAnchor="end" fill={STROKE[dead ? "danger" : MODE_TONE[mode]]} className="text-[9px] font-semibold">
-        {dead ? agent.status.replace("_", " ") : mode}
+        {(dead ? agent.status : mode).replace("_", " ")}
       </text>
       <text x={10} y={53} className="fill-zinc-200 text-[13px] tabular-nums">
         {usd(agent.balance6)}

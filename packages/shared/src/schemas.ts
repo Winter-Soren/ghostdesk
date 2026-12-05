@@ -1,7 +1,7 @@
 // Frozen cross-module contracts (M0). Every package validates at its trust boundary
 // with these schemas and uses the inferred types; never hand-copy an interface.
 import { z } from "zod";
-import { CREDIT, MPS_ACTIONS, REBATE, STRATEGY_ROLES, SURVIVAL_MODES, WOTS } from "./constants";
+import { CREDIT, CREDIT_TIERS, MPS_ACTIONS, REBATE, STRATEGY_ROLES, SURVIVAL_MODES, WOTS } from "./constants";
 
 // ── Primitives ─────────────────────────────────────────────────
 export const Hex = z.string().regex(/^0x[0-9a-fA-F]*$/, "expected 0x-prefixed hex").transform((s) => s as `0x${string}`);
@@ -18,7 +18,7 @@ export const AgentId = z.number().int().nonnegative();
 export const LeafIndex = z.number().int().min(0).max(WOTS.LEAVES - 1);
 export const StrategyRole = z.enum(STRATEGY_ROLES);
 export const SurvivalMode = z.enum(SURVIVAL_MODES);
-export const CreditTier = z.enum(CREDIT.TIERS.map((t) => t.tier) as [string, ...string[]]);
+export const CreditTier = z.enum(CREDIT_TIERS);
 const Unit = z.number().min(0).max(1);
 
 // ── AgentGenome: the only thing that differs between workers ──
@@ -70,12 +70,13 @@ export const CreditProfile = z.object({
   agentId: AgentId,
   score: z.number().int().min(CREDIT.MIN_SCORE).max(CREDIT.MAX_SCORE),
   tier: CreditTier,
+  /** Each factor 0..1, 1 best; weighted by CREDIT.WEIGHTS. */
   factors: z.object({
-    paymentHistory: Unit,
+    profit: Unit,
     utilization: Unit,
-    historyLength: Unit,
-    strategyMix: Unit,
-    recentInquiries: Unit,
+    age: Unit,
+    mpsAdherence: Unit,
+    risk: Unit,
   }),
   creditLimitUsdc: Uint,
   outstandingUsdc: Uint,

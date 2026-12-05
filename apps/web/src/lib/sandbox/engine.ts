@@ -7,6 +7,7 @@ import {
   AgentGenome,
   BUDGET,
   CREDIT,
+  METABOLIC,
   QUANTUM,
   WOTS,
   WsEvent,
@@ -24,8 +25,8 @@ import {
   type PhotonSeed,
 } from "@ghostdesk/shared";
 import { keccak256, stringToHex } from "viem";
-import { ensName } from "../format";
-import { DEFAULT_REASON_PREFIX, DEFAULT_SCORE, SANDBOX, SANDBOX_ROUTES } from "../params";
+import { ensName, isPrime, survivalModeOf, tierOf } from "../format";
+import { DEFAULT_REASON_PREFIX, SANDBOX, SANDBOX_ROUTES } from "../params";
 
 export interface EnsRecords {
   "pq-wots-root": Hex;
@@ -65,9 +66,8 @@ interface Worker {
   epochs: number;
   onTime: number;
   missed: number;
-  /** Ticks at which this worker drew credit, for the recent-inquiries factor. */
+  /** Ticks at which this worker drew credit; frequent draws lower the risk factor. */
   draws: number[];
-  counterparties: Set<number>;
   /** Outstanding principal by lender id. */
   debts: Map<number, bigint>;
   /** The post-measurement ρ of this worker's last Lüders query. */
@@ -168,7 +168,6 @@ export class WasmSandboxEngine {
       onTime: 0,
       missed: 0,
       draws: [],
-      counterparties: new Set(),
       debts: new Map(),
       alive: true,
     };
@@ -292,7 +291,7 @@ export class WasmSandboxEngine {
     this.ledger({ type: "PERFORMANCE_PAYOUT", agentId: w.agentId, amountUsdc: payout6.toString(), evmTx: this.evmTx("backrun"), hederaTx: this.hederaTx() });
     // Only a mitosis child has a living parent; a respawn's parent was guillotined.
     const parent = w.genome.parentAgentId === null ? undefined : this.workers.get(w.genome.parentAgentId);
-    if (parent?.alive) this.transfer(w, parent, (payout6 * BigInt(SANDBOX.ROYALTY_BPS)) / BPS, SANDBOX_ROUTES.ROYALTY);
+    if (parent?.alive) this.transfer(w, parent, (payout6 * BigInt(METABOLIC.MITOSIS_ROYALTY_BPS)) / BPS, SANDBOX_ROUTES.ROYALTY);
   }
 
   /** Pays the QPU for a Lüders query; a re-query of its own cached post-state is stale and refunded. */
@@ -309,8 +308,8 @@ export class WasmSandboxEngine {
   private lend(lender: Worker) {
     for (const b of this.alive()) {
       if (b === lender || b.agentId === this.shockBorrower || b.debts.size > 0) continue;
-      const lowOnCash = this.ratio(b) < SANDBOX.AUSTERITY_RATIO;
-      const prime = (this.score(b) ?? 0) >= CREDIT.TIERS[0].min;
+      const lowOnCash = this.ratio(b) < SANDBOX.BORROW_BELOW_RATIO;
+      const prime = isPrime(this.score(b) ?? CREDIT.MIN_SCORE);
       if (lowOnCash && (!this.creditTightened || prime)) this.draw(lender, b);
     }
   }
@@ -365,13 +364,13 @@ export class WasmSandboxEngine {
       const profile = this.creditProfile(w);
       this.emit({ type: "CREDIT_UPDATED", profile });
       this.ledger({ type: "CREDIT_UPDATE", agentId: w.agentId, score: profile.score, tier: profile.tier, survivalMode: profile.survivalMode });
-      if (profile.score < DEFAULT_SCORE || this.ratio(w) < SANDBOX.BROKE_RATIO) {
+      if (profile.tier === "D" || this.ratio(w) < SANDBOX.BROKE_RATIO) {
         const debt6 = [...w.debts.values()].reduce((a, b) => a + b, 0n);
         await this.guillotine(w, debt6 > 0n ? `${DEFAULT_REASON_PREFIX}: score ${profile.score}, insolvent` : `INSOLVENT: score ${profile.score}`);
       }
     }
     for (const parent of this.alive()) {
-      if (this.ratio(parent) >= SANDBOX.MITOSIS_RATIO && this.activeCount < BUDGET.MAX_CONCURRENT_WORKERS) await this.mitosis(parent);
+      if (this.ratio(parent) >= METABOLIC.MITOSIS_SEED_RATIO && this.activeCount < BUDGET.MAX_CONCURRENT_WORKERS) await this.mitosis(parent);
     }
     const mode = this.spentUsd > BUDGET.EXTERNAL_SPEND_CAP_USD ? "ECO_DEMO" : "NORMAL";
     if (mode !== this.mode) this.ledger({ type: "BUDGET_MODE", agentId: SANDBOX.CEO_AGENT_ID, mode, spentUsd: this.spentUsd });
@@ -413,27 +412,25 @@ export class WasmSandboxEngine {
     const debt6 = [...w.debts.values()].reduce((a, b) => a + b, 0n);
     const limit6 = w.seed6;
     const recentDraws = w.draws.filter((t) => this.tick - t < SANDBOX.TICKS_PER_EPOCH * 3).length;
+    const r = this.ratio(w);
     const factors = {
-      paymentHistory: (w.onTime + 1) / (w.onTime + w.missed * 3 + 1),
+      profit: Math.min(1, r / SANDBOX.SOLVENT_RATIO),
       utilization: 1 - Math.min(1, Number(debt6) / Number(limit6 || 1n)),
-      historyLength: Math.min(1, w.epochs / SANDBOX.FULL_HISTORY_EPOCHS),
-      strategyMix: Math.min(1, w.counterparties.size / SANDBOX.FULL_MIX_COUNTERPARTIES),
-      recentInquiries: 1 - Math.min(1, recentDraws / 3),
+      age: Math.min(1, w.epochs / SANDBOX.FULL_HISTORY_EPOCHS),
+      // shortcut: sandbox workers never break their committed MPS bounds; metabolic-core (M3.3) checks it for real.
+      mpsAdherence: 1,
+      risk: ((w.onTime + 1) / (w.onTime + w.missed * 3 + 1)) * (1 - Math.min(1, recentDraws / 3) / 2),
     };
     const weighted = (Object.keys(factors) as (keyof typeof factors)[]).reduce((s, k) => s + CREDIT.WEIGHTS[k] * factors[k], 0);
-    // Solvency scales the bureau score: a worker burning its seed cannot be prime.
-    const solvency = Math.min(1, this.ratio(w) / SANDBOX.THRIVING_RATIO);
-    const score = Math.round(CREDIT.MIN_SCORE + (CREDIT.MAX_SCORE - CREDIT.MIN_SCORE) * weighted * (0.5 + 0.5 * solvency));
-    const tier = CREDIT.TIERS.find((t) => score >= t.min)?.tier ?? "DEEP_SUBPRIME";
-    const r = this.ratio(w);
+    const score = Math.round(CREDIT.MIN_SCORE + (CREDIT.MAX_SCORE - CREDIT.MIN_SCORE) * weighted);
     return {
       agentId: w.agentId,
       score,
-      tier,
+      tier: tierOf(score),
       factors,
       creditLimitUsdc: limit6.toString(),
       outstandingUsdc: debt6.toString(),
-      survivalMode: r >= SANDBOX.THRIVING_RATIO ? "THRIVING" : r >= SANDBOX.AUSTERITY_RATIO ? "AUSTERITY" : "HIBERNATE",
+      survivalMode: survivalModeOf(r),
       updatedAt: this.nowSec(),
     };
   }
@@ -471,8 +468,6 @@ export class WasmSandboxEngine {
     if (amount6 <= 0n || from.balance6 < amount6) return;
     from.balance6 -= amount6;
     to.balance6 += amount6;
-    from.counterparties.add(to.agentId);
-    to.counterparties.add(from.agentId);
     this.ledger({ type: "X402_PAYMENT", agentId: from.agentId, route, amountUsdc: amount6.toString(), payTo: to.account, hederaTx: this.hederaTx() });
   }
 

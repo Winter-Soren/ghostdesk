@@ -82,25 +82,52 @@ export const REBATE = {
   ATTESTATION_MAX_AGE_SEC: 120,
 } as const;
 
-/** 300–850 five-factor agent credit bureau. */
+export const CREDIT_TIERS = ["AAA", "AA", "B", "C", "D"] as const;
+
+/** 300–850 five-factor process-verified agent credit bureau (decision 007). */
 export const CREDIT = {
   MIN_SCORE: 300,
   MAX_SCORE: 850,
-  INITIAL_SCORE: 600,
+  INITIAL_SCORE: 620,
+  /** Points lost on a loan default (failed scheduled repayment). */
+  DEFAULT_PENALTY: 120,
+  /** Highest first. A score at or above `min` earns the tier's revolving x402 line and APR. */
   TIERS: [
-    { tier: "PRIME", min: 750 },
-    { tier: "NEAR_PRIME", min: 670 },
-    { tier: "SUBPRIME", min: 580 },
-    { tier: "DEEP_SUBPRIME", min: 300 },
+    { tier: "AAA", min: 800, lineUsdc6: 3_000_000n, aprBps: 150 },
+    { tier: "AA", min: 720, lineUsdc6: 1_500_000n, aprBps: 400 },
+    { tier: "B", min: 620, lineUsdc6: 500_000n, aprBps: 800 },
+    /** Secured line, forced Austerity. */
+    { tier: "C", min: 500, lineUsdc6: 100_000n, aprBps: 1_800 },
+    /** Line revoked: the CEO guillotines the agent and stamps it DEFAULTED on ENS. */
+    { tier: "D", min: 300, lineUsdc6: 0n, aprBps: 0 },
   ],
-  /** Factor weights; sum to 1. */
+  /** Prime tiers: half v4 fee, RFQ priority, sibling micro-loans; both need a passed proof of competence. */
+  PRIME_TIERS: ["AAA", "AA"],
+  /** Only this tier self-funds children (mitosis). */
+  MITOSIS_TIER: "AAA",
+  /** An agent that broke its committed MPS risk bounds is capped here, however profitable. */
+  MPS_VIOLATION_TIER_CAP: "B",
+  /** score = clamp(MIN + (MAX − MIN) · Σ weight · factor); every factor is 0..1, 1 best. Weights sum to 1. */
   WEIGHTS: {
-    paymentHistory: 0.35,
+    profit: 0.35,
     utilization: 0.3,
-    historyLength: 0.15,
-    strategyMix: 0.1,
-    recentInquiries: 0.1,
+    age: 0.15,
+    mpsAdherence: 0.1,
+    risk: 0.1,
   },
+} as const;
+
+export const SURVIVAL_MODES = ["APEX_PREDATOR", "HOMEOSTASIS", "AUSTERITY", "HIBERNATION"] as const;
+
+/** Adaptive survival modes by balance / seed, highest first: a ratio at or above `minSeedRatio` enters the mode. */
+export const SURVIVAL = {
+  BANDS: [
+    { mode: "APEX_PREDATOR", minSeedRatio: 1.2 },
+    { mode: "HOMEOSTASIS", minSeedRatio: 0.5 },
+    /** No LLM spend (pure-Rust decisions only); signal price rises to X402_PRICE_USDC6.SIGNAL_AUSTERITY. */
+    { mode: "AUSTERITY", minSeedRatio: 0.15 },
+    { mode: "HIBERNATION", minSeedRatio: 0 },
+  ],
 } as const;
 
 /** ROI gate, Sharpe-drawdown fitness, guillotine triggers, mutation and mitosis (decision 007). */
@@ -185,4 +212,3 @@ export const STRATEGY_ROLES = [
   "HIGH_BETA",
 ] as const;
 
-export const SURVIVAL_MODES = ["THRIVING", "AUSTERITY", "HIBERNATE", "TERMINATED"] as const;
