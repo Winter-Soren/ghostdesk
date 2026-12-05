@@ -278,5 +278,7 @@ export function applyEvent<P extends Projection>(p: P, e: WsEvent): P {
       return { ...p, sla: e.isStaleSlaViolation ? "AUTO_REFUND" : "FRESH" };
     case "IL_RESERVE":
       return { ...p, ilReserve6: BigInt(e.reserveUsdc) };
+    case "RFQ":
+      return p;
   }
 }

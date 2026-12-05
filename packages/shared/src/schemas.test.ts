@@ -86,6 +86,8 @@ describe("spec v2 schemas", () => {
       { type: "AGENT_BALANCE", agentId: 7, hederaUsdc: "1500000", vaultUsdc: "250000" },
       { type: "LUDERS_QUERY", agentId: 7, deltaS: 0.31, isStaleSlaViolation: false },
       { type: "IL_RESERVE", ts: 1_765_000_000, reserveUsdc: "42000" },
+      { type: "RFQ", rfqId: "whale-1", outcome: "AWARDED", quotes: 2, agentId: 3, edgeBps: 40 },
+      { type: "RFQ", rfqId: "whale-2", outcome: "FALLBACK", quotes: 0, agentId: null, edgeBps: null },
     ]) expect(WsEvent.parse(e)).toEqual(e);
   });
 

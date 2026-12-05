@@ -239,6 +239,8 @@ export const WsEvent = z.discriminatedUnion("type", [
   /** One paid Lüders query and what it revealed; agentId is the buyer. */
   z.object({ type: z.literal("LUDERS_QUERY"), agentId: AgentId, deltaS: z.number().nonnegative(), isStaleSlaViolation: z.boolean() }),
   z.object({ type: z.literal("IL_RESERVE"), ts: UnixSeconds, reserveUsdc: Uint }),
+  /** One A-AMM RFQ: AWARDED names the best Prime quote; FALLBACK means none arrived in time and plain v4 runs. */
+  z.object({ type: z.literal("RFQ"), rfqId: z.string().min(1), outcome: z.enum(["AWARDED", "FALLBACK"]), quotes: z.number().int().nonnegative(), agentId: AgentId.nullable(), edgeBps: Bps.nullable() }),
 ]);
 export type WsEvent = z.infer<typeof WsEvent>;
 
