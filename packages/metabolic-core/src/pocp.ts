@@ -1,7 +1,7 @@
 // Proof-of-competence (PoCP): a 500 ms risk micro-challenge a worker must pass before an AA/AAA upgrade
 // (decision 007). The worker reproduces, through its own quantum core, the MPS posture and commitment hash of a
 // freshly jittered market, so a cached or replayed answer fails.
-import { CREDIT, POCP, QUANTUM, type IQuantumCore, type MarketState, type MpsRisk } from "@ghostdesk/shared";
+import { CREDIT, MARKET_REGIMES as REGIMES, POCP, QUANTUM, type IQuantumCore, type MarketState, type MpsRisk } from "@ghostdesk/shared";
 import { creditTerms, isPrime } from "./credit";
 import type { Rng } from "./mutation";
 
@@ -13,12 +13,6 @@ export interface PocpChallenge {
 export type PocpAnswer = Pick<MpsRisk, "recommendedAction" | "mpsCommitmentHash">;
 type PocpCore = Pick<IQuantumCore, "marketEntropy" | "mpsRisk">;
 
-/** Fixture regimes from calm to herding pre-crash (the entropy vector's shapes); each challenge jitters one. */
-const REGIMES = [
-  { imbalance: 0.05, corr: 0.1, phase: 0.4 },
-  { imbalance: 0.3, corr: 0.8, phase: 0.2 },
-  { imbalance: 0.9, corr: QUANTUM.MAX_ORDER_FLOW_CORR, phase: 0 },
-] as const;
 /** ± uniform jitter on imbalance and coupling, so no two challenges share an answer. */
 const JITTER = 0.05;
 

@@ -210,6 +210,24 @@ export const HEDERA = {
   SCHEDULE_SETTLE_GRACE_SEC: 120,
 } as const;
 
+/** Market regimes from calm to herding pre-crash (the entropy vector's shapes): PoCP jitters one, the daemon's market
+ *  moves between CALM and HERDING with whale stress. `corr` and `phase` fill every i < j pair. */
+export const MARKET_REGIMES = [
+  { imbalance: 0.05, corr: 0.1, phase: 0.4 },
+  { imbalance: 0.3, corr: 0.8, phase: 0.2 },
+  { imbalance: 0.9, corr: QUANTUM.MAX_ORDER_FLOW_CORR, phase: 0 },
+] as const;
+
+/** ceo-daemon timing (M4.4–M4.11). */
+export const DAEMON = {
+  /** One epoch: score, survival modes, contagion, guillotine. */
+  EPOCH_MS: 12_000,
+  /** A worker's compute lease per paid heartbeat. */
+  HEARTBEAT_LEASE_SEC: 60,
+  /** After a whale shock, market stress falls by this share of itself each epoch. */
+  STRESS_DECAY: 0.25,
+} as const;
+
 /** ENS text-record keys on `<label>.ghostdesk.eth` (decision 014 §3). */
 export const ENS_RECORDS = {
   /** ENSIP-25: suffixed `[<ERC-7930 registry>][<agentId>]`, value AGENT_REGISTRATION_VALUE. */
