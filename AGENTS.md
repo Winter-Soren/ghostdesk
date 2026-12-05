@@ -56,7 +56,7 @@ To change any of these, change the owner's implementation and its vector or test
 2. **Cross-chain clearing desk.** `ceo-daemon` listens for `MevRebated` on Base Sepolia and pays the winning worker a scaled Hedera HTS USDC performance payout, capped at `PERFORMANCE_PAYOUT_CAP_USD` per tx. It logs both `evmTx` and `hederaTx` to HCS.
 3. **Pure-Rust MPS risk commitment.** A 2-site MPS (χ = 4, 24 params) runs in `crates/quantum-core`, with no Python or EZKL. `qpuSigner` signs `(entropyWad, relativeEntWad, toxicityScore, mpsCommitmentHash, timestamp)`, and the hash is recorded in `ERC8004Registries.ValidationRegistry`.
 4. **EVM gas relayer and vault-to-hook flow.** `ceo-daemon` submits `QAgentMerkleVault.executeWithWots()` and pays the gas. Authorization is 100% the WOTS+ Merkle proof. The vault tracks `agentUsdcBalance[agentId]`, approves the hook for `intent.spendAmount`, calls `executeEntropyBackrun()`, and credits `agentProfit` back.
-5. **One mounted x402 gateway and a deterministic `qpuSigner`.** `packages/hedera-economy` exports `createX402GatewayRouter(...)` (`/api/x402/llm`, `/api/x402/entropy-collapse`, `/api/x402/heartbeat`, `/api/x402/:label/signal`), mounted inside `apps/ceo-daemon` on port 4000. `qpuSigner = keccak256(CEO_EVM_PRIVATE_KEY ‖ "GHOSTDESK_QPU_SIGNER")`, derived the same way in `Deploy.s.sol` and `ceo-daemon`.
+5. **One mounted x402 gateway and a deterministic `qpuSigner`.** `packages/hedera-economy` exports `createX402GatewayRouter(...)` (`/api/x402/llm`, `/api/x402/entropy-collapse`, `/api/x402/heartbeat`, `/api/x402/gas-sponsor`, `/api/x402/pocp-challenge`, `/api/x402/:label/signal`), mounted inside `apps/ceo-daemon` on port 4000. `qpuSigner = keccak256(CEO_EVM_PRIVATE_KEY ‖ "GHOSTDESK_QPU_SIGNER")`, derived the same way in `Deploy.s.sol` and `ceo-daemon`.
 6. **Module ownership.** See §1 and the branch table in §4.
 
 ---
@@ -145,10 +145,12 @@ pnpm verify:hygiene
 
 Every time anyone (developer or agent) finishes a milestone, merges a PR, or deploys a contract, **`README.md` must be updated in the same commit** before pushing. A PR whose diff changes status, scripts or deployments without a matching README diff is rejected.
 
+The full milestone plan lives in [`TASKS.md`](TASKS.md): every task with its status, domain (Web2/Web3) and dependencies. `README.md` keeps one summary row per phase, with its verification evidence, and links to `TASKS.md`. Flip the task in `TASKS.md` in the same commit that lands it.
+
 ## README Sync Prompt
 
 > **README Sync Prompt (Run After Every Milestone / PR):**
-> "Inspect `git diff --stat HEAD~1`, `packages/shared/deployments.json`, and the latest passing test outputs (`cargo test`, `forge test`, `pnpm test`). Update `README.md` to: (1) flip the completed milestone row in the Live Build & Milestone Tracker to `✅ Done` with exact test counts / benchmark timings, (2) sync any newly deployed contract addresses, HCS Topic IDs, or explorer links into the Live Deployments table, (3) update Quickstart commands if scripts changed, and (4) keep `README.md` concise with zero stale `TBD` entries for completed modules."
+> "Inspect `git diff --stat HEAD~1`, `packages/shared/deployments.json`, and the latest passing test outputs (`cargo test`, `forge test`, `pnpm test`). Update `README.md` to: (1) flip the finished task in `TASKS.md` to ✅ and, when a phase changes status, its row in the Live Build & Milestone Tracker, with exact test counts / benchmark timings, (2) sync any newly deployed contract addresses, HCS Topic IDs, or explorer links into the Live Deployments table, (3) update Quickstart commands if scripts changed, and (4) keep `README.md` concise with zero stale `TBD` entries for completed modules."
 
 ---
 
