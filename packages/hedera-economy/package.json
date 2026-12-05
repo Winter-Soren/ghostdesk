@@ -1,0 +1,23 @@
+{
+  "name": "@ghostdesk/hedera-economy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ghostdesk/shared": "workspace:*",
+    "@hiero-ledger/sdk": "2.90.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}
