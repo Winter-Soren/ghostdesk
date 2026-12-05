@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import entropyVector from "../entropy-test-vector.json" with { type: "json" };
 import { QUANTUM, WOTS } from "./constants";
 import { EntropyReport, LudersReport } from "./schemas";
 import { basisProjector, MockQuantumCore, type LeafPolicy } from "./quantum";
@@ -38,6 +39,13 @@ describe("MockQuantumCore", () => {
     expect(second.isStaleSlaViolation).toBe(true);
     expect(second.deltaS).toBe(0);
     expect(() => basisProjector(4)).toThrow();
+  });
+
+  it("prices swaps exactly like the Rust v2 swap-fee vector", async () => {
+    for (const v of entropyVector.swapFees) {
+      const f = await q.swapFee(v.attestedEntropyWad, v.rebalancing ? "REBALANCING" : "IMBALANCING", v.prime);
+      expect(f, JSON.stringify(v)).toEqual({ feePips: v.feePips, ilReservePips: v.ilReservePips });
+    }
   });
 
   it("caps bid aggression by the MPS band", async () => {

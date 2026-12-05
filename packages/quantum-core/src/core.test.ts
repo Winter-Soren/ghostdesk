@@ -104,6 +104,13 @@ describe("WasmQuantumCore density, MPS and photon", () => {
     }
   });
 
+  it("reproduces every v2 swap-fee row of the native entropy vector", async () => {
+    for (const v of entropyVector.swapFees) {
+      const f = await q.swapFee(v.attestedEntropyWad, v.rebalancing ? "REBALANCING" : "IMBALANCING", v.prime);
+      expect(f, JSON.stringify(v)).toEqual({ feePips: v.feePips, ilReservePips: v.ilReservePips });
+    }
+  });
+
   it("collapses onto a 2-dim subspace (S = ln 2), and a repeat query is a stale SLA violation", async () => {
     const { rho } = await q.entropy(real([1, 2, 3, 4]), 0);
     const p = real([1, 1, 0, 0]);
@@ -124,6 +131,10 @@ describe("WasmQuantumCore density, MPS and photon", () => {
     const { rho } = await q.entropy(h, 1);
     expect(rho[0]![1]![1]).toBeCloseTo(-rho[1]![0]![1], 15);
     expect(rho[0]![1]![1]).not.toBeCloseTo(0, 3);
+  });
+
+  it("rejects a swap fee for a non-integer entropy wad", async () => {
+    await expect(q.swapFee("1.5", "IMBALANCING", false)).rejects.toThrow();
   });
 
   it("rejects a non-density rho and a malformed market", async () => {

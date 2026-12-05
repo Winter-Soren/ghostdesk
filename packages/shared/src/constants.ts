@@ -79,6 +79,13 @@ export const REBATE = {
   FEE_SPAN_PIPS: 9500,
   /** Verified AAA/AA agents pay dynamicFee / PRIME_FEE_DIVISOR. */
   PRIME_FEE_DIVISOR: 2,
+  /** v2 directional fee: a swap that moves the pool back toward balance pays this flat fee. */
+  REBALANCING_FEE_PIPS: 200,
+  /** An imbalancing swap with no fresh attestation pays this instead of the entropy curve. */
+  STALE_FALLBACK_FEE_PIPS: 3000,
+  /** The IL insurance reserve takes this share of the surge fee (the part above BASE_FEE_PIPS). */
+  IL_RESERVE_BPS: 500,
+  // shortcut: still the v1 hook's 120 s; becomes 300 with the v2 hook and qpu vector (M2.9).
   ATTESTATION_MAX_AGE_SEC: 120,
 } as const;
 

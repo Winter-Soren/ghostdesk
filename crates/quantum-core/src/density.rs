@@ -29,6 +29,15 @@ pub const PRIME_FEE_DIVISOR: u32 = 2;
 /// `afterSwap` LP rebate: 80% at max entropy up to 95% at collapse.
 pub const BASE_REBATE_BPS: u32 = 8_000;
 pub const REBATE_SPAN_BPS: u32 = 1_500;
+/// `beforeSwap` v2 (decision 007): a swap that moves the pool back toward balance pays this flat fee.
+pub const REBALANCING_FEE_PIPS: u32 = 200;
+/// An imbalancing swap with no fresh attestation pays this instead of the entropy curve.
+pub const STALE_FALLBACK_FEE_PIPS: u32 = 3_000;
+/// The IL insurance reserve takes this share of the surge fee (the part above `BASE_FEE_PIPS`).
+pub const IL_RESERVE_BPS: u32 = 500;
+pub const BPS_DENOMINATOR: u32 = 10_000;
+/// LPs who withdraw while S(ρ) is below 0.5 · ln 4 get a top-up from the IL reserve.
+pub const IL_TOPUP_BELOW_ENTROPY_WAD: u128 = LN_4_WAD / 2;
 /// Pre-crash alert fires when herding shows: coherence gap above or entropy below these (nats).
 pub const ALERT_COHERENCE_GAP: f64 = 0.25;
 pub const ALERT_ENTROPY: f64 = 0.65;
@@ -73,6 +82,44 @@ pub fn hook_fees(entropy_wad: u128) -> HookFees {
         prime_fee_pips: dynamic_fee_pips / PRIME_FEE_DIVISOR,
         rebate_bps: BASE_REBATE_BPS
             + (u128::from(REBATE_SPAN_BPS) * collapse_ratio_wad / WAD_U) as u32,
+    }
+}
+
+/// Does the swap push the pool further from balance, or back toward it?
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwapDirection {
+    Imbalancing,
+    Rebalancing,
+}
+
+/// What one swap pays, in pips of the input amount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SwapFee {
+    pub fee_pips: u32,
+    /// Part of `fee_pips` that goes to the IL insurance reserve instead of LPs.
+    pub il_reserve_pips: u32,
+}
+
+/// `beforeSwap` v2. `attested_entropy_wad` is `None` when no fresh attestation exists;
+/// `prime` is a swap whose `hookData` reasoning check passed (it pays half).
+pub fn swap_fee(
+    attested_entropy_wad: Option<u128>,
+    direction: SwapDirection,
+    prime: bool,
+) -> SwapFee {
+    let full_pips = match (direction, attested_entropy_wad) {
+        (SwapDirection::Rebalancing, _) => REBALANCING_FEE_PIPS,
+        (SwapDirection::Imbalancing, Some(w)) => hook_fees(w).dynamic_fee_pips,
+        (SwapDirection::Imbalancing, None) => STALE_FALLBACK_FEE_PIPS,
+    };
+    let fee_pips = if prime {
+        full_pips / PRIME_FEE_DIVISOR
+    } else {
+        full_pips
+    };
+    SwapFee {
+        fee_pips,
+        il_reserve_pips: fee_pips.saturating_sub(BASE_FEE_PIPS) * IL_RESERVE_BPS / BPS_DENOMINATOR,
     }
 }
 
@@ -389,6 +436,39 @@ mod tests {
             let f = hook_fees(LN_4_WAD * k / 100);
             assert!(f.rebate_bps >= prev.rebate_bps && f.dynamic_fee_pips >= prev.dynamic_fee_pips);
             prev = f;
+        }
+    }
+
+    #[test]
+    fn swap_fee_charges_the_curve_only_to_imbalancing_swaps() {
+        use SwapDirection::{Imbalancing, Rebalancing};
+        let fee = |w, d, prime| {
+            let f = swap_fee(w, d, prime);
+            (f.fee_pips, f.il_reserve_pips)
+        };
+        // Calm: the curve's floor, no surge, nothing to the reserve.
+        assert_eq!(fee(Some(LN_4_WAD), Imbalancing, false), (500, 0));
+        // Collapse: 10,000 pips, 5% of the 9,500-pip surge = 475 to the reserve.
+        assert_eq!(fee(Some(0), Imbalancing, false), (10_000, 475));
+        assert_eq!(fee(Some(0), Imbalancing, true), (5_000, 225));
+        // Rebalancing pays the flat fee whatever the entropy, fresh or not.
+        for w in [Some(0), Some(LN_4_WAD), None] {
+            assert_eq!(fee(w, Rebalancing, false), (200, 0));
+            assert_eq!(fee(w, Rebalancing, true), (100, 0));
+        }
+        // Stale: fallback fee, surge 2,500 → 125 reserve.
+        assert_eq!(fee(None, Imbalancing, false), (3_000, 125));
+        // Prime on a fresh attestation is the v1 prime fee.
+        assert_eq!(
+            swap_fee(Some(LN_4_WAD / 3), Imbalancing, true).fee_pips,
+            hook_fees(LN_4_WAD / 3).prime_fee_pips
+        );
+        // A collapsing market never makes the reserve share shrink.
+        let mut prev = 0;
+        for k in (0..=100u128).rev() {
+            let r = swap_fee(Some(LN_4_WAD * k / 100), Imbalancing, false).il_reserve_pips;
+            assert!(r >= prev);
+            prev = r;
         }
     }
 
