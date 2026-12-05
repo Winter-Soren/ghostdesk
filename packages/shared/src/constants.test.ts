@@ -136,6 +136,8 @@ describe("x402 constants", () => {
     expect(new Set(routes).size).toBe(routes.length);
     for (const r of routes) expect(r.startsWith("/api/x402/")).toBe(true);
     expect([X402_ROUTES.GAS_SPONSOR, X402_ROUTES.POCP_CHALLENGE]).toEqual(["/api/x402/gas-sponsor", "/api/x402/pocp-challenge"]);
+    // The free answer route sits under its paid challenge.
+    expect(X402_ROUTES.POCP_ANSWER.startsWith(`${X402_ROUTES.POCP_CHALLENGE}/`)).toBe(true);
   });
 
   it("keeps the signal price band ordered, with the austerity price inside it", () => {
@@ -144,5 +146,6 @@ describe("x402 constants", () => {
     expect(p.SIGNAL_AUSTERITY).toBeGreaterThan(p.SIGNAL_MIN);
     expect(p.SIGNAL_AUSTERITY).toBeLessThanOrEqual(p.SIGNAL_MAX);
     expect(p.ENTROPY_COLLAPSE).toBe(5_000n);
+    expect(p.POCP_CHALLENGE).toBe(5_000n);
   });
 });
