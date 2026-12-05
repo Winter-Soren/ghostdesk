@@ -22,7 +22,7 @@ const systemOne = (confidence: number, abstain = false): SystemOne => ({
   decide: async () => ({ decision: { action: "BACKRUN", confidence, sizeBps: 2_000 }, abstain }),
 });
 
-function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: bigint; status?: AgentStatus; systemTwo?: "BACKRUN" | "PASS" | null } = {}) {
+function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: bigint; operating?: bigint; status?: AgentStatus; systemTwo?: "BACKRUN" | "PASS" | null } = {}) {
   const log: HcsLedgerMessage[] = [];
   const executed: unknown[] = [];
   const calls = { heartbeats: 0, systemTwo: 0 };
@@ -42,11 +42,12 @@ function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: b
       leafPolicy: async () => ({ maxSpendUsdc: String(LEAF_CAP), allowedTarget: HOOK, expiry: now + 3_600 }),
     },
     vaultBalanceUsdc6: async () => opts.balance ?? SEED,
+    operatingBalanceUsdc6: async () => opts.operating ?? SEED,
     execute: async (p) => void executed.push(p),
     log: async (m) => void log.push(m),
     nowSec: () => now,
   };
-  const worker = new WorkerRuntime({ agentId: 5, genome: genome(role), seedUsdc6: SEED, target: HOOK, leafCapUsdc6: LEAF_CAP }, ports, 0, 64);
+  const worker = new WorkerRuntime({ agentId: 5, genome: genome(role), operatingSeedUsdc6: SEED, target: HOOK, leafCapUsdc6: LEAF_CAP }, ports, 0, 64);
   return { worker, log, executed, calls, advance: (s: number) => (now += s) };
 }
 
@@ -78,13 +79,13 @@ describe("WorkerRuntime: one runtime, behaviour from the genome", () => {
     expect([r.executed.length, r.worker.nextLeafIndex]).toEqual([0, 0]);
   });
 
-  it("an unsure System-1 buys System-2 while the agent can afford it, and fails closed to PASS in AUSTERITY", async () => {
+  it("an unsure System-1 buys System-2 while the agent can afford it, and fails closed to PASS in AUSTERITY (a dry operating wallet, however full the vault)", async () => {
     const rich = rig("BACKRUN", { confidence: 0.55 });
     const out = await rich.worker.tick(calm, marketAtStress(0));
     expect([out.kind, rich.calls.systemTwo]).toEqual(["EXECUTED", 1]);
     if (out.kind === "EXECUTED") expect(out.proposal.brain).toBe("SYSTEM_TWO");
 
-    const poor = rig("BACKRUN", { confidence: 0.55, balance: SEED / 5n });
+    const poor = rig("BACKRUN", { confidence: 0.55, operating: SEED / 5n });
     expect(await poor.worker.tick(calm, marketAtStress(0))).toEqual({ kind: "PASS", brain: "SYSTEM_ONE" });
     expect(poor.calls.systemTwo).toBe(0);
   });
