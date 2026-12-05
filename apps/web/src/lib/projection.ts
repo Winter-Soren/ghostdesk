@@ -2,6 +2,7 @@
 // Balances, burned leaves, loans and the graveyard are folded from ledger messages, so the
 // same reducer serves the live daemon and the in-browser sandbox.
 import { PROJECT, WOTS, X402_ROUTES, type AgentGenome, type AgentStatus, type CreditProfile, type EntropyReport, type HcsLedgerMessage, type Hex, type WsEvent } from "@ghostdesk/shared";
+import { usd } from "./format";
 import { DEFAULT_REASON_PREFIX, SANDBOX, SANDBOX_ROUTES } from "./params";
 
 export type { AgentStatus };
@@ -34,6 +35,8 @@ export type TapeKind =
   | "V4_HOOK_BACKRUN"
   | "MICRO_LOAN"
   | "LOAN_REPAY"
+  | "LOAN_DEFAULT"
+  | "CONTAGION"
   | "MITOSIS_BIRTH"
   | "MITOSIS_ROYALTY"
   | "CREDIT_UPDATE"
@@ -86,6 +89,8 @@ export interface Projection {
   /** Mitosis parent → child. */
   tethers: [number, number][];
   sla?: "FRESH" | "AUTO_REFUND";
+  /** ΔS of the last Lüders query: |S(ρ) − S(ρ')|; ≈ 0 means it revealed nothing and was refunded. */
+  deltaS?: number;
   /** EntropyRebateHook IL insurance reserve, USDC base units. */
   ilReserve6?: bigint;
   nextRowId: number;
@@ -116,21 +121,17 @@ export function hubName(agentId: number): string | undefined {
 
 const SIGNAL_ROUTE = new RegExp(`^${X402_ROUTES.SIGNAL.replace(":label", "[a-z0-9-]+")}$`);
 
-/** Names an X402_PAYMENT by its route; a zero-amount entropy query is a Lüders SLA refund. */
-export function paymentKind(route: string, amount6: bigint): TapeKind {
+/** Names an X402_PAYMENT by its route. */
+export function paymentKind(route: string): TapeKind {
   switch (route) {
     case X402_ROUTES.ENTROPY_COLLAPSE:
-      return amount6 === 0n ? "LUDERS_REFUND" : "X402_QUANTUM_HIRE";
+      return "X402_QUANTUM_HIRE";
     case X402_ROUTES.LLM:
       return "X402_LLM";
     case X402_ROUTES.HEARTBEAT:
       return "X402_HEARTBEAT";
     case SANDBOX_ROUTES.SEED:
       return "SEED_FUNDING";
-    case SANDBOX_ROUTES.CREDIT_DRAW:
-      return "MICRO_LOAN";
-    case SANDBOX_ROUTES.CREDIT_REPAY:
-      return "LOAN_REPAY";
     case SANDBOX_ROUTES.ROYALTY:
       return "MITOSIS_ROYALTY";
     default:
@@ -140,9 +141,12 @@ export function paymentKind(route: string, amount6: bigint): TapeKind {
 
 const isDead = (a: AgentView | undefined) => a !== undefined && a.status !== "ACTIVE";
 
+/** The daemon's tier-D guillotine reason; the sandbox prefixes its defaults with DEFAULT_REASON_PREFIX. */
+const CREDIT_D_REASON = "CREDIT_D";
+
 function statusAfterGuillotine(a: AgentView, reason: string): AgentStatus {
   if (a.status === "CLONE_FROZEN") return a.status;
-  return reason.startsWith(DEFAULT_REASON_PREFIX) ? "DEFAULTED" : "TERMINATED";
+  return reason.startsWith(DEFAULT_REASON_PREFIX) || reason === CREDIT_D_REASON ? "DEFAULTED" : "TERMINATED";
 }
 
 function patchAgent(p: Projection, agentId: number, patch: (a: AgentView) => Partial<AgentView>): Record<number, AgentView> {
@@ -169,24 +173,55 @@ function applyLedger<P extends Projection>(p: P, m: HcsLedgerMessage): P {
       );
     case "X402_PAYMENT": {
       const amount6 = BigInt(m.amountUsdc);
-      const kind = paymentKind(m.route, amount6);
       const payee = p.accounts[m.payTo];
       const agents = { ...p.agents };
       credit(agents, m.agentId, -amount6);
       credit(agents, payee, amount6);
-      let loans = p.loans;
-      if (payee !== undefined && kind === "MICRO_LOAN") {
-        const key = loanKey(m.agentId, payee);
-        loans = { ...loans, [key]: (loans[key] ?? 0n) + amount6 };
-      } else if (payee !== undefined && kind === "LOAN_REPAY") {
-        const key = loanKey(payee, m.agentId);
-        const left = (loans[key] ?? 0n) - amount6;
-        loans = { ...loans, [key]: left > 0n ? left : 0n };
-      }
-      const sla = m.route === X402_ROUTES.ENTROPY_COLLAPSE ? (amount6 === 0n ? "AUTO_REFUND" : "FRESH") : p.sla;
       return pushRow(
-        { ...p, agents, loans, ...(sla && { sla }) },
-        { ts: m.ts, kind, agentId: m.agentId, ...(payee !== undefined && { toAgentId: payee }), pnl6: -amount6, hederaTx: m.hederaTx, note: m.route },
+        { ...p, agents },
+        { ts: m.ts, kind: paymentKind(m.route), agentId: m.agentId, ...(payee !== undefined && { toAgentId: payee }), pnl6: -amount6, hederaTx: m.hederaTx, note: m.route },
+      );
+    }
+    case "LOAN_OPENED": {
+      const principal6 = BigInt(m.principalUsdc);
+      const agents = { ...p.agents };
+      credit(agents, m.lenderAgentId, -principal6);
+      credit(agents, m.agentId, principal6);
+      const key = loanKey(m.lenderAgentId, m.agentId);
+      return pushRow(
+        { ...p, agents, loans: { ...p.loans, [key]: (p.loans[key] ?? 0n) + principal6 } },
+        { ts: m.ts, kind: "MICRO_LOAN", agentId: m.lenderAgentId, toAgentId: m.agentId, pnl6: -principal6, hederaTx: m.hederaTx, note: `${m.aprBps} bps APR, schedule ${m.scheduleId}` },
+      );
+    }
+    case "LOAN_REPAID": {
+      const repaid6 = BigInt(m.repaidUsdc);
+      const agents = { ...p.agents };
+      credit(agents, m.agentId, -repaid6);
+      credit(agents, m.lenderAgentId, repaid6);
+      return pushRow(
+        { ...p, agents, loans: { ...p.loans, [loanKey(m.lenderAgentId, m.agentId)]: 0n } },
+        { ts: m.ts, kind: "LOAN_REPAY", agentId: m.agentId, toAgentId: m.lenderAgentId, pnl6: -repaid6, hederaTx: m.hederaTx, note: `schedule ${m.scheduleId}` },
+      );
+    }
+    case "LOAN_DEFAULTED":
+      return pushRow(p, { ts: m.ts, kind: "LOAN_DEFAULT", agentId: m.agentId, toAgentId: m.lenderAgentId, note: `${usd(BigInt(m.outstandingUsdc))} unpaid, schedule ${m.scheduleId}` });
+    case "CONTAGION": {
+      const badDebt6 = BigInt(m.writtenOffUsdc);
+      const contagion = [...p.contagion, { lenderId: m.lenderAgentId, borrowerId: m.agentId, badDebt6, ts: m.ts }];
+      return pushRow(
+        { ...p, contagion, loans: { ...p.loans, [loanKey(m.lenderAgentId, m.agentId)]: 0n } },
+        { ts: m.ts, kind: "CONTAGION", agentId: m.lenderAgentId, toAgentId: m.agentId, pnl6: -badDebt6, note: `score ${m.lenderScoreBefore}→${m.lenderScoreAfter}, spreads +${m.spreadTighteningBps} bps` },
+      );
+    }
+    case "LUDERS_REFUND": {
+      const refund6 = BigInt(m.refundedUsdc);
+      const payer = p.accounts[m.payer];
+      const agents = { ...p.agents };
+      credit(agents, payer, refund6);
+      credit(agents, m.agentId, -refund6);
+      return pushRow(
+        { ...p, agents, sla: "AUTO_REFUND" },
+        { ts: m.ts, kind: "LUDERS_REFUND", agentId: payer ?? m.agentId, toAgentId: m.agentId, pnl6: refund6, ...(m.hederaTx && { hederaTx: m.hederaTx }), note: `ΔS ${m.deltaS.toFixed(4)}` },
       );
     }
     case "PERFORMANCE_PAYOUT": {
@@ -210,16 +245,13 @@ function applyLedger<P extends Projection>(p: P, m: HcsLedgerMessage): P {
       return pushRow(p, { ts: m.ts, kind: "CLONE_FROZEN", agentId: m.agentId, evmTx: m.evmTx, note: `leaf ${m.leafIndex} replayed` });
     case "BUDGET_MODE":
       return pushRow(p, { ts: m.ts, kind: "BUDGET_MODE", note: `${m.mode} at $${m.spentUsd.toFixed(2)}` });
-    // shortcut: spec v2 ledger types are not folded into balances or the tape yet; M4.13 adds them before the daemon emits them.
+    // PHOTON_GENESIS on the WsEvent stream already makes the genesis row.
     case "GENESIS":
-    case "LOAN_OPENED":
-    case "LOAN_REPAID":
-    case "LOAN_DEFAULTED":
-    case "LUDERS_REFUND":
+      return p;
+    // shortcut: firewall blocks, PoCP results and gas credits stay off the tape until the live HUD (M4.14) shows them.
     case "HALLUCINATION_BLOCKED":
     case "POCP_RESULT":
     case "GAS_CREDIT":
-    case "CONTAGION":
       return p;
   }
 }
@@ -253,20 +285,7 @@ export function applyEvent<P extends Projection>(p: P, e: WsEvent): P {
       const victim = p.agents[e.agentId];
       if (!victim) return p;
       const status = statusAfterGuillotine(victim, e.reason);
-      const ts = p.tick?.ts ?? 0;
-      let { loans, contagion } = p;
-      if (status === "DEFAULTED") {
-        // The borrower's open credit lines become the lenders' bad debt, written off now.
-        loans = { ...loans };
-        contagion = [...contagion];
-        for (const [key, principal] of Object.entries(p.loans)) {
-          const [lenderId, borrowerId] = key.split(":").map(Number);
-          if (borrowerId !== e.agentId || principal === 0n || lenderId === undefined) continue;
-          contagion.push({ lenderId, borrowerId, badDebt6: principal, ts });
-          loans[key] = 0n;
-        }
-      }
-      return { ...p, loans, contagion, agents: { ...p.agents, [e.agentId]: { ...victim, status, reason: e.reason, diedAt: ts } } };
+      return { ...p, agents: { ...p.agents, [e.agentId]: { ...victim, status, reason: e.reason, diedAt: p.tick?.ts ?? 0 } } };
     }
     case "CLONE_FROZEN":
       return { ...p, agents: patchAgent(p, e.agentId, () => ({ status: "CLONE_FROZEN" })) };
@@ -275,7 +294,7 @@ export function applyEvent<P extends Projection>(p: P, e: WsEvent): P {
     case "AGENT_BALANCE":
       return { ...p, agents: patchAgent(p, e.agentId, () => ({ balance6: BigInt(e.hederaUsdc) + BigInt(e.vaultUsdc) })) };
     case "LUDERS_QUERY":
-      return { ...p, sla: e.isStaleSlaViolation ? "AUTO_REFUND" : "FRESH" };
+      return { ...p, sla: e.isStaleSlaViolation ? "AUTO_REFUND" : "FRESH", deltaS: e.deltaS };
     case "IL_RESERVE":
       return { ...p, ilReserve6: BigInt(e.reserveUsdc) };
     case "RFQ":

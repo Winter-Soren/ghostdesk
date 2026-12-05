@@ -24,6 +24,10 @@ export const SANDBOX = {
   MICRO_LOAN_USDC6: usdc6(0.4),
   /** Lender charges this on repayment, in bps of principal. */
   LOAN_SPREAD_BPS: 150,
+  /** Sandbox loans mature after this; repayment is checked every tick. */
+  LOAN_TERM_SEC: 60,
+  /** Sandbox repayment schedule ids: `0.0.<HEDERA_ACCOUNT_BASE + SCHEDULE_ID_BASE + n>`. */
+  SCHEDULE_ID_BASE: 1_000_000,
   /** Real LLM API dollars burned per paid LLM call (the budget breaker's estimate). */
   EXTERNAL_USD_PER_LLM_CALL: 0.0004,
   /** Per-tick probability that a trader looks for a backrun. */
@@ -53,14 +57,11 @@ export const SANDBOX = {
 } as const;
 
 /**
- * Sandbox transfers that are not x402 calls still travel as X402_PAYMENT (the frozen schema's
- * only transfer record), told apart by route.
- * shortcut: these routes are not in X402_ROUTES; replace when metabolic-core (M3.5) defines credit lines.
+ * Sandbox transfers with no ledger type of their own travel as X402_PAYMENT, told apart by route.
+ * Loans have their own types (LOAN_OPENED / LOAN_REPAID / LOAN_DEFAULTED).
  */
 export const SANDBOX_ROUTES = {
   SEED: "/ceo/seed",
-  CREDIT_DRAW: "/credit/draw",
-  CREDIT_REPAY: "/credit/repay",
   ROYALTY: "/mitosis/royalty",
 } as const;
 

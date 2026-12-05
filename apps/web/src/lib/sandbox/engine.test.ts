@@ -76,7 +76,10 @@ describe("WasmSandboxEngine on the real wasm core", () => {
     expect(defaulted?.genome.role).toBe("HIGH_BETA");
     expect(defaulted?.reason?.startsWith(DEFAULT_REASON_PREFIX)).toBe(true);
     expect(defaulted?.replacedBy).toBeDefined();
-    expect(view().contagion).toEqual([expect.objectContaining({ borrowerId: defaulted?.agentId, badDebt6: SANDBOX.MICRO_LOAN_USDC6 * 2n })]);
+    // Two draws into the shock: two loans, each defaulted and written off by the lender.
+    const hits = view().contagion.filter((c) => c.borrowerId === defaulted?.agentId);
+    expect(hits.map((c) => c.badDebt6)).toEqual([SANDBOX.MICRO_LOAN_USDC6, SANDBOX.MICRO_LOAN_USDC6]);
+    expect(view().tape.filter((r) => r.kind === "LOAN_DEFAULT")).toHaveLength(2);
   });
 
   it("clone attack: a valid WOTS+ signature on a burned leaf freezes the vault, burns 64/64 and respawns gen + 1", async () => {

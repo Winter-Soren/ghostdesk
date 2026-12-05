@@ -38,8 +38,9 @@ function route(row: TapeRow): Omit<Packet, "id"> | undefined {
   if (agentId === undefined) return undefined;
   switch (row.kind) {
     case "X402_QUANTUM_HIRE":
-    case "LUDERS_REFUND":
       return { from: agentId, to: SANDBOX.QPU_AGENT_ID, tone: "quantum" };
+    case "LUDERS_REFUND":
+      return { from: SANDBOX.QPU_AGENT_ID, to: agentId, tone: "warn" };
     case "X402_LLM":
     case "X402_HEARTBEAT":
     case "X402_PAYMENT":
@@ -54,6 +55,8 @@ function route(row: TapeRow): Omit<Packet, "id"> | undefined {
     case "MICRO_LOAN":
     case "LOAN_REPAY":
       return toAgentId === undefined ? undefined : { from: agentId, to: toAgentId, tone: "loan" };
+    case "CONTAGION":
+      return toAgentId === undefined ? undefined : { from: toAgentId, to: agentId, tone: "danger" };
     case "GUILLOTINE_FIRED":
       return { from: agentId, to: SANDBOX.CEO_AGENT_ID, tone: "danger" };
     default:

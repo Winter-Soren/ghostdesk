@@ -24,6 +24,7 @@ import {
   type Matrix4,
   type PhotonSeed,
 } from "@ghostdesk/shared";
+import { contagion } from "@ghostdesk/metabolic-core";
 import { keccak256, stringToHex } from "viem";
 import { ensName, isPrime, survivalModeOf, tierOf } from "../format";
 import { DEFAULT_REASON_PREFIX, SANDBOX, SANDBOX_ROUTES } from "../params";
@@ -68,8 +69,8 @@ interface Worker {
   missed: number;
   /** Ticks at which this worker drew credit; frequent draws lower the risk factor. */
   draws: number[];
-  /** Outstanding principal by lender id. */
-  debts: Map<number, bigint>;
+  /** Open sibling loans this worker owes, each with its own (sandbox) repayment schedule. */
+  loans: { lenderId: number; principal6: bigint; scheduleId: string; openedAt: number }[];
   /** The post-measurement ρ of this worker's last Lüders query. */
   lastQuery?: { rho: Matrix4; book: number };
   alive: boolean;
@@ -168,7 +169,7 @@ export class WasmSandboxEngine {
       onTime: 0,
       missed: 0,
       draws: [],
-      debts: new Map(),
+      loans: [],
       alive: true,
     };
     this.workers.set(agentId, worker);
@@ -301,13 +302,19 @@ export class WasmSandboxEngine {
     const rho = stale && w.lastQuery ? w.lastQuery.rho : report.rho;
     const luders = await this.ports.core.ludersCollapse(rho, basisProjector(book));
     w.lastQuery = { rho: luders.rho, book };
-    // x402 SLA: a query that revealed nothing (ΔS ≈ 0) is charged zero.
-    this.payFirm(w, luders.isStaleSlaViolation ? 0n : SANDBOX.PRICE_USDC6.ENTROPY_COLLAPSE, X402_ROUTES.ENTROPY_COLLAPSE, SANDBOX.QPU_AGENT_ID);
+    const price6 = SANDBOX.PRICE_USDC6.ENTROPY_COLLAPSE;
+    this.payFirm(w, price6, X402_ROUTES.ENTROPY_COLLAPSE, SANDBOX.QPU_AGENT_ID);
+    this.emit({ type: "LUDERS_QUERY", agentId: w.agentId, deltaS: luders.deltaS, isStaleSlaViolation: luders.isStaleSlaViolation });
+    // x402 SLA (decision 013): a query that revealed nothing (ΔS ≈ 0) is refunded by the seller.
+    if (luders.isStaleSlaViolation) {
+      w.balance6 += price6;
+      this.ledger({ type: "LUDERS_REFUND", agentId: SANDBOX.QPU_AGENT_ID, route: X402_ROUTES.ENTROPY_COLLAPSE, payer: w.account, refundedUsdc: price6.toString(), deltaS: luders.deltaS, hederaTx: this.hederaTx() });
+    }
   }
 
   private lend(lender: Worker) {
     for (const b of this.alive()) {
-      if (b === lender || b.agentId === this.shockBorrower || b.debts.size > 0) continue;
+      if (b === lender || b.agentId === this.shockBorrower || b.loans.length > 0) continue;
       const lowOnCash = this.ratio(b) < SANDBOX.BORROW_BELOW_RATIO;
       const prime = isPrime(this.score(b) ?? CREDIT.MIN_SCORE);
       if (lowOnCash && (!this.creditTightened || prime)) this.draw(lender, b);
@@ -317,24 +324,48 @@ export class WasmSandboxEngine {
   private draw(lender: Worker, borrower: Worker) {
     const amount6 = SANDBOX.MICRO_LOAN_USDC6;
     if (lender.balance6 < amount6) return;
-    this.transfer(lender, borrower, amount6, SANDBOX_ROUTES.CREDIT_DRAW);
-    borrower.debts.set(lender.agentId, (borrower.debts.get(lender.agentId) ?? 0n) + amount6);
+    lender.balance6 -= amount6;
+    borrower.balance6 += amount6;
+    const loan = { lenderId: lender.agentId, principal6: amount6, scheduleId: this.account(SANDBOX.SCHEDULE_ID_BASE + this.sequence), openedAt: this.nowSec() };
+    borrower.loans.push(loan);
     borrower.draws.push(this.tick);
+    this.ledger({
+      type: "LOAN_OPENED", agentId: borrower.agentId, lenderAgentId: lender.agentId, principalUsdc: amount6.toString(), aprBps: SANDBOX.LOAN_SPREAD_BPS,
+      maturity: loan.openedAt + SANDBOX.LOAN_TERM_SEC, scheduleId: loan.scheduleId, hederaTx: this.hederaTx(),
+    });
   }
 
   private repayLoans() {
     for (const b of this.alive()) {
       // A worker caught in the shock burns cash; it does not service debt.
       if (b.agentId === this.shockBorrower) continue;
-      for (const [lenderId, principal] of b.debts) {
-        const lender = this.workers.get(lenderId);
-        const due6 = principal + (principal * BigInt(SANDBOX.LOAN_SPREAD_BPS)) / BPS;
+      for (const loan of [...b.loans]) {
+        const lender = this.workers.get(loan.lenderId);
+        const due6 = loan.principal6 + (loan.principal6 * BigInt(SANDBOX.LOAN_SPREAD_BPS)) / BPS;
         if (!lender?.alive || b.balance6 < due6 + b.seed6 / 2n) continue;
-        this.transfer(b, lender, due6, SANDBOX_ROUTES.CREDIT_REPAY);
-        b.debts.delete(lenderId);
+        b.balance6 -= due6;
+        lender.balance6 += due6;
+        b.loans.splice(b.loans.indexOf(loan), 1);
         b.onTime++;
+        this.ledger({ type: "LOAN_REPAID", agentId: b.agentId, lenderAgentId: lender.agentId, scheduleId: loan.scheduleId, repaidUsdc: due6.toString(), hederaTx: this.hederaTx() });
       }
     }
+  }
+
+  /** Every loan the defaulter still owes is written off by its lender: metabolic-core's contagion, on the ledger. */
+  private defaultLoans(b: Worker) {
+    for (const loan of b.loans) {
+      const lender = this.workers.get(loan.lenderId);
+      this.ledger({ type: "LOAN_DEFAULTED", agentId: b.agentId, lenderAgentId: loan.lenderId, scheduleId: loan.scheduleId, outstandingUsdc: loan.principal6.toString() });
+      const hit = contagion(
+        { lenderAgentId: loan.lenderId, borrowerAgentId: b.agentId, principalUsdc6: loan.principal6, aprBps: SANDBOX.LOAN_SPREAD_BPS, openedAt: loan.openedAt, maturity: loan.openedAt + SANDBOX.LOAN_TERM_SEC },
+        loan.principal6,
+        (lender && this.score(lender)) ?? CREDIT.INITIAL_SCORE,
+      );
+      const { borrowerAgentId: _borrower, ...rest } = hit;
+      this.ledger({ type: "CONTAGION", agentId: b.agentId, ...rest });
+    }
+    b.loans = [];
   }
 
   /** During the shock the borrower panic-buys surge-priced reasoning until it defaults. */
@@ -344,7 +375,7 @@ export class WasmSandboxEngine {
     const burn6 = BigInt(Math.floor(Number(w.balance6) * SANDBOX.SHOCK.BURN_FRACTION));
     if (burn6 > 0n) this.payFirm(w, burn6, X402_ROUTES.LLM);
     w.missed++;
-    const debt6 = [...w.debts.values()].reduce((a, b) => a + b, 0n);
+    const debt6 = this.debt6(w);
     if (this.ratio(w) < SANDBOX.BROKE_RATIO) {
       this.creditTightened = this.creditTightened || debt6 > 0n;
       await this.guillotine(w, `${DEFAULT_REASON_PREFIX}: whale shock, $${(Number(debt6) / 1e6).toFixed(2)} credit line written off`);
@@ -365,7 +396,7 @@ export class WasmSandboxEngine {
       this.emit({ type: "CREDIT_UPDATED", profile });
       this.ledger({ type: "CREDIT_UPDATE", agentId: w.agentId, score: profile.score, tier: profile.tier, survivalMode: profile.survivalMode });
       if (profile.tier === "D" || this.ratio(w) < SANDBOX.BROKE_RATIO) {
-        const debt6 = [...w.debts.values()].reduce((a, b) => a + b, 0n);
+        const debt6 = this.debt6(w);
         await this.guillotine(w, debt6 > 0n ? `${DEFAULT_REASON_PREFIX}: score ${profile.score}, insolvent` : `INSOLVENT: score ${profile.score}`);
       }
     }
@@ -396,6 +427,7 @@ export class WasmSandboxEngine {
     const swept6 = w.balance6 > 0n ? w.balance6 : 0n;
     w.balance6 = 0n;
     w.leavesUsed = WOTS.LEAVES;
+    this.defaultLoans(w);
     this.emit({ type: "GUILLOTINE", agentId: w.agentId, reason });
     this.ledger({ type: "GUILLOTINE", agentId: w.agentId, reason, sweptUsdc: swept6.toString(), hederaTx: this.hederaTx() });
     if (this.activeCount >= BUDGET.MAX_CONCURRENT_WORKERS) return;
@@ -409,7 +441,7 @@ export class WasmSandboxEngine {
   // ── Credit bureau stand-in (M3.3 owns the real one) ─────────
 
   private creditProfile(w: Worker): CreditProfile {
-    const debt6 = [...w.debts.values()].reduce((a, b) => a + b, 0n);
+    const debt6 = this.debt6(w);
     const limit6 = w.seed6;
     const recentDraws = w.draws.filter((t) => this.tick - t < SANDBOX.TICKS_PER_EPOCH * 3).length;
     const r = this.ratio(w);
@@ -481,6 +513,10 @@ export class WasmSandboxEngine {
     let candidate = `${base}-g${generation}`;
     for (let n = 2; taken.has(candidate); n++) candidate = `${base}-g${generation}-${n}`;
     return candidate;
+  }
+
+  private debt6(w: Worker) {
+    return w.loans.reduce((sum, l) => sum + l.principal6, 0n);
   }
 
   private ratio(w: Worker) {
