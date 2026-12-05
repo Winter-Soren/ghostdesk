@@ -12,5 +12,6 @@ export {
   type CreditLine,
   type Loan,
 } from "./lending";
+export { budgetMode, mitosis, royaltyUsdc6, type BudgetMode, type MitosisSplit } from "./mitosis";
 export { mutateGenome, seededRng, type Rng } from "./mutation";
 export { passesRoiGate, survivalMode, type SurvivalMode } from "./survival";
