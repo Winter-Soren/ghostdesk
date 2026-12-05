@@ -86,7 +86,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M2.5 | `EntropyRebateHook` v1: rebate 8000 → 9500 bps, qpuSigner check, `executeEntropyBackrun`, `MevRebated` | Web3 | M1.1, M1.6, M2.4 | ✅ |
 | M2.6 | `Deploy.s.sol`: hook mining, qpuSigner derivation, writes `deployments.json`; deployed + verified on Base Sepolia | Web3 | M2.2–M2.5 | ✅ |
 | M2.7 | `FEEDBACK.md` + gas snapshot | Docs | M2.6 | ✅ |
-| M2.8 | Verify v4 `afterSwap` / `afterRemoveLiquidity` return-delta flags and `hookData` against current v4-core; settle the `afterSwap` backrun design (decision 007 §4) in a decision record | Docs | M0.3 | ⬜ |
+| M2.8 | Verify v4 `afterSwap` / `afterRemoveLiquidity` return-delta flags and `hookData` against current v4-core; settle the `afterSwap` backrun design (decision 007 §4) in [decision 009](docs/decisions/009-v4-hook-v2-design.md) | Docs | M0.3 | ✅ |
 | M2.9 | `beforeSwap` v2: directional fee + 300 s stale fallback. *Reproduces every row of the v2 `entropy-test-vector.json`.* | Web3 | M1.7, M2.8 | ⬜ |
 | M2.10 | `hookData` reasoning check: `(agentId, mpsCommitmentHash)` matched against `ValidationRegistry` → half fee; a forged or unknown hash pays full fee | Web3 | M2.9 | ⬜ |
 | M2.11 | `afterSwap` backrun sizing, as decided in M2.8. *Matches `backrun-test-vector.json`.* | Web3 | M1.8, M2.9 | ⬜ |
