@@ -243,6 +243,15 @@ export const WsEvent = z.discriminatedUnion("type", [
 export type WsEvent = z.infer<typeof WsEvent>;
 
 // ── DeploymentsConfig: shape of packages/shared/deployments.json ──
+/** Uniswap v4 PoolKey; currency0 < currency1 by address. */
+export const PoolKey = z.object({
+  currency0: Address,
+  currency1: Address,
+  fee: z.number().int().min(0).max(0xffffff),
+  tickSpacing: z.number().int(),
+  hooks: Address,
+});
+export type PoolKey = z.infer<typeof PoolKey>;
 const MaybeAddress = Address.nullable();
 export const HederaNetwork = z.enum(["mainnet", "testnet"]);
 export type HederaNetwork = z.infer<typeof HederaNetwork>;
@@ -287,6 +296,8 @@ export const DeploymentsConfig = z.object({
       QAgentMerkleVault: MaybeAddress,
       EntropyRebateHook: MaybeAddress,
     }),
+    /** The backrun route: two hook pools pairing USDC with the same token (written by the pool setup script). */
+    pools: z.object({ entry: PoolKey, exit: PoolKey }).nullable(),
   }),
   /** One entry per Hedera network; HEDERA_NETWORK picks which one runs, so switching never edits this file. */
   hedera: z.object({ mainnet: HederaDeployment, testnet: HederaDeployment }),

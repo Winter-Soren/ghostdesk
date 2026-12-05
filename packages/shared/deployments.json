@@ -12,7 +12,8 @@
       "ERC8004Registries": "0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5",
       "QAgentMerkleVault": "0x96228dde8681DC31928C259DCF407EdE6ade3631",
       "EntropyRebateHook": "0xcA2F45f103d12CCF69F59a35A5D620936dc989c5"
-    }
+    },
+    "pools": null
   },
   "hedera": {
     "mainnet": {
