@@ -15,7 +15,7 @@ import {
 } from "@hiero-ledger/sdk";
 import type { HederaConfig } from "./config";
 import type { MirrorClient } from "./mirror";
-import type { HederaPort } from "./port";
+import type { HederaPort, SubmitOutcome } from "./port";
 import { Secret } from "./secret";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -25,6 +25,14 @@ const MAX_ATTEMPTS = 5;
 export function parsePrivateKey(key: Secret): PrivateKey {
   const text = key.reveal().replace(/^0x/, "");
   return text.startsWith("30") ? PrivateKey.fromStringDer(text) : PrivateKey.fromStringECDSA(text);
+}
+
+/** A resubmitted id the network already has (DUPLICATE) or can no longer accept (EXPIRED); anything else throws. */
+function duplicateOrExpired(error: unknown): SubmitOutcome {
+  const status = error instanceof StatusError ? error.status.toString() : null;
+  if (status === Status.DuplicateTransaction.toString()) return { kind: "DUPLICATE" };
+  if (status === Status.TransactionExpired.toString()) return { kind: "EXPIRED" };
+  throw error;
 }
 
 interface ExchangeRateBody {
@@ -97,22 +105,19 @@ export function createHieroPort(config: HederaConfig, mirror: MirrorClient): Hed
       try {
         const response = await tx.execute(client);
         await response.getReceipt(client); // throws on anything but SUCCESS
-        return "EXECUTED";
+        return { kind: "EXECUTED", entityId: null };
       } catch (error) {
-        const status = error instanceof StatusError ? error.status.toString() : null;
-        if (status === Status.DuplicateTransaction.toString()) return "DUPLICATE";
-        if (status === Status.TransactionExpired.toString()) return "EXPIRED";
-        throw error;
+        return duplicateOrExpired(error);
       }
     },
 
     async transactionStatus(txId) {
       const body = (await mirror.getJson(`/api/v1/transactions/${mirrorTxId(txId)}`)) as {
-        transactions?: { result: string; scheduled: boolean }[];
+        transactions?: { result: string; scheduled: boolean; entity_id?: string | null }[];
       } | null;
       const tx = body?.transactions?.find((t) => !t.scheduled);
       if (!tx) return null;
-      return tx.result === "SUCCESS" ? { ok: true } : { ok: false, result: tx.result };
+      return tx.result === "SUCCESS" ? { ok: true, entityId: tx.entity_id ?? null } : { ok: false, result: tx.result };
     },
 
     async transactionFeeUsd(txId) {

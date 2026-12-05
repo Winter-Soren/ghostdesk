@@ -24,8 +24,10 @@ export interface UsdcTransfer {
   memo: string;
 }
 
-export type TxStatus = { ok: true } | { ok: false; result: string };
-export type SubmitOutcome = "EXECUTED" | "DUPLICATE" | "EXPIRED";
+/** `entityId`: what the transaction created (a schedule id, say), from the mirror node's `entity_id`. */
+export type TxStatus = { ok: true; entityId: string | null } | { ok: false; result: string };
+/** EXECUTED carries the created entity, if any, from the receipt. */
+export type SubmitOutcome = { kind: "EXECUTED"; entityId: string | null } | { kind: "DUPLICATE" } | { kind: "EXPIRED" };
 
 export interface HederaPort {
   readonly ceoAccountId: string;

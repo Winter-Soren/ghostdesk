@@ -59,9 +59,9 @@ export class FakeHedera implements HederaPort {
   readonly expired = new Set<string>();
 
   async transferUsdc(t: UsdcTransfer): Promise<SubmitOutcome> {
-    if (this.statuses.has(t.txId)) return "DUPLICATE";
-    if (this.expired.has(t.txId)) return "EXPIRED";
-    let status: TxStatus = { ok: true };
+    if (this.statuses.has(t.txId)) return { kind: "DUPLICATE" };
+    if (this.expired.has(t.txId)) return { kind: "EXPIRED" };
+    let status: TxStatus = { ok: true, entityId: null };
     try {
       this.#applyTransfer(t);
     } catch (error) {
@@ -71,7 +71,7 @@ export class FakeHedera implements HederaPort {
     this.txs.push({ kind: "TRANSFER", txId: t.txId, detail: `${t.from}->${t.to}:${t.amountUsdc6}:${t.memo}` });
     if (!status.ok) throw new Error(`fake hedera: ${status.result}`);
     this.#maybeCrash("transferUsdc");
-    return "EXECUTED";
+    return { kind: "EXECUTED", entityId: null };
   }
 
   async transactionStatus(txId: string) {
