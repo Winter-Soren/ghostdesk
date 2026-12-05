@@ -68,7 +68,7 @@ contract Deploy is Script {
         d.registries = new ERC8004Registries();
         d.vault = new QAgentMerkleVault(IERC20(usdc), ceo);
 
-        bytes memory args = abi.encode(poolManager, address(d.vault), Currency.wrap(usdc), qpuSigner);
+        bytes memory args = abi.encode(poolManager, address(d.vault), Currency.wrap(usdc), qpuSigner, d.registries);
         bytes memory creationCode = type(EntropyRebateHook).creationCode;
         (address mined, bytes32 salt) = HookMiner.find(CREATE2_FACTORY, HOOK_FLAGS, creationCode, args);
         // Called directly so the deployer is the factory in tests and broadcasts alike.

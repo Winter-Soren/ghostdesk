@@ -88,7 +88,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M2.7 | `FEEDBACK.md` + gas snapshot | Docs | M2.6 | ✅ |
 | M2.8 | Verify v4 `afterSwap` / `afterRemoveLiquidity` return-delta flags and `hookData` against current v4-core; settle the `afterSwap` backrun design (decision 007 §4) in [decision 009](docs/decisions/009-v4-hook-v2-design.md) | Docs | M0.3 | ✅ |
 | M2.9 | `beforeSwap` v2: directional fee + 300 s stale fallback. *Reproduces every row of the v2 `entropy-test-vector.json`.* | Web3 | M1.7, M2.8 | ✅ |
-| M2.10 | `hookData` reasoning check: `(agentId, mpsCommitmentHash)` matched against `ValidationRegistry` → half fee; a forged or unknown hash pays full fee | Web3 | M2.9 | ⬜ |
+| M2.10 | `hookData` reasoning check: `(agentId, mpsCommitmentHash)` matched against `ValidationRegistry` → half fee; a forged or unknown hash pays full fee | Web3 | M2.9 | ✅ |
 | M2.11 | `afterSwap` backrun sizing, as decided in M2.8. *Matches `backrun-test-vector.json`.* | Web3 | M1.8, M2.9 | ⬜ |
 | M2.12 | IL insurance reserve: 5% of surge fees accrue; `afterRemoveLiquidity` pays a pro-rata top-up while `S(ρ) < 0.5·ln 4`. *Invariant test: reserve in = reserve out + balance.* | Web3 | M2.9 | ⬜ |
 | M2.13 | Redeploy the v2 hook (re-mine for the new flags) on Base Sepolia; update `deployments.json`, README deployments, `FEEDBACK.md`, gas snapshot | Web3 | M2.10–M2.12 | ⬜ |

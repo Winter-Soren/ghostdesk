@@ -29,6 +29,7 @@ contract DeployTest is Test, Deployers {
     function test_Deploy_WiresContractsAndMinesHookAddress() public {
         address qpu = makeAddr("qpu");
         Deploy.Deployed memory d = script.deploy(ceo, qpu, manager, Currency.unwrap(currency0));
+        assertEq(address(d.hook.registries()), address(d.registries));
 
         assertEq(uint160(address(d.hook)) & Hooks.ALL_HOOK_MASK, HOOK_FLAGS);
         assertEq(address(d.hook.poolManager()), address(manager));

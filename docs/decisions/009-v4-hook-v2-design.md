@@ -38,6 +38,10 @@ Source: v4-core `59d3ecf` (2025-05-13), the copy pinned under v4-periphery `c6e4
    - Invariant: everything taken equals everything paid out plus the claim balance.
 5. **The attestation max age becomes 300 s.** It changes in the hook, `REBATE.ATTESTATION_MAX_AGE_SEC` and `qpu-attestation-test-vector.json` together (M2.9).
 
+## Correction (2026-12-05, M2.10)
+
+§2 said the validation response must be `100`. [Decision 005](005-contracts-sponsor-apis.md) already defines the response as the qpuSigner's toxicity score (0–100), so it is not a pass flag. The check is instead: the qpuSigner *answered* (`lastUpdate ≠ 0`) for that agent within the attestation max age. How toxic the trade is stays an off-chain penalty (MPS adherence, decision 007).
+
 ## Consequences
 
 - The v2 permissions are `beforeSwap`, `afterSwap`, `afterSwapReturnDelta`, `afterRemoveLiquidity` and `afterRemoveLiquidityReturnDelta`. `Deploy.s.sol` mines the address from `getHookPermissions()` instead of a hard-coded flag (M2.13).

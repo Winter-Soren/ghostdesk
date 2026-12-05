@@ -19,6 +19,7 @@ import {Currency} from "v4-core/types/Currency.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/types/PoolId.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/types/PoolOperation.sol";
+import {ERC8004Registries} from "./ERC8004Registries.sol";
 import {IEntropyBackrun} from "./interfaces/IEntropyBackrun.sol";
 
 /// @dev The hook address's low 14 bits must equal exactly these permission flags; tests and Deploy.s.sol mine to it.
@@ -28,6 +29,7 @@ uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG;
 /// @notice Uniswap v4 hook that prices swaps and splits backrun profit by market entropy S(ρ):
 /// - `beforeSwap` (v2, decision 009) charges swaps that push the pool away from its epoch anchor 500 pips at
 ///   S = ln 4 up to 10,000 pips at S = 0 (3,000 when no attestation is fresh), and swaps back toward it 200 pips;
+///   a swap whose `hookData` names an agent and an MPS commitment the qpuSigner validated recently pays half;
 /// - `executeEntropyBackrun` (vault-only, so WOTS+-authorized agents only) runs a two-pool backrun and donates
 ///   80% → 95% of its profit to the entry pool's LPs as S falls, paying the rest back to the agent.
 /// Entropy comes from qpuSigner's EIP-712 `EntropyAttestation`; a stale or invalid one means S = ln 4 (base fee and
@@ -76,6 +78,8 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     /// @notice QAgentMerkleVault: the only caller of `executeEntropyBackrun`.
     address public immutable vault;
     Currency public immutable usdc;
+    /// @notice ERC-8004 registries: the validation registry holds the qpuSigner's answers to MPS commitments.
+    ERC8004Registries public immutable registries;
     /// @notice keccak256(CEO_EVM_PRIVATE_KEY ‖ "GHOSTDESK_QPU_SIGNER")'s address, set by Deploy.s.sol.
     address public immutable qpuSigner;
 
@@ -110,11 +114,16 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     error InvalidRoute();
     error NoBackrunProfit(uint256 spendUsdc, uint256 usdcOut);
 
-    constructor(IPoolManager poolManager_, address vault_, Currency usdc_, address qpuSigner_)
-        EIP712("GhostDesk EntropyRebateHook", "1")
-    {
+    constructor(
+        IPoolManager poolManager_,
+        address vault_,
+        Currency usdc_,
+        address qpuSigner_,
+        ERC8004Registries registries_
+    ) EIP712("GhostDesk EntropyRebateHook", "1") {
         poolManager = poolManager_;
         vault = vault_;
+        registries = registries_;
         usdc = usdc_;
         qpuSigner = qpuSigner_;
         Hooks.validateHookPermissions(this, getHookPermissions());
@@ -204,6 +213,26 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         return latestAttestedAt != 0 && block.timestamp - latestAttestedAt <= ATTESTATION_MAX_AGE_SEC;
     }
 
+    // ── hookData reasoning check (decision 009 §2) ──
+
+    /// @notice True iff `hookData` is `abi.encode(uint32 agentId, bytes32 mpsCommitmentHash)` and the validation
+    /// registry holds that hash for that agent, answered by the qpuSigner at most ATTESTATION_MAX_AGE_SEC ago.
+    /// Anything else (empty, malformed, unknown, forged, stale) is false and never reverts the swap.
+    function isPrimeHookData(bytes calldata hookData) public view returns (bool) {
+        if (hookData.length != 64) return false;
+        // uint256 first: abi.decode into uint32 would revert on dirty high bits instead of returning false.
+        (uint256 agentId, bytes32 mpsCommitmentHash) = abi.decode(hookData, (uint256, bytes32));
+        if (agentId > type(uint32).max) return false;
+        try registries.getValidationStatus(mpsCommitmentHash) returns (
+            address validator, uint256 validatedAgent, uint8, bytes32, string memory, uint256 lastUpdate
+        ) {
+            return validator == qpuSigner && validatedAgent == agentId && lastUpdate != 0
+                && block.timestamp - lastUpdate <= ATTESTATION_MAX_AGE_SEC;
+        } catch {
+            return false;
+        }
+    }
+
     // ── Backrun ──
 
     /// @inheritdoc IEntropyBackrun
@@ -291,13 +320,13 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     // ── IHooks ──
 
     /// @notice Prices every outside swap by direction and the latest attestation (dynamic-fee pools only).
-    function beforeSwap(address, PoolKey calldata key, SwapParams calldata params, bytes calldata)
+    function beforeSwap(address, PoolKey calldata key, SwapParams calldata params, bytes calldata hookData)
         external
         onlyPoolManager
         returns (bytes4, BeforeSwapDelta, uint24)
     {
         bool rebalancing = _isRebalancing(key.toId(), params.zeroForOne);
-        (uint256 fee,) = swapFeePips(hasFreshAttestation(), latestEntropyWad, rebalancing, false);
+        (uint256 fee,) = swapFeePips(hasFreshAttestation(), latestEntropyWad, rebalancing, isPrimeHookData(hookData));
         return (
             IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, uint24(fee) | LPFeeLibrary.OVERRIDE_FEE_FLAG
         );

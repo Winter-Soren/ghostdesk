@@ -47,7 +47,7 @@ contract IntegrationTest is Test, Deployers {
         address hookAddress = address(HOOK_FLAGS | (uint160(0x4444) << 144));
         deployCodeTo(
             "EntropyRebateHook.sol:EntropyRebateHook",
-            abi.encode(manager, address(vault), currency0, vm.addr(qpuKey)),
+            abi.encode(manager, address(vault), currency0, vm.addr(qpuKey), registries),
             hookAddress
         );
         hook = EntropyRebateHook(hookAddress);

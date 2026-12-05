@@ -12,6 +12,7 @@ import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {Currency} from "v4-core/types/Currency.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/types/PoolOperation.sol";
+import {ERC8004Registries} from "../src/ERC8004Registries.sol";
 import {EntropyRebateHook, HOOK_FLAGS} from "../src/EntropyRebateHook.sol";
 
 contract EntropyRebateHookTest is Test, Deployers {
@@ -30,6 +31,7 @@ contract EntropyRebateHookTest is Test, Deployers {
     uint256 internal constant ATTESTED_AT = 1_900_000_000;
 
     EntropyRebateHook internal hook;
+    ERC8004Registries internal registries;
     PoolKey internal entryKey;
     PoolKey internal exitKey;
     uint256 internal qpuKey;
@@ -46,10 +48,11 @@ contract EntropyRebateHookTest is Test, Deployers {
         qpuKey = uint256(keccak256(abi.encodePacked(ceoKey, "GHOSTDESK_QPU_SIGNER")));
 
         address hookAddress = address(HOOK_FLAGS | (uint160(0x4444) << 144));
+        registries = new ERC8004Registries();
         // This test contract plays QAgentMerkleVault; currency0 plays USDC.
         deployCodeTo(
             "EntropyRebateHook.sol:EntropyRebateHook",
-            abi.encode(manager, address(this), currency0, vm.addr(qpuKey)),
+            abi.encode(manager, address(this), currency0, vm.addr(qpuKey), registries),
             hookAddress
         );
         hook = EntropyRebateHook(hookAddress);
@@ -297,6 +300,62 @@ contract EntropyRebateHookTest is Test, Deployers {
         (a, sig) = _attest(0, block.timestamp, qpuKey);
         hook.postAttestation(a, sig);
         assertEq(_beforeSwapFee(false), 10_000 | flag);
+    }
+
+    function _feeWith(bytes memory hookData) internal returns (uint24 fee) {
+        vm.prank(address(manager));
+        (,, fee) = hook.beforeSwap(address(this), entryKey, SwapParams(true, -1, MIN_PRICE_LIMIT), hookData);
+        fee &= ~LPFeeLibrary.OVERRIDE_FEE_FLAG;
+    }
+
+    /// Registers an agent (this contract owns it) and files `mps` for `validator`; answered if `answer`.
+    function _validated(bytes32 mps, address validator, bool answer) internal returns (uint32 agentId) {
+        agentId = uint32(registries.register("ens://prime.ghostdesk.eth"));
+        registries.validationRequest(validator, agentId, "ipfs://mps", mps);
+        if (answer) {
+            vm.prank(validator);
+            registries.validationResponse(mps, 20, "", bytes32(0), "toxicity");
+        }
+    }
+
+    function test_HookData_ValidatedCommitmentPaysHalf() public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        hook.postAttestation(a, sig);
+        bytes32 mps = keccak256("mps-pass");
+        uint32 agentId = _validated(mps, vm.addr(qpuKey), true);
+
+        assertEq(_feeWith(""), 10_000);
+        assertEq(_feeWith(abi.encode(agentId, mps)), 5000);
+        assertTrue(hook.isPrimeHookData(abi.encode(agentId, mps)));
+
+        // Once the qpu's answer is older than the max age, the discount is gone (here the attestation is stale too).
+        vm.warp(block.timestamp + hook.ATTESTATION_MAX_AGE_SEC() + 1);
+        assertEq(_feeWith(abi.encode(agentId, mps)), 3000);
+    }
+
+    function test_HookData_ForgedOrMalformedPaysFullAndNeverReverts() public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        hook.postAttestation(a, sig);
+        bytes32 mps = keccak256("mps-pass");
+        uint32 agentId = _validated(mps, vm.addr(qpuKey), true);
+        bytes32 otherValidator = keccak256("self-validated");
+        uint32 selfAgent = _validated(otherValidator, address(this), true);
+        bytes32 unanswered = keccak256("unanswered");
+        _validated(unanswered, vm.addr(qpuKey), false);
+
+        bytes[7] memory forged = [
+            abi.encode(agentId, keccak256("never filed")), // unknown hash: the registry reverts, we catch
+            abi.encode(agentId + 1, mps), // someone else's commitment
+            abi.encode(selfAgent, otherValidator), // answered, but not by the qpuSigner
+            abi.encode(agentId + 2, unanswered), // filed but never answered
+            abi.encode(uint256(type(uint32).max) + 1 + agentId, mps), // dirty high bits
+            abi.encodePacked(agentId, mps), // packed: wrong length
+            bytes.concat(abi.encode(agentId, mps), hex"00") // trailing byte
+        ];
+        for (uint256 i; i < forged.length; ++i) {
+            assertFalse(hook.isPrimeHookData(forged[i]));
+            assertEq(_feeWith(forged[i]), 10_000);
+        }
     }
 
     function testFuzz_SwapFee_ReserveNeverExceedsTheSurge(uint256 entropyWad, bool fresh, bool rebalancing, bool prime)
