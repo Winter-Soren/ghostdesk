@@ -509,6 +509,18 @@ contract EntropyRebateHookTest is Test, Deployers {
         assertEq(abi.encode(r), abi.encode(start));
     }
 
+    function test_IlReserve_StaticFeePoolPaysNoReserve() public {
+        (PoolKey memory staticKey,) = initPool(currency0, currency1, hook, 3000, SQRT_PRICE_1_1);
+        modifyLiquidityRouter.modifyLiquidity(staticKey, ModifyLiquidityParams(-6000, 6000, 1e18, 0), "");
+        uint256 claims0 = _claims(currency0);
+        uint256 claims1 = _claims(currency1);
+        swap(staticKey, true, -1e15, ""); // stale and imbalancing: a dynamic pool would reserve 125 pips
+        swap(staticKey, false, -1e15, "");
+        assertEq(abi.encode(hook.ilReserve(staticKey.toId())), abi.encode([uint256(0), 0]));
+        assertEq(_claims(currency0), claims0);
+        assertEq(_claims(currency1), claims1);
+    }
+
     /// Invariant: everything the reserve took equals what it paid out plus what it still holds, per currency.
     function testFuzz_IlReserve_InEqualsOutPlusBalance(uint256 seed, uint256 removeFraction) public {
         (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);

@@ -405,6 +405,9 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         bool rebalancing = _isRebalancing(key.toId(), params.zeroForOne);
         (uint256 fee, uint256 reservePips) =
             swapFeePips(hasFreshAttestation(), latestEntropyWad, rebalancing, isPrimeHookData(hookData));
+        // A static-fee pool ignores the override, so its LPs already keep the full fee: taking a reserve on top
+        // would overcharge the swapper.
+        if (!LPFeeLibrary.isDynamicFee(key.fee)) reservePips = 0;
         bytes32 slot = IL_RESERVE_PIPS_SLOT;
         assembly ("memory-safe") {
             tstore(slot, reservePips)
