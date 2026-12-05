@@ -1,4 +1,5 @@
 export { applyDefault, creditScore, creditTerms, isPrime, type CreditFactors, type CreditTerms } from "./credit";
+export { hallucinationBlocked, stage2Firewall, type FirewallPorts, type FirewallVerdict, type PolicyCheck } from "./firewall";
 export { fitness, guillotineReason, type Fitness, type GuillotineReason } from "./fitness";
 export {
   amountDueUsdc6,
