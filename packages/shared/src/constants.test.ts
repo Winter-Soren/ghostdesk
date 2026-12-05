@@ -32,6 +32,12 @@ describe("constants", () => {
     expect(BigInt(c.ln4Wad)).toBe(QUANTUM.LN_4_WAD);
     expect([c.baseFeePips, c.feeSpanPips, c.primeFeeDivisor]).toEqual([REBATE.BASE_FEE_PIPS, REBATE.FEE_SPAN_PIPS, REBATE.PRIME_FEE_DIVISOR]);
     expect([c.baseRebateBps, c.baseRebateBps + c.rebateSpanBps]).toEqual([REBATE.BASE_BPS, REBATE.MAX_BPS]);
+    expect([c.rebalancingFeePips, c.staleFallbackFeePips, c.ilReserveBps, c.bpsDenominator]).toEqual([
+      REBATE.REBALANCING_FEE_PIPS,
+      REBATE.STALE_FALLBACK_FEE_PIPS,
+      REBATE.IL_RESERVE_BPS,
+      REBATE.BPS_DENOMINATOR,
+    ]);
   });
 
   it("orders MPS bands highest first and names every action once", () => {

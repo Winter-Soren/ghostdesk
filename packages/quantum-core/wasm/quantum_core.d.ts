@@ -58,6 +58,17 @@ export class PhotonSeed {
     minEntropyBits: number;
 }
 
+/**
+ * `beforeSwap` v2 fee for one swap, in pips.
+ */
+export class SwapFee {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    feePips: number;
+    ilReservePips: number;
+}
+
 export class WotsSignature {
     private constructor();
     free(): void;
@@ -108,6 +119,11 @@ export function marketEntropy(imbalances: Float64Array | number[], corr: Float64
  */
 export function mpsRisk(features: Float64Array | number[]): MpsRisk;
 
+/**
+ * `attested_entropy_wad` is a decimal wad string, or `undefined` when no fresh attestation exists.
+ */
+export function swapFee(attested_entropy_wad: string | null | undefined, rebalancing: boolean, prime: boolean): SwapFee;
+
 export function verifyMpsAdherence(toxicity_score: number, executed_bid_aggression: number): boolean;
 
 export function wotsSign(master_seed: Uint8Array, agent_id: number, policies: Uint8Array | number[], leaf_index: number, message: Uint8Array | number[]): WotsSignature;
@@ -148,6 +164,8 @@ export interface InitOutput {
     readonly __wbg_get_photonseed_masterSeed: (a: number) => [number, number];
     readonly __wbg_get_photonseed_meanBrightness: (a: number) => number;
     readonly __wbg_get_photonseed_minEntropyBits: (a: number) => number;
+    readonly __wbg_get_swapfee_feePips: (a: number) => number;
+    readonly __wbg_get_swapfee_ilReservePips: (a: number) => number;
     readonly __wbg_get_wotssignature_proof: (a: number) => [number, number];
     readonly __wbg_get_wotssignature_signature: (a: number) => [number, number];
     readonly __wbg_get_wotsvaultinfo_leaves: (a: number) => [number, number];
@@ -181,10 +199,13 @@ export interface InitOutput {
     readonly __wbg_set_photonseed_masterSeed: (a: number, b: number, c: number) => void;
     readonly __wbg_set_photonseed_meanBrightness: (a: number, b: number) => void;
     readonly __wbg_set_photonseed_minEntropyBits: (a: number, b: number) => void;
+    readonly __wbg_set_swapfee_feePips: (a: number, b: number) => void;
+    readonly __wbg_set_swapfee_ilReservePips: (a: number, b: number) => void;
     readonly __wbg_set_wotssignature_proof: (a: number, b: number, c: number) => void;
     readonly __wbg_set_wotssignature_signature: (a: number, b: number, c: number) => void;
     readonly __wbg_set_wotsvaultinfo_leaves: (a: number, b: number, c: number) => void;
     readonly __wbg_set_wotsvaultinfo_root: (a: number, b: number, c: number) => void;
+    readonly __wbg_swapfee_free: (a: number, b: number) => void;
     readonly __wbg_wotssignature_free: (a: number, b: number) => void;
     readonly __wbg_wotsvaultinfo_free: (a: number, b: number) => void;
     readonly analyzeDensity: (a: number, b: number) => [number, number, number];
@@ -195,6 +216,7 @@ export interface InitOutput {
     readonly ludersQuery: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly marketEntropy: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly mpsRisk: (a: number, b: number) => [number, number, number];
+    readonly swapFee: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly verifyMpsAdherence: (a: number, b: number) => number;
     readonly wotsSign: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
     readonly wotsVerify: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];

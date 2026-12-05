@@ -41,6 +41,15 @@ pub struct EntropyReport {
     pub rebate_bps: u32,
 }
 
+/// `beforeSwap` v2 fee for one swap, in pips.
+#[wasm_bindgen]
+pub struct SwapFee {
+    #[wasm_bindgen(js_name = feePips)]
+    pub fee_pips: u32,
+    #[wasm_bindgen(js_name = ilReservePips)]
+    pub il_reserve_pips: u32,
+}
+
 /// What one Lüders query revealed; the post-state's full report comes from `analyzeDensity(rhoPost)`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct LudersQuery {
@@ -218,6 +227,29 @@ pub fn analyze_density(rho: &[f64]) -> Result<EntropyReport, JsError> {
     let rho = matrix(rho, "rho")?;
     density::validate_density(&rho).map_err(|e| err("rho", e))?;
     Ok(report(&rho))
+}
+
+/// `attested_entropy_wad` is a decimal wad string, or `undefined` when no fresh attestation exists.
+#[wasm_bindgen(js_name = swapFee)]
+pub fn swap_fee(
+    attested_entropy_wad: Option<String>,
+    rebalancing: bool,
+    prime: bool,
+) -> Result<SwapFee, JsError> {
+    let wad = attested_entropy_wad
+        .map(|w| w.parse::<u128>())
+        .transpose()
+        .map_err(|e| err("swapFee", e))?;
+    let direction = if rebalancing {
+        density::SwapDirection::Rebalancing
+    } else {
+        density::SwapDirection::Imbalancing
+    };
+    let f = density::swap_fee(wad, direction, prime);
+    Ok(SwapFee {
+        fee_pips: f.fee_pips,
+        il_reserve_pips: f.il_reserve_pips,
+    })
 }
 
 /// Lüders update of `rho` by `projector`, with ΔS and the stale-SLA flag.

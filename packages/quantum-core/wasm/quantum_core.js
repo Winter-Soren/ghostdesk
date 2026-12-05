@@ -497,6 +497,55 @@ export class PhotonSeed {
 }
 if (Symbol.dispose) PhotonSeed.prototype[Symbol.dispose] = PhotonSeed.prototype.free;
 
+/**
+ * `beforeSwap` v2 fee for one swap, in pips.
+ */
+export class SwapFee {
+    static __wrap(ptr) {
+        const obj = Object.create(SwapFee.prototype);
+        obj.__wbg_ptr = ptr;
+        SwapFeeFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SwapFeeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_swapfee_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    get feePips() {
+        const ret = wasm.__wbg_get_swapfee_feePips(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get ilReservePips() {
+        const ret = wasm.__wbg_get_swapfee_ilReservePips(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} arg0
+     */
+    set feePips(arg0) {
+        wasm.__wbg_set_swapfee_feePips(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set ilReservePips(arg0) {
+        wasm.__wbg_set_swapfee_ilReservePips(this.__wbg_ptr, arg0);
+    }
+}
+if (Symbol.dispose) SwapFee.prototype[Symbol.dispose] = SwapFee.prototype.free;
+
 export class WotsSignature {
     static __wrap(ptr) {
         const obj = Object.create(WotsSignature.prototype);
@@ -772,6 +821,25 @@ export function mpsRisk(features) {
 }
 
 /**
+ * `attested_entropy_wad` is a decimal wad string, or `undefined` when no fresh attestation exists.
+ * @param {string | null | undefined} attested_entropy_wad
+ * @param {boolean} rebalancing
+ * @param {boolean} prime
+ * @returns {SwapFee}
+ */
+export function swapFee(attested_entropy_wad, rebalancing, prime) {
+    const val2 = +rebalancing;
+    const val3 = +prime;
+    var ptr0 = isLikeNone(attested_entropy_wad) ? 0 : passStringToWasm0(attested_entropy_wad, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len0 = WASM_VECTOR_LEN;
+    const ret = wasm.swapFee(ptr0, len0, val2, val3);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return SwapFee.__wrap(ret[0]);
+}
+
+/**
  * @param {number} toxicity_score
  * @param {number} executed_bid_aggression
  * @returns {boolean}
@@ -906,6 +974,9 @@ const MpsRiskFinalization = (typeof FinalizationRegistry === 'undefined')
 const PhotonSeedFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_photonseed_free(ptr, 1));
+const SwapFeeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_swapfee_free(ptr, 1));
 const WotsSignatureFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wotssignature_free(ptr, 1));

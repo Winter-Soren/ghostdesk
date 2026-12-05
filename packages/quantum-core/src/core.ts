@@ -18,6 +18,7 @@ import {
   type LeafPolicy,
   type Matrix4,
   type MpsFeatures,
+  type SwapDirection,
   type WotsSignature,
 } from "@ghostdesk/shared";
 import { concat, hexToBytes, numberToBytes } from "viem";
@@ -108,6 +109,11 @@ export class WasmQuantumCore implements IQuantumCore {
     const after = take(this.wasm.analyzeDensity(q.rhoPost), readReport);
     const { rhoPost: _, ...revealed } = q;
     return { ...after, ...revealed };
+  }
+
+  async swapFee(attestedEntropyWad: string | null, direction: SwapDirection, prime: boolean) {
+    const wad = attestedEntropyWad === null ? undefined : Uint.parse(attestedEntropyWad);
+    return take(this.wasm.swapFee(wad, direction === "REBALANCING", prime), (f) => ({ feePips: f.feePips, ilReservePips: f.ilReservePips }));
   }
 
   async mpsRisk(f: MpsFeatures) {
