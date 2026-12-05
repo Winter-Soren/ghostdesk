@@ -66,7 +66,9 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 | `EntropyRebateHook` | Base Sepolia | `0xcA2F45f103d12CCF69F59a35A5D620936dc989c5` | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0xcA2F45f103d12CCF69F59a35A5D620936dc989c5) |
 | `QAgentMerkleVault` | Base Sepolia | `0x96228dde8681DC31928C259DCF407EdE6ade3631` | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0x96228dde8681DC31928C259DCF407EdE6ade3631) |
 | `ERC8004Registries` | Base Sepolia | `0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5` | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5) |
-| Parent Namespace | Ethereum Sepolia (ENSv2) | `ghostdesk.eth` | — |
+| Parent Namespace | Ethereum Sepolia (ENSv2) | `ghostdesk.eth` → CEO, expires 2027-12-05 | [ENS app](https://sepolia.app.ens.domains/ghostdesk.eth) |
+| Fleet `UserRegistry` (subnames) | Ethereum Sepolia (ENSv2) | `0xc22f0B524C3600f8773A7eb0a485b7Fe6455B9CB` | [Etherscan](https://sepolia.etherscan.io/address/0xc22f0B524C3600f8773A7eb0a485b7Fe6455B9CB) |
+| Fleet `PermissionedResolver` (agent records) | Ethereum Sepolia (ENSv2) | `0x64f29dff3E684405eE0322362A827650E29C7d0b` | [Etherscan](https://sepolia.etherscan.io/address/0x64f29dff3E684405eE0322362A827650E29C7d0b) |
 | HCS Ledger Topic | Hedera Mainnet | created by the first mainnet `smoke:hedera` run (M3.18) | — |
 | HCS Ledger Topic (rehearsal) | Hedera Testnet (reset quarterly, not demo evidence) | `0.0.11748657` | [HashScan](https://hashscan.io/testnet/topic/0.0.11748657) |
 
