@@ -74,29 +74,61 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 
 ## Quickstart
 
-Only 3 bootstrap secrets are required—all worker wallets, subnames, and vaults are generated dynamically at runtime.
+Tested end to end on a fresh clone of `main` (macOS, 2026-12-05). Only 3 bootstrap secrets exist; worker wallets, subnames and vaults are minted at runtime.
+
+### 1. Install the tools
+
+| Tool | Version | Needed for |
+|---|---|---|
+| Node.js | 22 or newer | everything |
+| pnpm | 11.1.2 (`corepack enable` picks it from `package.json`) | everything |
+| Rust + `wasm-pack` | stable, 0.13 | only `crates/` work and `pnpm build:wasm` |
+| Foundry (`forge`) | 1.3 | only `packages/contracts` work |
+
+The quantum-core wasm build is committed, so the web app and every TypeScript package run without Rust.
+
+### 2. Clone and check it works (no `.env` needed)
+
+The repo is private: ask the owner for collaborator access first.
 
 ```bash
-cp .env.example .env
-# Populate: CEO_EVM_PRIVATE_KEY, CEO_HEDERA_ACCOUNT_ID, CEO_HEDERA_PRIVATE_KEY
-
-pnpm install
-pnpm typecheck && pnpm test     # shared types + schemas, wasm quantum core, qpuSigner (writes its test vector)
-pnpm verify:hygiene             # staged diff: no private keys or hardcoded addresses
-pnpm --filter @ghostdesk/hedera-economy hedera:setup    # once per network: associate the CEO with USDC, print HBAR + USDC balances
-pnpm --filter @ghostdesk/hedera-economy smoke:hedera    # M3.18: one $0.005 x402 call + HCS receipt on HEDERA_NETWORK (mainnet spends real USDC/HBAR)
-pnpm --filter web dev           # terminal on http://localhost:3000: live ceo-daemon if ws://localhost:4000/ws answers, else the wasm sandbox
-pnpm --filter web build         # production build (also type-checks); `pnpm --filter web start` serves it
-
-(cd crates && cargo test --workspace)          # quantum-core; regenerates packages/shared/{wots,entropy}-test-vector.json
-(cd crates && cargo run --release -p quantum-core --example bench)   # timings in the tracker above
-pnpm build:wasm                                # after any Rust change: rebuild the committed wasm (needs wasm-pack)
-
-git submodule update --init --recursive        # Foundry deps (forge-std, OpenZeppelin, Uniswap v4)
-(cd packages/contracts && forge test -vvv)     # contracts against the Rust vectors
-(cd packages/contracts && forge snapshot --check --no-match-test 'testFuzz|invariant')  # gas regressions vs .gas-snapshot
-(cd packages/contracts && forge script script/Deploy.s.sol --rpc-url $EVM_RPC_URL --broadcast)  # needs CEO_EVM_PRIVATE_KEY; writes packages/shared/deployments.json
+git clone https://github.com/Winter-Soren/ghostdesk.git
+cd ghostdesk
+pnpm install --frozen-lockfile
+pnpm typecheck && pnpm test     # 177 tests: shared 37, metabolic 49, quantum 21, hedera 59, web 11
+pnpm verify:hygiene             # prints nothing when clean: no private keys or hardcoded addresses staged
 ```
+
+### 3. Run the terminal
+
+```bash
+pnpm --filter web dev           # http://localhost:3000
+```
+
+With no `ceo-daemon` answering on `ws://localhost:4000/ws` (it lands in M4.4), the terminal runs the wasm sandbox and marks its numbers SIM. `pnpm --filter web build` makes the production build, and `pnpm --filter web start` serves it.
+
+### 4. Rust and contracts (only if you touch them)
+
+```bash
+(cd crates && cargo test --workspace)          # regenerates packages/shared/{wots,entropy}-test-vector.json
+(cd crates && cargo run --release -p quantum-core --example bench)   # timings in the tracker above
+pnpm build:wasm                                # after any Rust change: rebuild the committed wasm
+
+git submodule update --init --recursive        # Foundry deps; run it again if one clone fails on the network
+(cd packages/contracts && forge build && forge test -vvv)
+(cd packages/contracts && forge snapshot --check --no-match-test 'testFuzz|invariant')  # gas regressions vs .gas-snapshot
+```
+
+### 5. Live networks (needs `.env`)
+
+```bash
+cp .env.example .env            # fill CEO_EVM_PRIVATE_KEY, CEO_HEDERA_ACCOUNT_ID, CEO_HEDERA_PRIVATE_KEY; comments explain the rest
+pnpm --filter @ghostdesk/hedera-economy hedera:setup    # once per network: associate the CEO with USDC, print HBAR + USDC balances
+pnpm --filter @ghostdesk/hedera-economy smoke:hedera    # one $0.005 x402 call + HCS receipt on HEDERA_NETWORK (mainnet spends real USDC/HBAR)
+(cd packages/contracts && set -a && . ../../.env && set +a && forge script script/Deploy.s.sol --rpc-url "$EVM_RPC_URL" --broadcast)  # loads the root .env; writes packages/shared/deployments.json
+```
+
+`HEDERA_NETWORK=testnet` with the testnet mirror and facilitator URLs is the safe default for rehearsals. Runtime state (encrypted worker keys, genomes, credit history) will live in SQLite at `GHOSTDESK_DB_PATH` (default `data/state.db`, gitignored). The `ceo-daemon` creates it on first boot (M4.4); until then no database exists.
 
 ---
 
