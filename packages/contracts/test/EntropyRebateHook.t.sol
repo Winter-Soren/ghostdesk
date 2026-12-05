@@ -30,6 +30,10 @@ contract EntropyRebateHookTest is Test, Deployers {
     uint32 internal constant AGENT = 7;
     uint256 internal constant SPEND = 1e16;
     uint256 internal constant ATTESTED_AT = 1_900_000_000;
+    // beforeSwap returns the LP fee: the swap fee minus the IL reserve's 5% of the surge above 500 pips.
+    uint24 internal constant CRASH_LP_FEE = 10_000 - 475;
+    uint24 internal constant STALE_LP_FEE = 3000 - 125;
+    uint24 internal constant PRIME_CRASH_LP_FEE = 5000 - 225;
 
     EntropyRebateHook internal hook;
     ERC8004Registries internal registries;
@@ -125,6 +129,7 @@ contract EntropyRebateHookTest is Test, Deployers {
         assertEq(hook.STALE_FALLBACK_FEE_PIPS(), vm.parseJsonUint(json, ".constants.staleFallbackFeePips"));
         assertEq(hook.IL_RESERVE_BPS(), vm.parseJsonUint(json, ".constants.ilReserveBps"));
         assertEq(hook.BPS_DENOMINATOR(), vm.parseJsonUint(json, ".constants.bpsDenominator"));
+        assertEq(hook.IL_TOPUP_BELOW_ENTROPY_WAD(), vm.parseJsonUint(json, ".constants.ilTopupBelowEntropyWad"));
         _checkRows(json, ".boundaries");
         _checkRows(json, ".regimes");
     }
@@ -240,13 +245,13 @@ contract EntropyRebateHookTest is Test, Deployers {
     function test_BeforeSwap_PricesFromLatestFreshAttestation() public {
         // No attestation yet: setUp's victim swap pushed the price above its anchor, so buying more token0
         // (oneForZero) imbalances and pays the stale fallback.
-        assertEq(_beforeSwapFee(false), 3000 | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+        assertEq(_beforeSwapFee(false), STALE_LP_FEE | LPFeeLibrary.OVERRIDE_FEE_FLAG);
 
         (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
         vm.expectEmit(address(hook));
         emit EntropyRebateHook.EntropyAttested(0, a.mpsCommitmentHash, a.timestamp);
         hook.postAttestation(a, sig);
-        assertEq(_beforeSwapFee(), 10_000 | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+        assertEq(_beforeSwapFee(), CRASH_LP_FEE | LPFeeLibrary.OVERRIDE_FEE_FLAG);
 
         // Replays and older attestations cannot roll the price back.
         vm.expectRevert(EntropyRebateHook.InvalidAttestation.selector);
@@ -256,9 +261,9 @@ contract EntropyRebateHookTest is Test, Deployers {
         hook.postAttestation(a, sig);
 
         vm.warp(block.timestamp + hook.ATTESTATION_MAX_AGE_SEC());
-        assertEq(_beforeSwapFee(), 10_000 | LPFeeLibrary.OVERRIDE_FEE_FLAG); // exactly max age is still fresh
+        assertEq(_beforeSwapFee(), CRASH_LP_FEE | LPFeeLibrary.OVERRIDE_FEE_FLAG); // exactly max age is still fresh
         vm.warp(block.timestamp + 1);
-        assertEq(_beforeSwapFee(), 3000 | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+        assertEq(_beforeSwapFee(), STALE_LP_FEE | LPFeeLibrary.OVERRIDE_FEE_FLAG);
 
         vm.expectRevert(EntropyRebateHook.NotPoolManager.selector);
         hook.beforeSwap(address(this), entryKey, SwapParams(true, -1, MIN_PRICE_LIMIT), "");
@@ -280,8 +285,8 @@ contract EntropyRebateHookTest is Test, Deployers {
         hook.postAttestation(a, sig);
         uint24 flag = LPFeeLibrary.OVERRIDE_FEE_FLAG;
         // First swap after the attestation anchors the pool at its current price; at the anchor both ways imbalance.
-        assertEq(_beforeSwapFee(true), 10_000 | flag);
-        assertEq(_beforeSwapFee(false), 10_000 | flag);
+        assertEq(_beforeSwapFee(true), CRASH_LP_FEE | flag);
+        assertEq(_beforeSwapFee(false), CRASH_LP_FEE | flag);
         (uint160 anchorPrice, uint64 anchoredAt) = hook.anchors(entryKey.toId());
         (uint160 price,,,) = manager.getSlot0(entryKey.toId());
         assertEq(anchorPrice, price);
@@ -289,18 +294,18 @@ contract EntropyRebateHookTest is Test, Deployers {
 
         // A dump of token0 pushes the price below the anchor: more selling imbalances, buying back rebalances.
         swap(entryKey, true, -1e16, "");
-        assertEq(_beforeSwapFee(true), 10_000 | flag);
+        assertEq(_beforeSwapFee(true), CRASH_LP_FEE | flag);
         assertEq(_beforeSwapFee(false), 200 | flag);
 
         // Stale: rebalancing still pays 200, imbalancing the 3,000 fallback.
         vm.warp(block.timestamp + hook.ATTESTATION_MAX_AGE_SEC() + 1);
         assertEq(_beforeSwapFee(false), 200 | flag);
-        assertEq(_beforeSwapFee(true), 3000 | flag);
+        assertEq(_beforeSwapFee(true), STALE_LP_FEE | flag);
 
         // A new attestation re-anchors at the next swap, at the current price.
         (a, sig) = _attest(0, block.timestamp, qpuKey);
         hook.postAttestation(a, sig);
-        assertEq(_beforeSwapFee(false), 10_000 | flag);
+        assertEq(_beforeSwapFee(false), CRASH_LP_FEE | flag);
     }
 
     function _feeWith(bytes memory hookData) internal returns (uint24 fee) {
@@ -325,13 +330,13 @@ contract EntropyRebateHookTest is Test, Deployers {
         bytes32 mps = keccak256("mps-pass");
         uint32 agentId = _validated(mps, vm.addr(qpuKey), true);
 
-        assertEq(_feeWith(""), 10_000);
-        assertEq(_feeWith(abi.encode(agentId, mps)), 5000);
+        assertEq(_feeWith(""), CRASH_LP_FEE);
+        assertEq(_feeWith(abi.encode(agentId, mps)), PRIME_CRASH_LP_FEE);
         assertTrue(hook.isPrimeHookData(abi.encode(agentId, mps)));
 
         // Once the qpu's answer is older than the max age, the discount is gone (here the attestation is stale too).
         vm.warp(block.timestamp + hook.ATTESTATION_MAX_AGE_SEC() + 1);
-        assertEq(_feeWith(abi.encode(agentId, mps)), 3000);
+        assertEq(_feeWith(abi.encode(agentId, mps)), STALE_LP_FEE);
     }
 
     function test_HookData_ForgedOrMalformedPaysFullAndNeverReverts() public {
@@ -355,7 +360,7 @@ contract EntropyRebateHookTest is Test, Deployers {
         ];
         for (uint256 i; i < forged.length; ++i) {
             assertFalse(hook.isPrimeHookData(forged[i]));
-            assertEq(_feeWith(forged[i]), 10_000);
+            assertEq(_feeWith(forged[i]), CRASH_LP_FEE);
         }
     }
 
@@ -419,6 +424,88 @@ contract EntropyRebateHookTest is Test, Deployers {
         }
     }
 
+    function _claims(Currency c) internal view returns (uint256) {
+        return manager.balanceOf(address(hook), uint256(uint160(Currency.unwrap(c))));
+    }
+
+    /// Sums IlReserveChanged over `logs`: [accrued0, accrued1, paid0, paid1].
+    function _reserveFlows(Vm.Log[] memory logs) internal pure returns (uint256[4] memory f) {
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].topics[0] != EntropyRebateHook.IlReserveChanged.selector) continue;
+            (uint256 a0, uint256 a1, uint256 p0, uint256 p1) =
+                abi.decode(logs[i].data, (uint256, uint256, uint256, uint256));
+            f[0] += a0;
+            f[1] += a1;
+            f[2] += p0;
+            f[3] += p1;
+        }
+    }
+
+    function test_IlReserve_AccruesSurgeAndTopsUpWithdrawingLps() public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        hook.postAttestation(a, sig);
+        // setUp's victim swap ran with no attestation, so the 3,000-pip fallback already put token0 in the reserve.
+        uint256 start0 = hook.ilReserve(entryKey.toId())[0];
+        assertGt(start0, 0);
+        swap(entryKey, true, -1e15, ""); // imbalancing at S = 0: 475 pips of the token1 output
+        uint256[2] memory r = hook.ilReserve(entryKey.toId());
+        assertGt(r[1], 0);
+        assertEq(r[0], start0);
+        assertEq(_claims(currency1), r[1]);
+
+        // A calm market pays no top-up: same removal, compared against the crash one.
+        uint256 snapshot = vm.snapshotState();
+        (a, sig) = _attest(hook.LN_4_WAD(), block.timestamp + 1, qpuKey);
+        vm.warp(block.timestamp + 1);
+        hook.postAttestation(a, sig);
+        uint256 calmBefore = currency1.balanceOfSelf();
+        modifyLiquidityRouter.modifyLiquidity(entryKey, ModifyLiquidityParams(-6000, 6000, -5e17, 0), "");
+        uint256 calmOut = currency1.balanceOfSelf() - calmBefore;
+        assertEq(hook.ilReserve(entryKey.toId())[1], r[1]);
+        vm.revertToState(snapshot);
+
+        // Crash: removing half the liquidity takes half the reserve (pro-rata over in-range + removed).
+        uint256 crashBefore = currency1.balanceOfSelf();
+        modifyLiquidityRouter.modifyLiquidity(entryKey, ModifyLiquidityParams(-6000, 6000, -5e17, 0), "");
+        uint256 paid = r[1] * 5e17 / 1e18;
+        assertEq(currency1.balanceOfSelf() - crashBefore, calmOut + paid);
+        assertEq(hook.ilReserve(entryKey.toId())[1], r[1] - paid);
+        assertEq(_claims(currency1), r[1] - paid);
+    }
+
+    function test_IlReserve_NothingAccruesOnCalmOrRebalancingSwaps() public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) =
+            _attest(hook.LN_4_WAD(), block.timestamp, qpuKey);
+        hook.postAttestation(a, sig);
+        uint256[2] memory start = hook.ilReserve(entryKey.toId());
+        swap(entryKey, true, -1e15, ""); // calm: 500 pips, no surge
+        swap(entryKey, false, -1e14, ""); // rebalancing: 200 pips
+        uint256[2] memory r = hook.ilReserve(entryKey.toId());
+        assertEq(abi.encode(r), abi.encode(start));
+    }
+
+    /// Invariant: everything the reserve took equals what it paid out plus what it still holds, per currency.
+    function testFuzz_IlReserve_InEqualsOutPlusBalance(uint256 seed, uint256 removeFraction) public {
+        (EntropyRebateHook.EntropyAttestation memory a, bytes memory sig) = _attest(0, block.timestamp, qpuKey);
+        hook.postAttestation(a, sig);
+        uint256[2] memory start = hook.ilReserve(entryKey.toId()); // setUp's victim swap
+        vm.recordLogs();
+        for (uint256 i; i < 6; ++i) {
+            uint256 size = bound(uint256(keccak256(abi.encode(seed, i))), 1e12, 1e16);
+            swap(entryKey, (seed >> i) & 1 == 1, -int256(size), "");
+        }
+        int256 removed = int256(bound(removeFraction, 1, 9e17));
+        modifyLiquidityRouter.modifyLiquidity(entryKey, ModifyLiquidityParams(-6000, 6000, -removed, 0), "");
+        swap(entryKey, seed & 1 == 0, -1e14, "");
+
+        uint256[4] memory f = _reserveFlows(vm.getRecordedLogs());
+        uint256[2] memory r = hook.ilReserve(entryKey.toId());
+        assertEq(start[0] + f[0], f[2] + r[0]);
+        assertEq(start[1] + f[1], f[3] + r[1]);
+        assertEq(_claims(currency0), r[0]);
+        assertEq(_claims(currency1), r[1]);
+    }
+
     function testFuzz_SwapFee_ReserveNeverExceedsTheSurge(uint256 entropyWad, bool fresh, bool rebalancing, bool prime)
         public
         view
@@ -462,7 +549,8 @@ contract EntropyRebateHookTest is Test, Deployers {
         vm.expectRevert(EntropyRebateHook.HookNotImplemented.selector);
         hook.beforeInitialize(address(this), entryKey, SQRT_PRICE_1_1);
         Hooks.Permissions memory p = hook.getHookPermissions();
-        assertTrue(p.beforeSwap && p.afterSwap);
+        assertTrue(p.beforeSwap && p.afterSwap && p.afterSwapReturnDelta);
+        assertTrue(p.afterRemoveLiquidity && p.afterRemoveLiquidityReturnDelta);
         assertFalse(p.beforeInitialize || p.beforeAddLiquidity || p.beforeDonate);
     }
 }
