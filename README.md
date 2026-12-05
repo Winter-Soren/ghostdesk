@@ -43,12 +43,13 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 
 ## Live Deployments
 
-> *Synced from `packages/shared/deployments.json` (written by `Deploy.s.sol`). Base Sepolia contracts (hook v2.1, decision 011) deployed Dec 5 2026 from block 67,727,600; the v2 set (hook `0xF3D207F3b03273b9DC02508DE2eFF5fFb30F01c5`) and v1 set (hook `0xeEa5aFeFf70C8775d19394126dFBB14B3e250080`) are superseded; qpuSigner `0x508A14a4b124De71986bA5C20bCE9d9b81026654`. Testnet only.*
+> *Synced from `packages/shared/deployments.json` (written by `Deploy.s.sol`). Base Sepolia contracts (hook v2.1, decision 011) deployed Dec 5 2026 from block 67,727,600; the v2 set (hook `0xF3D207F3b03273b9DC02508DE2eFF5fFb30F01c5`) and v1 set (hook `0xeEa5aFeFf70C8775d19394126dFBB14B3e250080`) are superseded; qpuSigner `0x508A14a4b124De71986bA5C20bCE9d9b81026654`. The backrun route was opened Dec 6 2026 by `Pools.s.sol`: a dynamic-fee pool on the hook (entry, 4 USDC) and a hookless 0.05% pool (exit, 6 USDC), both pairing USDC with the mock route token below; their pool keys are `deployments.json` `evm.pools`. Testnet only.*
 
 | Component | Network | Address / ID | Explorer |
 | :--- | :--- | :--- | :--- |
 | `EntropyRebateHook` | Base Sepolia | `0xcA2F45f103d12CCF69F59a35A5D620936dc989c5` | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0xcA2F45f103d12CCF69F59a35A5D620936dc989c5) |
 | `QAgentMerkleVault` | Base Sepolia | `0x96228dde8681DC31928C259DCF407EdE6ade3631` | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0x96228dde8681DC31928C259DCF407EdE6ade3631) |
+| Backrun route token (`GDRT`, mock, 6 decimals) | Base Sepolia | `0xEFF619dcAa9b9ba208E67b2ed06f3ce70E66e063` | [Blockscout](https://base-sepolia.blockscout.com/address/0xEFF619dcAa9b9ba208E67b2ed06f3ce70E66e063) |
 | `ERC8004Registries` | Base Sepolia | `0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5` | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5) |
 | Parent Namespace | Ethereum Sepolia (ENSv2) | `ghostdesk.eth` → CEO, expires 2027-12-05 | [ENS app](https://sepolia.app.ens.domains/ghostdesk.eth) |
 | Fleet `UserRegistry` (subnames) | Ethereum Sepolia (ENSv2) | `0xc22f0B524C3600f8773A7eb0a485b7Fe6455B9CB` | [Etherscan](https://sepolia.etherscan.io/address/0xc22f0B524C3600f8773A7eb0a485b7Fe6455B9CB) |
@@ -119,11 +120,12 @@ pnpm --filter @ghostdesk/hedera-economy smoke:hedera    # one $0.005 x402 call +
 pnpm --filter @ghostdesk/ceo-daemon start               # the daemon on CEO_DAEMON_PORT: x402 gateway, control API, epoch loop, /health, /ws; state in data/state.db
 pnpm --filter @ghostdesk/ens-fleet ens:setup            # once per ENS_CHAIN_ID: fleet registry + resolver, register ENS_PARENT_DOMAIN (Sepolia: CEO needs Sepolia ETH)
 (cd packages/contracts && set -a && . ../../.env && set +a && forge script script/Deploy.s.sol --rpc-url "$EVM_RPC_URL" --broadcast)  # loads the root .env; writes packages/shared/deployments.json
+(cd packages/contracts && set -a && . ../../.env && set +a && forge script script/Pools.s.sol --rpc-url "$EVM_RPC_URL" --broadcast)  # once, after Deploy: the backrun pools (10 of the CEO's USDC); writes evm.pools
 ```
 
 `HEDERA_NETWORK=testnet` with the testnet mirror and facilitator URLs is the safe default for rehearsals. Runtime state (encrypted worker keys, genomes, credit history, loans) lives in SQLite at `GHOSTDESK_DB_PATH` (default `data/state.db`, gitignored); the daemon creates it on first boot.
 
-The daemon's control API: `POST /api/genesis/register-root` (`{ samples: <base64 camera frames> }`, once per firm), `POST /api/agents/spawn` (an `AgentGenome`), `POST /api/chaos/whale-swap`, `POST /api/chaos/clone-attack` (`{ agentId? }`), and `GET /.well-known/agent.json` (the A2A card with the live fleet). It is unauthenticated for the testnet demo; the fleet cap, one genesis per firm and a one-epoch cooldown on each chaos route bound it. Until `deployments.json` `evm.pools` names the Base Sepolia backrun pools, a worker's trade stops with `NO_BACKRUN_ROUTE`, so the whale swap moves the QPU market and runs the RFQ but no backrun lands on chain.
+The daemon's control API: `POST /api/genesis/register-root` (`{ samples: <base64 camera frames> }`, once per firm), `POST /api/agents/spawn` (an `AgentGenome`), `POST /api/chaos/whale-swap`, `POST /api/chaos/clone-attack` (`{ agentId? }`), and `GET /.well-known/agent.json` (the A2A card with the live fleet). It is unauthenticated for the testnet demo; the fleet cap, one genesis per firm and a one-epoch cooldown on each chaos route bound it. The whale swap moves the QPU market and runs the RFQ but does not swap on chain. Worker backruns trade the `evm.pools` route: `Pools.s.sol`'s victim dump opened its first price gap, and once backruns close it, further ones revert with `NoBackrunProfit` until someone dumps into the entry pool again.
 
 ---
 

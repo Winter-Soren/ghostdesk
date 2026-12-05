@@ -97,6 +97,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M2.16 | Audit fix: IL top-ups only for positions added before the current attestation epoch (no flash add/remove drain); new `beforeAddLiquidity` flag | Web3 | M2.13 | ✅ |
 | M2.17 | Audit decision: salted validation `requestHash` and owner-filtered peer discovery for the daemon ([decision 011](docs/decisions/011-hook-audit-fixes.md)) | Docs | M2.13 | ✅ |
 | M2.18 | Redeploy hook v2.1 (re-mine for the new flag) on Base Sepolia; update `deployments.json`, README, `FEEDBACK.md`, gas snapshot | Web3 | M2.14–M2.17 | ✅ |
+| M2.19 | `Pools.s.sol`: the Base Sepolia backrun route (route token, entry pool on the hook, hookless exit pool, victim dump) written to `deployments.json` `evm.pools`. *A 1 USDC backrun is profitable at entropy 0.* | Web3 | M2.18 | ✅ |
 
 ## M3: metabolic core + Hedera economy · Web2 + Web3 (Hedera Mainnet) · needs M2
 

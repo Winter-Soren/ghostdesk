@@ -13,7 +13,22 @@
       "QAgentMerkleVault": "0x96228dde8681DC31928C259DCF407EdE6ade3631",
       "EntropyRebateHook": "0xcA2F45f103d12CCF69F59a35A5D620936dc989c5"
     },
-    "pools": null
+    "pools": {
+      "entry": {
+        "currency0": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "currency1": "0xEFF619dcAa9b9ba208E67b2ed06f3ce70E66e063",
+        "fee": 8388608,
+        "tickSpacing": 60,
+        "hooks": "0xcA2F45f103d12CCF69F59a35A5D620936dc989c5"
+      },
+      "exit": {
+        "currency0": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "currency1": "0xEFF619dcAa9b9ba208E67b2ed06f3ce70E66e063",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    }
   },
   "hedera": {
     "mainnet": {
