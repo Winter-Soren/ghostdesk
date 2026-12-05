@@ -275,7 +275,8 @@ export const X402_ROUTES = {
 
 /** x402 route prices in USDC base units (6 decimals). */
 export const X402_PRICE_USDC6 = {
-  LLM_FAST: 1_000n,
+  /** Above the upstream's own price per FAST call (decision 012: Telnyx charges $0.002), so /llm never runs at a loss. */
+  LLM_FAST: 2_500n,
   LLM_FRONTIER: 8_000n,
   ENTROPY_COLLAPSE: 5_000n,
   HEARTBEAT: 500n,
@@ -286,6 +287,26 @@ export const X402_PRICE_USDC6 = {
   SIGNAL_MAX: 15_000n,
   /** A seller in AUSTERITY prices its signal here. */
   SIGNAL_AUSTERITY: 12_000n,
+} as const;
+
+/**
+ * How each role behaves inside the one parametric WorkerRuntime (AGENTS.md §3.2): data, not classes.
+ * `trades`: proposes backruns each epoch. `calmOnly`: never trades into a pre-crash alert.
+ * `minCoherenceGap`: trades only when H − S (nats) is at least this, i.e. off-diagonal coherence to snipe.
+ */
+export const ROLE_TRAITS = {
+  BACKRUN: { trades: true, calmOnly: false, minCoherenceGap: 0 },
+  LENDER: { trades: false, calmOnly: false, minCoherenceGap: 0 },
+  SIGNAL_SELLER: { trades: false, calmOnly: false, minCoherenceGap: 0 },
+  CALM_MM: { trades: true, calmOnly: true, minCoherenceGap: 0 },
+  COHERENCE_SNIPER: { trades: true, calmOnly: false, minCoherenceGap: 0.1 },
+  HIGH_BETA: { trades: true, calmOnly: false, minCoherenceGap: 0 },
+} as const;
+
+/** Worker economics for Stage-1 proposals. */
+export const WORKER = {
+  /** Expected backrun profit as a share of spend, before the LP rebate: the ROI gate's E[ΔΠ]. */
+  EXPECTED_EDGE_BPS: 150,
 } as const;
 
 export const STRATEGY_ROLES = [

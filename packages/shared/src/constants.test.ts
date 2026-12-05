@@ -11,6 +11,8 @@ import {
   POCP,
   QUANTUM,
   REBATE,
+  ROLE_TRAITS,
+  STRATEGY_ROLES,
   CONTAGION,
   SYSTEM_ONE,
   SURVIVAL,
@@ -127,6 +129,13 @@ describe("metabolic constants (decision 007)", () => {
   it("pins the PoCP deadline and the Ghost Gas fee range", () => {
     expect(POCP.DEADLINE_MS).toBe(500);
     expect([GHOST_GAS.CREDIT_FEE_MIN_USDC6, GHOST_GAS.CREDIT_FEE_MAX_USDC6]).toEqual([1_000n, 10_000n]);
+  });
+});
+
+describe("worker roles", () => {
+  it("gives every role a trait row, and keeps lenders and sellers off the trading path", () => {
+    expect(Object.keys(ROLE_TRAITS).sort()).toEqual([...STRATEGY_ROLES].sort());
+    expect([ROLE_TRAITS.LENDER.trades, ROLE_TRAITS.SIGNAL_SELLER.trades]).toEqual([false, false]);
   });
 });
 
