@@ -299,7 +299,12 @@ export const DeploymentsConfig = z.object({
       EntropyRebateHook: MaybeAddress,
     }),
     /** The backrun route (written by script/Pools.s.sol): USDC and one token in a shallow pool on our hook (entry) and a deep hookless pool (exit). */
-    pools: z.object({ entry: PoolKey, exit: PoolKey }).nullable(),
+    pools: z.object({
+      entry: PoolKey,
+      exit: PoolKey,
+      /** v4-core's PoolSwapTest router the whale-shock chaos route dumps route tokens through. */
+      swapRouter: Address,
+    }).nullable(),
   }),
   /** One entry per Hedera network; HEDERA_NETWORK picks which one runs, so switching never edits this file. */
   hedera: z.object({ mainnet: HederaDeployment, testnet: HederaDeployment }),

@@ -27,7 +27,8 @@
         "fee": 500,
         "tickSpacing": 10,
         "hooks": "0x0000000000000000000000000000000000000000"
-      }
+      },
+      "swapRouter": "0x5B5F458f8e0ee1Bc911dFc1CE1500b025788Cdd8"
     }
   },
   "hedera": {
