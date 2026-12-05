@@ -23,8 +23,6 @@ export async function provisionSubname(
   if (owner && owner.toLowerCase() !== ceo.toLowerCase()) throw new Error(`ens-fleet: ${name} is held by ${owner}, not the CEO`);
   if (!owner) txHashes.push(await port.registerSubname(label));
 
-  // shortcut: a load-balanced RPC lagging a block behind our last write can rewrite unchanged keys (same values, one
-  // extra tx); pin reads to the write's block if gas ever matters.
   const current = await port.readTexts(name, Object.keys(records));
   const changed = Object.fromEntries(Object.entries(records).filter(([k, v]) => current[k] !== v));
   const written = Object.keys(changed);

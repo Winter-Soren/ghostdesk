@@ -31,6 +31,11 @@ export class FakeEns implements EnsPort {
     return this.tx();
   }
 
+  async unregisterSubname(label: string): Promise<Hex> {
+    if (!this.owners.delete(label)) throw new Error(`fake ens: ${label} is not registered`);
+    return this.tx();
+  }
+
   private tx(): Hex {
     this.txCount += 1;
     return `0x${this.txCount.toString(16).padStart(64, "0")}`;

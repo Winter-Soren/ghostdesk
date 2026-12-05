@@ -229,6 +229,14 @@ export const ENS_RECORDS = {
 export const ENS = {
   /** Rent the CEO pays for the parent name on each (re)registration. */
   PARENT_REGISTRATION_SEC: 365 * 24 * 3600,
+  /** ENSv2 records carry no TTL: the peer firewall re-reads `agent-status` / `credit-score` after this (decision 014 §5). */
+  FIREWALL_TTL_MS: 5_000,
+} as const;
+
+/** ERC-8004 agent registration file (the identity's tokenURI). */
+export const ERC8004 = {
+  REGISTRATION_TYPE: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  SERVICE_VERSION: "v1",
 } as const;
 
 export const CEO = {
