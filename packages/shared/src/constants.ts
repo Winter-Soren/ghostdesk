@@ -114,6 +114,8 @@ export const CREDIT = {
   MITOSIS_TIER: "AAA",
   /** An agent that broke its committed MPS risk bounds is capped here, however profitable. */
   MPS_VIOLATION_TIER_CAP: "B",
+  /** Simple interest: outstanding · aprBps · seconds / (BPS · APR_YEAR_SEC) (decision 010). */
+  APR_YEAR_SEC: 31_536_000,
   /** score = clamp(MIN + (MAX − MIN) · Σ weight · factor); every factor is 0..1, 1 best. Weights sum to 1. */
   WEIGHTS: {
     profit: 0.35,
@@ -122,6 +124,12 @@ export const CREDIT = {
     mpsAdherence: 0.1,
     risk: 0.1,
   },
+} as const;
+
+/** A borrower default spreading to its lender, scaled by writtenOff / the lender's own line, capped at 1 (decision 010). */
+export const CONTAGION = {
+  LENDER_SCORE_DIP_MAX: 60,
+  SPREAD_TIGHTENING_BPS_MAX: 500,
 } as const;
 
 /** An agent's lifecycle state, mirrored in its ENS `agent-status` record. */
