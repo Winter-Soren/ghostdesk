@@ -28,7 +28,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | **M0** | `packages/shared`: frozen types, constants, mock core; spec v2 migration | Web2 | — | ✅ |
 | **M1** | `crates/quantum-core` + `packages/quantum-core`: density matrix, MPS, photon, WOTS+, qpuSigner | Web2 (pure math, no chain) | M0 | ✅ |
 | **M2** | `packages/contracts`: registries, WOTS+ vault, entropy hook, deploy | Web3 (Base Sepolia) | M1 | ✅ v2.1 deployed |
-| **M3** | `packages/metabolic-core` (credit, survival, firewall, System-1) + `packages/hedera-economy` (accounts, HCS, x402, payouts, schedules) | Web2 + Web3 (Hedera Mainnet) | M2 | 🟨 code done (M3.1–M3.17); M3.18 live run pending, M3.19 optional |
+| **M3** | `packages/metabolic-core` (credit, survival, firewall, System-1) + `packages/hedera-economy` (accounts, HCS, x402, payouts, schedules) | Web2 + Web3 (Hedera Mainnet) | M2 | 🟨 code done (M3.1–M3.17, M3.20); M3.18 live run pending (testnet rehearsal first), M3.19 optional |
 | **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` | Web3 (ENS) + Web2 | M3 | 🟨 web terminal ✅ |
 | **M5** | end-to-end demo, public deploy, external x402, submission | Web2 + Web3 | M4 | ⬜ |
 
@@ -122,8 +122,9 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M3.15 | `createX402GatewayRouter`: payment middleware (no payment, no work) + `/heartbeat` + `/gas-sponsor` | Web2+3 | M3.1, M3.11, M3.12 | ✅ |
 | M3.16 | `/entropy-collapse` (qpuSigner attestation) + `/:label/signal` with the Lüders ΔS = 0 refund and seller credit penalty → [decision 013](docs/decisions/013-luders-refund-sla.md) | Web2+3 | M3.15, M3.3, M1.6 | ✅ |
 | M3.17 | `/llm` (per M3.1's key decision) + `/pocp-challenge` | Web2+3 | M3.15, M3.8, M3.9 | ✅ |
-| M3.18 | Live Hedera Mainnet smoke: one real $0.005 x402 call + its HCS receipt on HashScan; README HCS topic row. Script ready (`smoke:mainnet`); the live run needs a funded CEO Hedera account | Web3 | M3.16 | 🟨 |
+| M3.18 | Live Hedera Mainnet smoke: one real $0.005 x402 call + its HCS receipt on HashScan; README HCS topic row. Script ready (`smoke:hedera`); the live run needs a funded CEO Hedera account | Web3 | M3.16 | 🟨 |
 | M3.19 | *Optional:* Laya System-1 adapter via a `laya-serve` sidecar; temperature fitted on our synthetic regimes; enabled only if measured CPU latency fits the RFQ window | Web2 | M3.8 | ⬜ |
+| M3.20 | Hedera network profiles: `deployments.json` keeps mainnet and testnet USDC + ledger topic side by side, `HEDERA_NETWORK` alone picks one (web: `NEXT_PUBLIC_HEDERA_NETWORK`); `hedera:setup` associates the CEO with USDC and prints balances; `smoke:hedera` runs on either network | Web3 | M3.18 | ✅ |
 
 ## M4: ENS fleet, CEO daemon, web terminal · Web3 (ENS on Sepolia) + Web2 · needs M3
 

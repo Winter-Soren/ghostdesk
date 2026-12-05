@@ -18,7 +18,7 @@ export {
   type SignalSeller,
 } from "./gateway";
 export { gasCreditUsdc6, HederaGhostGas, type SponsoredResult, type SponsoredTransfer } from "./ghost-gas";
-export { createHieroPort, mirrorTxId, parsePrivateKey, tinybarToUsd } from "./hiero";
+export { associateCeoWithUsdc, createHieroPort, mirrorTxId, parsePrivateKey, tinybarToUsd } from "./hiero";
 export { MemoryJournal, type Journal } from "./journal";
 export { createX402SystemTwo, LlmTier, SystemTwoInput, type SystemTwo, type X402LlmConfig } from "./llm";
 export { encodeLedgerMessage, ensureLedgerTopic, publishLedgerMessage, readLedger, type LedgerEntry, type LedgerPage } from "./ledger";

@@ -11,6 +11,7 @@ import {
   Status,
   StatusError,
   Timestamp,
+  TokenAssociateTransaction,
   TopicCreateTransaction,
   TopicMessageSubmitTransaction,
   TransactionId,
@@ -57,12 +58,32 @@ export function mirrorTxId(txId: string): string {
   return `${account}-${time.replace(".", "-")}`;
 }
 
-export function createHieroPort(config: HederaConfig, mirror: MirrorClient): HederaPort {
-  const ceoKey = parsePrivateKey(config.ceoPrivateKey);
-  const client = Client.forName(config.network)
-    .setOperator(config.ceoAccountId, ceoKey)
+/** A client for the configured network with the CEO as operator, so the CEO pays every fee. */
+function ceoClient(config: HederaConfig): Client {
+  return Client.forName(config.network)
+    .setOperator(config.ceoAccountId, parsePrivateKey(config.ceoPrivateKey))
     .setRequestTimeout(REQUEST_TIMEOUT_MS)
     .setMaxAttempts(MAX_ATTEMPTS);
+}
+
+/** One-time account setup: lets the CEO hold the network's USDC. Safe to repeat; an existing association is kept. */
+export async function associateCeoWithUsdc(config: HederaConfig): Promise<"ASSOCIATED" | "ALREADY_ASSOCIATED"> {
+  const client = ceoClient(config);
+  try {
+    const response = await new TokenAssociateTransaction().setAccountId(config.ceoAccountId).setTokenIds([config.usdcTokenId]).execute(client);
+    await response.getReceipt(client);
+    return "ASSOCIATED";
+  } catch (error) {
+    const status = error instanceof StatusError ? error.status.toString() : null;
+    if (status === Status.TokenAlreadyAssociatedToAccount.toString()) return "ALREADY_ASSOCIATED";
+    throw error;
+  } finally {
+    client.close();
+  }
+}
+
+export function createHieroPort(config: HederaConfig, mirror: MirrorClient): HederaPort {
+  const client = ceoClient(config);
 
   return {
     ceoAccountId: config.ceoAccountId,
@@ -177,7 +198,7 @@ export function createHieroPort(config: HederaConfig, mirror: MirrorClient): Hed
     },
 
     async createTopic(memo) {
-      const response = await new TopicCreateTransaction().setTopicMemo(memo).setSubmitKey(ceoKey.publicKey).execute(client);
+      const response = await new TopicCreateTransaction().setTopicMemo(memo).setSubmitKey(parsePrivateKey(config.ceoPrivateKey).publicKey).execute(client);
       const receipt = await response.getReceipt(client);
       if (!receipt.topicId) throw new Error(`hedera: topic create ${response.transactionId.toString()} returned no topic id`);
       return { topicId: receipt.topicId.toString() };

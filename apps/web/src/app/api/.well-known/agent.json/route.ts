@@ -1,12 +1,12 @@
 // ENSIP-26 A2A discovery card for ceo.ghostdesk.eth, served at /.well-known/agent.json
 // (rewritten in next.config.ts). Every address comes from deployments.json.
 import { BUDGET, PROJECT, REBATE, STRATEGY_ROLES, X402_ROUTES, deployments } from "@ghostdesk/shared";
-import { CEO_API_URL } from "@/lib/env";
+import { CEO_API_URL, HEDERA_NETWORK, hederaDeployment } from "@/lib/env";
 
 export const dynamic = "force-static";
 
 export function GET() {
-  const { evm, hedera } = deployments;
+  const { evm } = deployments;
   return Response.json({
     name: `ceo.${PROJECT.ENS_PARENT}`,
     description: "The self-policing financial operating system that funds, scores, and protects autonomous AI trading agents.",
@@ -22,7 +22,7 @@ export function GET() {
       { id: "heartbeat", name: "Worker heartbeat", description: "Paid liveness tick; a missed heartbeat lowers the worker's credit score.", endpoint: `${CEO_API_URL}${X402_ROUTES.HEARTBEAT}` },
       { id: "signal", name: "Worker signals", description: `Per-worker signal feed; roles: ${STRATEGY_ROLES.join(", ")}.`, endpoint: `${CEO_API_URL}${X402_ROUTES.SIGNAL}` },
     ],
-    payments: { protocol: "x402", network: `hedera-${hedera.network}`, asset: "USDC", hcsTopicId: hedera.hcsTopicId },
+    payments: { protocol: "x402", network: `hedera-${HEDERA_NETWORK}`, asset: "USDC", hcsTopicId: hederaDeployment.hcsTopicId },
     limits: { maxConcurrentWorkers: BUDGET.MAX_CONCURRENT_WORKERS, performancePayoutCapUsd: BUDGET.PERFORMANCE_PAYOUT_CAP_USD },
     evm: { chainId: evm.chainId, qpuSigner: evm.qpuSigner, contracts: evm.contracts },
   });

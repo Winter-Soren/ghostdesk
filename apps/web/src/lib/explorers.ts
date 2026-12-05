@@ -1,5 +1,6 @@
-// Explorer links for the chain and Hedera network named in deployments.json.
+// Explorer links for the chain in deployments.json and the Hedera network NEXT_PUBLIC_HEDERA_NETWORK names.
 import { deployments } from "@ghostdesk/shared";
+import { HEDERA_NETWORK } from "./env";
 
 const EVM_EXPLORERS: Record<number, { name: string; url: string }> = {
   84532: { name: "BaseScan", url: "https://sepolia.basescan.org" },
@@ -8,7 +9,7 @@ const EVM_EXPLORERS: Record<number, { name: string; url: string }> = {
 };
 
 const evm = EVM_EXPLORERS[deployments.evm.chainId];
-const hashscan = `https://hashscan.io/${deployments.hedera.network}`;
+const hashscan = `https://hashscan.io/${HEDERA_NETWORK}`;
 
 export const evmExplorerName = evm?.name ?? `chain ${deployments.evm.chainId}`;
 export const evmAddressUrl = (address: string) => (evm ? `${evm.url}/address/${address}` : undefined);

@@ -3,6 +3,7 @@ import { deployments } from "@ghostdesk/shared";
 import { ScrollText } from "lucide-react";
 import { Panel } from "@/components/ui/Panel";
 import { Pill } from "@/components/ui/Pill";
+import { hederaDeployment } from "@/lib/env";
 import { evmAddressUrl, evmExplorerName, evmTxUrl, hashscanTxUrl } from "@/lib/explorers";
 import { clock, usd } from "@/lib/format";
 import { hubName, type TapeKind, type TapeRow } from "@/lib/projection";
@@ -49,7 +50,7 @@ export function HcsWallStreetTape({ className = "" }: { className?: string }) {
   const agents = useGhostDeskStore((s) => s.agents);
   const live = useGhostDeskStore((s) => s.transport === "DAEMON");
   const name = (id: number | undefined) => (id === undefined ? "firm" : (agents[id]?.ensName ?? hubName(id) ?? `#${id}`));
-  const topic = deployments.hedera.hcsTopicId;
+  const topic = hederaDeployment.hcsTopicId;
 
   return (
     <Panel

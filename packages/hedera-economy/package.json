@@ -9,7 +9,8 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "smoke:mainnet": "tsx --env-file=../../.env scripts/smoke-mainnet.ts"
+    "hedera:setup": "tsx --env-file=../../.env scripts/setup-hedera.ts",
+    "smoke:hedera": "tsx --env-file=../../.env scripts/smoke-hedera.ts"
   },
   "dependencies": {
     "@ghostdesk/shared": "workspace:*",

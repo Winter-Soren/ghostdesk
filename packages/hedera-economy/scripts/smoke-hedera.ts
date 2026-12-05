@@ -1,8 +1,8 @@
-// M3.18 live smoke: one real $0.005 x402 call on Hedera mainnet, and its HCS receipt.
+// M3.18 live smoke: one real $0.005 x402 call on the Hedera network HEDERA_NETWORK names, and its HCS receipt.
 // A fresh worker account (seeded by the CEO with exactly the price) pays /entropy-collapse through Blocky402. The
 // gateway settles first, the real wasm core collapses a calm market state and the qpuSigner attests it, and the
 // payment is logged as X402_PAYMENT on the ledger topic, then read back from the mirror node.
-// Run from the repo root: pnpm --filter @ghostdesk/hedera-economy smoke:mainnet (needs .env, see README).
+// Run from the repo root: pnpm --filter @ghostdesk/hedera-economy smoke:hedera (needs .env and hedera:setup, see README).
 import type { AddressInfo } from "node:net";
 import { basisProjector, deployments, requireContract, X402_PRICE_USDC6, X402_ROUTES, type MarketState } from "@ghostdesk/shared";
 import { loadQuantumCore } from "@ghostdesk/quantum-core";
@@ -50,10 +50,11 @@ const journal = new MemoryJournal();
 const nowSec = () => Math.floor(Date.now() / 1000);
 const hashscan = (kind: "transaction" | "topic" | "account", id: string) => `https://hashscan.io/${config.network}/${kind}/${id}`;
 
-const topicId = await ensureLedgerTopic(port, journal, deployments.hedera.hcsTopicId);
+const topicId = await ensureLedgerTopic(port, journal, config.hcsTopicId);
 const ctx: LedgerContext = { port, journal, topicId, clockSec: nowSec };
 const { lastSequence: before } = await readLedger(mirror, topicId, 0);
 console.log(`ledger topic ${topicId}  ${hashscan("topic", topicId)}`);
+if (!config.hcsTopicId) console.log(`new topic: record it as hedera.${config.network}.hcsTopicId in packages/shared/deployments.json`);
 
 const core = await loadQuantumCore();
 const qpuSigner = createQpuSigner(core, {

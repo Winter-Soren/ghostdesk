@@ -244,6 +244,14 @@ export type WsEvent = z.infer<typeof WsEvent>;
 
 // ── DeploymentsConfig: shape of packages/shared/deployments.json ──
 const MaybeAddress = Address.nullable();
+export const HederaNetwork = z.enum(["mainnet", "testnet"]);
+export type HederaNetwork = z.infer<typeof HederaNetwork>;
+const HederaDeployment = z.object({
+  /** Circle USDC on that network (decision 012): mainnet 0.0.456858, testnet 0.0.429274. */
+  usdcTokenId: HederaEntityId,
+  hcsTopicId: HederaEntityId.nullable(),
+});
+
 export const DeploymentsConfig = z.object({
   version: z.literal(1),
   evm: z.object({
@@ -262,11 +270,7 @@ export const DeploymentsConfig = z.object({
       EntropyRebateHook: MaybeAddress,
     }),
   }),
-  hedera: z.object({
-    network: z.enum(["mainnet", "testnet"]),
-    /** Circle USDC on that network (decision 012): mainnet 0.0.456858, testnet 0.0.429274. */
-    usdcTokenId: HederaEntityId,
-    hcsTopicId: HederaEntityId.nullable(),
-  }),
+  /** One entry per Hedera network; HEDERA_NETWORK picks which one runs, so switching never edits this file. */
+  hedera: z.object({ mainnet: HederaDeployment, testnet: HederaDeployment }),
 });
 export type DeploymentsConfig = z.infer<typeof DeploymentsConfig>;
