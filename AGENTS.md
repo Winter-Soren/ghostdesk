@@ -4,7 +4,7 @@ Read this file before your first commit, and again whenever it changes. If a rul
 
 **Project:** ghost-desk (`*.ghostdesk.eth`), an autonomous agentic prime brokerage, credit bureau and quantum risk OS. A CEO agent hires, pays, scores, lends to and fires worker agents. Payments go over Hedera x402, identity is ENS subnames + ERC-8004, settlement is a Uniswap v4 entropy-gated rebate hook, and post-quantum WOTS+ vaults stop cloned agents.
 **Event:** ETHGlobal Agentic Markets, Dec 3–10 2026, **Classic "From Scratch" track** (Hedera, ENS, Uniswap Foundation, Top 10). Every line is written in this repo during the event. Never copy code from earlier repos, including our own (`ethglobalmumbai`).
-**Plan and status:** [`TASKS.md`](TASKS.md) · **Public status:** [`README.md`](README.md) · **Decisions:** [`docs/decisions/`](docs/decisions/).
+**Plan and status:** [`TASKS.md`](TASKS.md) · **Overview, deployments, quickstart:** [`README.md`](README.md) · **Decisions:** [`docs/decisions/`](docs/decisions/).
 **Read in this order:** this file (rules) → [`ENGINEERING.md`](ENGINEERING.md) (what good code looks like here) → your task in `TASKS.md`. `CLAUDE.md` loads both for Claude Code; Codex and Cursor read this file directly.
 
 ---
@@ -87,7 +87,7 @@ To change any of these, change the owner's implementation and its vector or test
 
 - Lane branches are long-lived and rebased on `main` daily. Optional topic branches use a hyphen (`dev2/contracts-hook-miner`), because git cannot hold both `a/b` and `a/b/c`.
 - M0 (bootstrap) lands directly on `main`. After M0, open **one PR per task ID** to `main`, merged with a **merge commit, not squash**.
-- Before a PR: `git fetch && git rebase origin/main`, run §6, and touch only your lane's paths plus your own `TASKS.md` section and the README rows (§7).
+- Before a PR: `git fetch && git rebase origin/main`, run §6, and touch only your lane's paths plus your own `TASKS.md` section and any README deployment or quickstart lines (§7).
 
 ---
 
@@ -115,7 +115,7 @@ Scopes: `shared`, `quantum-core`, `contracts`, `hedera`, `metabolic`, `ens`, `ce
 ## Commit Protocol Prompt
 
 > **Commit Protocol Prompt (run before every commit, human or AI):**
-> "Look at the working tree (`git status`, `git diff`). Split it into the smallest commits that each stand on their own: one coherent unit with its tests, in layer order (scaffold → primitive + tests → wiring → script → docs/evidence). For each commit: (1) stage only its files; (2) run the §6 gates for the touched languages and confirm they pass on that commit alone; (3) run the Craft Review Prompt from `ENGINEERING.md` on the staged diff; (4) write the message as `<type>(<scope>): <imperative lowercase summary>` (≤ 72 chars, no period), with a body that says why, plus `Task: <ID>` and `Verified: <command and result>`; (5) commit under the developer's own git identity, with no AI co-author trailer or attribution line; (6) update `README.md` in the same commit if status, scripts or deployments changed. Never commit failing code, never use `--no-verify`, never force-push `main`. Push only when the developer says to."
+> "Look at the working tree (`git status`, `git diff`). Split it into the smallest commits that each stand on their own: one coherent unit with its tests, in layer order (scaffold → primitive + tests → wiring → script → docs/evidence). For each commit: (1) stage only its files; (2) run the §6 gates for the touched languages and confirm they pass on that commit alone; (3) run the Craft Review Prompt from `ENGINEERING.md` on the staged diff; (4) write the message as `<type>(<scope>): <imperative lowercase summary>` (≤ 72 chars, no period), with a body that says why, plus `Task: <ID>` and `Verified: <command and result>`; (5) commit under the developer's own git identity, with no AI co-author trailer or attribution line; (6) update `README.md` in the same commit if scripts or deployments changed. Never commit failing code, never use `--no-verify`, never force-push `main`. Push only when the developer says to."
 
 ---
 
@@ -144,14 +144,14 @@ pnpm verify:hygiene
 
 ## 7. Mandatory Living-README Protocol
 
-Every time anyone (developer or agent) finishes a milestone, merges a PR, or deploys a contract, **`README.md` must be updated in the same commit** before pushing. A PR whose diff changes status, scripts or deployments without a matching README diff is rejected.
+Every time anyone (developer or agent) merges a PR that changes scripts or deployments, **`README.md` must be updated in the same commit** before pushing. A PR whose diff changes scripts or deployments without a matching README diff is rejected.
 
-The full milestone plan lives in [`TASKS.md`](TASKS.md): every task with its status, domain (Web2/Web3) and dependencies. `README.md` keeps one summary row per phase, with its verification evidence, and links to `TASKS.md`. Flip the task in `TASKS.md` in the same commit that lands it.
+Progress lives only in [`TASKS.md`](TASKS.md): every task with its status, domain (Web2/Web3) and dependencies. `README.md` carries no milestone tracker. Flip the task in `TASKS.md` in the same commit that lands it, and put its verification evidence in the commit's `Verified:` line.
 
 ## README Sync Prompt
 
 > **README Sync Prompt (Run After Every Milestone / PR):**
-> "Inspect `git diff --stat HEAD~1`, `packages/shared/deployments.json`, and the latest passing test outputs (`cargo test`, `forge test`, `pnpm test`). Update `README.md` to: (1) flip the finished task in `TASKS.md` to ✅ and, when a phase changes status, its row in the Live Build & Milestone Tracker, with exact test counts / benchmark timings, (2) sync any newly deployed contract addresses, HCS Topic IDs, or explorer links into the Live Deployments table, (3) update Quickstart commands if scripts changed, and (4) keep `README.md` concise with zero stale `TBD` entries for completed modules."
+> "Inspect `git diff --stat HEAD~1`, `packages/shared/deployments.json`, and the latest passing test outputs (`cargo test`, `forge test`, `pnpm test`). Then: (1) flip the finished task in `TASKS.md` to ✅, (2) sync any newly deployed contract addresses, HCS Topic IDs, or explorer links into `README.md`'s Live Deployments table, (3) update Quickstart commands if scripts changed, and (4) keep `README.md` concise with zero stale `TBD` entries for completed modules."
 
 ---
 

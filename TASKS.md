@@ -2,7 +2,7 @@
 
 Rules: [`AGENTS.md`](AGENTS.md). Spec: [decision 007](docs/decisions/007-project-log-spec-v2.md) (project-log spec v2, 14 added features). Submission deadline: **Dec 10 2026**.
 
-This file is the full milestone plan; [`README.md`](README.md) keeps a one-row-per-phase summary that links here. Flip a task's status in the same PR that lands it, and the README phase row in that same commit when the phase's status changes (AGENTS.md §7). Task IDs are permanent: commit bodies cite them (`Task: M2.4`), so a done ID is never renumbered.
+This file is the full milestone plan and the only progress tracker; [`README.md`](README.md) has none (AGENTS.md §7). Flip a task's status in the same PR that lands it. Task IDs are permanent: commit bodies cite them (`Task: M2.4`), so a done ID is never renumbered.
 
 **Legend**
 
