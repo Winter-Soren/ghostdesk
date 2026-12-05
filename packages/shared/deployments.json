@@ -16,6 +16,7 @@
   },
   "hedera": {
     "network": "mainnet",
+    "usdcTokenId": "0.0.456858",
     "hcsTopicId": null
   }
 }

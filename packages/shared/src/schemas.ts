@@ -254,6 +254,8 @@ export const DeploymentsConfig = z.object({
   }),
   hedera: z.object({
     network: z.enum(["mainnet", "testnet"]),
+    /** Circle USDC on that network (decision 012): mainnet 0.0.456858, testnet 0.0.429274. */
+    usdcTokenId: HederaEntityId,
     hcsTopicId: HederaEntityId.nullable(),
   }),
 });

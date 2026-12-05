@@ -10,6 +10,11 @@ describe("deployments", () => {
     else expect(() => requireContract("EntropyRebateHook")).toThrow(/not deployed/);
   });
 
+  it("rejects a deployments file without the Hedera USDC token id", () => {
+    const { usdcTokenId: _, ...hedera } = deployments.hedera;
+    expect(DeploymentsConfig.safeParse({ ...deployments, hedera }).success).toBe(false);
+  });
+
   it("rejects a deployments file without the external v4 and USDC addresses", () => {
     const { external: _, ...evm } = deployments.evm;
     expect(DeploymentsConfig.safeParse({ ...deployments, evm }).success).toBe(false);
