@@ -14,7 +14,7 @@ import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
 import {StateLibrary} from "v4-core/libraries/StateLibrary.sol";
 import {TickMath} from "v4-core/libraries/TickMath.sol";
-import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
+import {BalanceDelta, BalanceDeltaLibrary, toBalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/types/BeforeSwapDelta.sol";
 import {Currency} from "v4-core/types/Currency.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/types/PoolId.sol";
@@ -24,7 +24,8 @@ import {ERC8004Registries} from "./ERC8004Registries.sol";
 import {IEntropyBackrun} from "./interfaces/IEntropyBackrun.sol";
 
 /// @dev The hook address's low 14 bits must equal exactly these permission flags; tests and Deploy.s.sol mine to it.
-uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG;
+uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG | Hooks.AFTER_SWAP_RETURNS_DELTA_FLAG
+    | Hooks.AFTER_REMOVE_LIQUIDITY_FLAG | Hooks.AFTER_REMOVE_LIQUIDITY_RETURNS_DELTA_FLAG;
 
 /// @title EntropyRebateHook
 /// @notice Uniswap v4 hook that prices swaps and splits backrun profit by market entropy S(ρ):
@@ -33,6 +34,8 @@ uint160 constant HOOK_FLAGS = Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG;
 ///   a swap whose `hookData` names an agent and an MPS commitment the qpuSigner validated recently pays half;
 /// - `afterSwap` sizes the backrun that would bring the pool back to its anchor (closed form, `backrun.rs`) and
 ///   emits `BackrunSized`; agents execute it through the vault, never inside the swapper's transaction;
+/// - the IL insurance reserve takes 5% of each surge fee as ERC-6909 claims in `afterSwap` and tops up LPs who
+///   remove liquidity while S(ρ) < ½ ln 4 in `afterRemoveLiquidity` (decision 009 §4);
 /// - `executeEntropyBackrun` (vault-only, so WOTS+-authorized agents only) runs a two-pool backrun and donates
 ///   80% → 95% of its profit to the entry pool's LPs as S falls, paying the rest back to the agent.
 /// Entropy comes from qpuSigner's EIP-712 `EntropyAttestation`; a stale or invalid one means S = ln 4 (base fee and
@@ -83,6 +86,12 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     /// @notice Share of the surge fee (above BASE_FEE_PIPS) that the IL insurance reserve takes.
     uint256 public constant IL_RESERVE_BPS = 500;
     uint256 public constant ATTESTATION_MAX_AGE_SEC = 300;
+    /// @notice LPs who remove liquidity while the fresh entropy is below this get an IL reserve top-up (½ ln 4).
+    uint256 public constant IL_TOPUP_BELOW_ENTROPY_WAD = LN_4_WAD / 2;
+    /// @notice v4 fees are in pips: millionths of the amount.
+    uint256 public constant PIPS_DENOMINATOR = 1e6;
+    /// @dev Transient slot carrying this swap's IL reserve pips from beforeSwap to afterSwap.
+    bytes32 private constant IL_RESERVE_PIPS_SLOT = keccak256("ghostdesk.EntropyRebateHook.ilReservePips");
 
     bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
         "EntropyAttestation(uint256 entropyWad,uint256 relativeEntWad,uint8 toxicityScore,bytes32 mpsCommitmentHash,uint64 timestamp)"
@@ -108,6 +117,8 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     }
 
     mapping(PoolId => Anchor) public anchors;
+    /// @notice IL reserve per pool, [currency0, currency1], held by this hook as PoolManager ERC-6909 claims.
+    mapping(PoolId => uint256[2]) internal _ilReserve;
 
     event EntropyAttested(uint256 entropyWad, bytes32 mpsCommitmentHash, uint64 timestamp);
     /// @notice The clearing desk pays the agent's Hedera performance payout from this (AGENTS.md §2.2).
@@ -121,6 +132,8 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         uint256 entropyWad
     );
 
+    /// @notice The IL reserve changed: `accrued` came in from a swap's surge fee, `paid` went out to a withdrawing LP.
+    event IlReserveChanged(PoolId indexed poolId, uint256 accrued0, uint256 accrued1, uint256 paid0, uint256 paid1);
     /// @notice An outside swap left the pool off its anchor; agents may backrun this much through the vault.
     event BackrunSized(PoolId indexed poolId, bool zeroForOne, uint256 amount0, uint256 amount1, uint256 grossProfit);
 
@@ -155,6 +168,14 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
     function getHookPermissions() public pure returns (Hooks.Permissions memory p) {
         p.beforeSwap = true;
         p.afterSwap = true;
+        p.afterSwapReturnDelta = true;
+        p.afterRemoveLiquidity = true;
+        p.afterRemoveLiquidityReturnDelta = true;
+    }
+
+    /// @notice A pool's IL reserve, [currency0, currency1] base units.
+    function ilReserve(PoolId id) external view returns (uint256[2] memory) {
+        return _ilReserve[id];
     }
 
     // ── Fee math: integer, truncating, in Rust `hook_fees` order ──
@@ -368,9 +389,17 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         returns (bytes4, BeforeSwapDelta, uint24)
     {
         bool rebalancing = _isRebalancing(key.toId(), params.zeroForOne);
-        (uint256 fee,) = swapFeePips(hasFreshAttestation(), latestEntropyWad, rebalancing, isPrimeHookData(hookData));
+        (uint256 fee, uint256 reservePips) =
+            swapFeePips(hasFreshAttestation(), latestEntropyWad, rebalancing, isPrimeHookData(hookData));
+        bytes32 slot = IL_RESERVE_PIPS_SLOT;
+        assembly ("memory-safe") {
+            tstore(slot, reservePips)
+        }
+        // LPs get the fee minus the reserve's share; afterSwap takes that share.
         return (
-            IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, uint24(fee) | LPFeeLibrary.OVERRIDE_FEE_FLAG
+            IHooks.beforeSwap.selector,
+            BeforeSwapDeltaLibrary.ZERO_DELTA,
+            uint24(fee - reservePips) | LPFeeLibrary.OVERRIDE_FEE_FLAG
         );
     }
 
@@ -421,24 +450,79 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
         revert HookNotImplemented();
     }
 
+    /// @notice While the fresh entropy is below ½ ln 4, pays the withdrawing LP a pro-rata share of the IL reserve.
     function afterRemoveLiquidity(
         address,
-        PoolKey calldata,
-        ModifyLiquidityParams calldata,
+        PoolKey calldata key,
+        ModifyLiquidityParams calldata params,
         BalanceDelta,
         BalanceDelta,
         bytes calldata
-    ) external pure returns (bytes4, BalanceDelta) {
-        revert HookNotImplemented();
+    ) external onlyPoolManager returns (bytes4, BalanceDelta) {
+        if (!hasFreshAttestation() || latestEntropyWad >= IL_TOPUP_BELOW_ENTROPY_WAD || params.liquidityDelta >= 0) {
+            return (IHooks.afterRemoveLiquidity.selector, BalanceDeltaLibrary.ZERO_DELTA);
+        }
+        PoolId id = key.toId();
+        uint256 removed = uint256(-params.liquidityDelta);
+        // shortcut: pro-rata over in-range liquidity (after removal) plus what was removed; an out-of-range position
+        // is weighed against in-range liquidity too. Track per-position liquidity if LPs start gaming the range.
+        uint256 pool = poolManager.getLiquidity(id) + removed;
+        uint256[2] storage reserve = _ilReserve[id];
+        uint256 paid0 = reserve[0] * removed / pool;
+        uint256 paid1 = reserve[1] * removed / pool;
+        if (paid0 != 0) _payFromReserve(reserve, 0, key.currency0, paid0);
+        if (paid1 != 0) _payFromReserve(reserve, 1, key.currency1, paid1);
+        if (paid0 != 0 || paid1 != 0) emit IlReserveChanged(id, 0, 0, paid0, paid1);
+        // Negative: we give these amounts to the LP; burning our claims credits us the same.
+        return (IHooks.afterRemoveLiquidity.selector, toBalanceDelta(-int128(int256(paid0)), -int128(int256(paid1))));
     }
 
-    /// @notice Sizes the backrun back to the pool's anchor and emits it; gas is netted off-chain, so G = 0 here.
-    function afterSwap(address, PoolKey calldata key, SwapParams calldata, BalanceDelta, bytes calldata)
+    function _payFromReserve(uint256[2] storage reserve, uint256 i, Currency currency, uint256 amount) private {
+        reserve[i] -= amount;
+        poolManager.burn(address(this), currency.toId(), amount);
+    }
+
+    /// @notice Takes the IL reserve's share of the swap, then sizes the backrun back to the pool's anchor and emits
+    /// it; gas is netted off-chain, so G = 0 here.
+    function afterSwap(address, PoolKey calldata key, SwapParams calldata params, BalanceDelta delta, bytes calldata)
         external
         onlyPoolManager
         returns (bytes4, int128)
     {
+        int128 reserveTaken = _accrueIlReserve(key, params, delta);
+        _emitBackrunSize(key.toId());
+        return (IHooks.afterSwap.selector, reserveTaken);
+    }
+
+    /// @dev shortcut: the reserve is taken in pips of the unspecified (here: output for exact-input) amount, which is
+    /// the input's value at the pool price minus slippage; take it on the specified side with a beforeSwap delta if
+    /// that gap ever matters.
+    function _accrueIlReserve(PoolKey calldata key, SwapParams calldata params, BalanceDelta delta)
+        private
+        returns (int128)
+    {
+        uint256 reservePips;
+        bytes32 slot = IL_RESERVE_PIPS_SLOT;
+        assembly ("memory-safe") {
+            reservePips := tload(slot)
+            tstore(slot, 0)
+        }
+        if (reservePips == 0) return 0;
+        bool unspecifiedIs1 = (params.amountSpecified < 0) == params.zeroForOne;
+        int128 unspecified = unspecifiedIs1 ? delta.amount1() : delta.amount0();
+        uint256 amount = (unspecified < 0 ? uint256(int256(-unspecified)) : uint256(int256(unspecified))) * reservePips
+            / PIPS_DENOMINATOR;
+        if (amount == 0) return 0;
         PoolId id = key.toId();
+        Currency currency = unspecifiedIs1 ? key.currency1 : key.currency0;
+        // Our positive return delta is owed to us; minting claims settles it inside the PoolManager.
+        poolManager.mint(address(this), currency.toId(), amount);
+        _ilReserve[id][unspecifiedIs1 ? 1 : 0] += amount;
+        emit IlReserveChanged(id, unspecifiedIs1 ? 0 : amount, unspecifiedIs1 ? amount : 0, 0, 0);
+        return int128(int256(amount));
+    }
+
+    function _emitBackrunSize(PoolId id) private {
         uint160 anchor = anchors[id].sqrtPriceX96; // beforeSwap of this same swap set it
         (uint160 price,,,) = poolManager.getSlot0(id);
         uint128 liquidity = poolManager.getLiquidity(id);
@@ -447,7 +531,6 @@ contract EntropyRebateHook is IHooks, IUnlockCallback, IEntropyBackrun, EIP712, 
             BackrunPlan memory p = backrunPlan(liquidity, _x96ToWad(price), _x96ToWad(anchor), 0, entropyWad);
             if (p.grossProfit != 0) emit BackrunSized(id, p.zeroForOne, p.amount0, p.amount1, p.grossProfit);
         }
-        return (IHooks.afterSwap.selector, 0);
     }
 
     /// @dev Q64.96 √price → wad √price, truncating.
