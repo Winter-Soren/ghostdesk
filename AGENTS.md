@@ -42,6 +42,7 @@ ghost-desk/
 | WOTS+ sign/verify, policy leaves, Merkle proofs | `crates/quantum-core/src/wots.rs` | `packages/shared/wots-test-vector.json` → `WotsVerifier.sol` and the wasm build |
 | qpuSigner key + EIP-712 `EntropyAttestation` domain | `packages/quantum-core/src/qpu-signer.ts` | `packages/quantum-core/qpu-attestation-test-vector.json` → `EntropyRebateHook.sol` |
 | Hook fees from `entropyWad`: rebate bps (8000 → 9500), dynamic + prime fee pips ([decision 004](docs/decisions/004-quantum-core-final-surface.md)) | `crates/quantum-core/src/density.rs` (`hook_fees`) | `packages/shared/entropy-test-vector.json` → `EntropyRebateHook.sol` |
+| `afterSwap` backrun sizing Δx\*, Δy\*, Π\* and the α(S) LP split | `crates/quantum-core/src/backrun.rs` | `packages/shared/backrun-test-vector.json` → `EntropyRebateHook.sol` |
 | Credit score, ROI gate, survival modes | `packages/metabolic-core` | unit tests |
 | Constants (WOTS params, tiers, budget, bps…) | `packages/shared/src/constants.ts` | Rust/Solidity tests assert the same values |
 | Cross-module shapes | `packages/shared/src/schemas.ts` (Zod) | `z.infer` types only, never hand-copied interfaces |

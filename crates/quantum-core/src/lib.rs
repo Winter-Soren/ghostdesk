@@ -3,6 +3,7 @@
 //! Every public function takes and returns plain numbers and byte arrays, so the
 //! `wasm` bindings (browser and Node, see `src/wasm.rs`) stay thin wrappers.
 
+pub mod backrun;
 pub mod density;
 pub mod mps;
 pub mod photon;
