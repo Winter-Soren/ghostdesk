@@ -24,8 +24,18 @@ export interface UsdcTransfer {
   memo: string;
 }
 
-export type TxStatus = { ok: true } | { ok: false; result: string };
-export type SubmitOutcome = "EXECUTED" | "DUPLICATE" | "EXPIRED";
+/** `entityId`: what the transaction created (a schedule id, say), from the mirror node's `entity_id`. */
+export type TxStatus = { ok: true; entityId: string | null } | { ok: false; result: string };
+/** EXECUTED carries the created entity, if any, from the receipt. */
+export type SubmitOutcome = { kind: "EXECUTED"; entityId: string | null } | { kind: "DUPLICATE" } | { kind: "EXPIRED" };
+
+/** A USDC transfer the network runs by itself at `executeAtSec` (HIP-423, wait for expiry), CEO as payer. */
+export interface ScheduledUsdcTransfer extends UsdcTransfer {
+  executeAtSec: number;
+}
+
+/** How a schedule ended. FAILED covers a failed execution, a deleted schedule and one that never executed. */
+export type ScheduleOutcome = { state: "PENDING" } | { state: "EXECUTED"; txId: string } | { state: "FAILED"; result: string };
 
 export interface HederaPort {
   readonly ceoAccountId: string;
@@ -46,6 +56,9 @@ export interface HederaPort {
   usdcBalance(accountId: string): Promise<bigint>;
   /** What the CEO paid for a transaction, from the mirror node; null while it is unknown there. */
   transactionFeeUsd(txId: string): Promise<number | null>;
+  /** EXECUTED's entityId is the schedule id. The signers' signatures go onto the schedule with the create. */
+  scheduleUsdcTransfer(s: ScheduledUsdcTransfer): Promise<SubmitOutcome>;
+  scheduleOutcome(scheduleId: string, nowSec: number): Promise<ScheduleOutcome>;
   /** A new HCS topic that only the CEO key may submit to. */
   createTopic(memo: string): Promise<{ topicId: string }>;
   submitMessage(topicId: string, message: Uint8Array): Promise<{ txId: string; sequenceNumber: number }>;

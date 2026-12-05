@@ -2,12 +2,15 @@
 import { HEDERA, type Hex } from "@ghostdesk/shared";
 import {
   AccountCreateTransaction,
+  AccountId,
   Client,
   Hbar,
   PrivateKey,
   PublicKey,
+  ScheduleCreateTransaction,
   Status,
   StatusError,
+  Timestamp,
   TopicCreateTransaction,
   TopicMessageSubmitTransaction,
   TransactionId,
@@ -15,7 +18,7 @@ import {
 } from "@hiero-ledger/sdk";
 import type { HederaConfig } from "./config";
 import type { MirrorClient } from "./mirror";
-import type { HederaPort } from "./port";
+import type { HederaPort, SubmitOutcome } from "./port";
 import { Secret } from "./secret";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -25,6 +28,14 @@ const MAX_ATTEMPTS = 5;
 export function parsePrivateKey(key: Secret): PrivateKey {
   const text = key.reveal().replace(/^0x/, "");
   return text.startsWith("30") ? PrivateKey.fromStringDer(text) : PrivateKey.fromStringECDSA(text);
+}
+
+/** A resubmitted id the network already has (DUPLICATE) or can no longer accept (EXPIRED); anything else throws. */
+function duplicateOrExpired(error: unknown): SubmitOutcome {
+  const status = error instanceof StatusError ? error.status.toString() : null;
+  if (status === Status.DuplicateTransaction.toString()) return { kind: "DUPLICATE" };
+  if (status === Status.TransactionExpired.toString()) return { kind: "EXPIRED" };
+  throw error;
 }
 
 interface ExchangeRateBody {
@@ -97,22 +108,19 @@ export function createHieroPort(config: HederaConfig, mirror: MirrorClient): Hed
       try {
         const response = await tx.execute(client);
         await response.getReceipt(client); // throws on anything but SUCCESS
-        return "EXECUTED";
+        return { kind: "EXECUTED", entityId: null };
       } catch (error) {
-        const status = error instanceof StatusError ? error.status.toString() : null;
-        if (status === Status.DuplicateTransaction.toString()) return "DUPLICATE";
-        if (status === Status.TransactionExpired.toString()) return "EXPIRED";
-        throw error;
+        return duplicateOrExpired(error);
       }
     },
 
     async transactionStatus(txId) {
       const body = (await mirror.getJson(`/api/v1/transactions/${mirrorTxId(txId)}`)) as {
-        transactions?: { result: string; scheduled: boolean }[];
+        transactions?: { result: string; scheduled: boolean; entity_id?: string | null }[];
       } | null;
       const tx = body?.transactions?.find((t) => !t.scheduled);
       if (!tx) return null;
-      return tx.result === "SUCCESS" ? { ok: true } : { ok: false, result: tx.result };
+      return tx.result === "SUCCESS" ? { ok: true, entityId: tx.entity_id ?? null } : { ok: false, result: tx.result };
     },
 
     async transactionFeeUsd(txId) {
@@ -124,6 +132,48 @@ export function createHieroPort(config: HederaConfig, mirror: MirrorClient): Hed
       const rate = (await mirror.getJson("/api/v1/network/exchangerate")) as ExchangeRateBody | null;
       if (!rate) throw new Error("mirror: no HBAR exchange rate");
       return tinybarToUsd(tx.charged_tx_fee, rate.current_rate);
+    },
+
+    async scheduleUsdcTransfer(t) {
+      const inner = new TransferTransaction()
+        .addTokenTransfer(config.usdcTokenId, t.from, -t.amountUsdc6)
+        .addTokenTransfer(config.usdcTokenId, t.to, t.amountUsdc6);
+      const tx = new ScheduleCreateTransaction()
+        .setTransactionId(TransactionId.fromString(t.txId))
+        .setScheduledTransaction(inner)
+        .setPayerAccountId(AccountId.fromString(config.ceoAccountId))
+        .setExpirationTime(Timestamp.fromDate(new Date(t.executeAtSec * 1000)))
+        .setWaitForExpiry(true)
+        .setScheduleMemo(t.memo)
+        .freezeWith(client);
+      for (const signer of t.signers) await tx.sign(parsePrivateKey(signer));
+      try {
+        const response = await tx.execute(client);
+        const receipt = await response.getReceipt(client);
+        return { kind: "EXECUTED", entityId: receipt.scheduleId?.toString() ?? null };
+      } catch (error) {
+        return duplicateOrExpired(error);
+      }
+    },
+
+    async scheduleOutcome(scheduleId, nowSec) {
+      const schedule = (await mirror.getJson(`/api/v1/schedules/${scheduleId}`)) as {
+        executed_timestamp: string | null;
+        expiration_time: string | null;
+        deleted: boolean;
+      } | null;
+      if (!schedule) throw new Error(`mirror: unknown schedule ${scheduleId}`);
+      if (schedule.deleted) return { state: "FAILED", result: "SCHEDULE_DELETED" };
+      if (schedule.executed_timestamp) {
+        const body = (await mirror.getJson(`/api/v1/transactions?timestamp=${schedule.executed_timestamp}`)) as {
+          transactions?: { result: string; transaction_id: string }[];
+        } | null;
+        const tx = body?.transactions?.[0];
+        if (!tx) return { state: "PENDING" }; // executed, but the mirror node has not indexed the transaction yet
+        return tx.result === "SUCCESS" ? { state: "EXECUTED", txId: tx.transaction_id } : { state: "FAILED", result: tx.result };
+      }
+      const expiresAt = Number(schedule.expiration_time ?? Number.POSITIVE_INFINITY);
+      return nowSec > expiresAt + HEDERA.SCHEDULE_SETTLE_GRACE_SEC ? { state: "FAILED", result: "NEVER_EXECUTED" } : { state: "PENDING" };
     },
 
     async createTopic(memo) {

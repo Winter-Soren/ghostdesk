@@ -1,6 +1,6 @@
 // In-memory HederaPort for tests: enforces the rules the network would (signatures, balances, alias uniqueness).
 import type { Hex } from "@ghostdesk/shared";
-import type { HederaPort, SubmitOutcome, TxStatus, UsdcTransfer, WorkerKey } from "./port";
+import type { HederaPort, ScheduledUsdcTransfer, ScheduleOutcome, SubmitOutcome, TxStatus, UsdcTransfer, WorkerKey } from "./port";
 import { Secret } from "./secret";
 
 interface FakeAccount {
@@ -13,7 +13,7 @@ export class FakeHedera implements HederaPort {
   readonly ceoAccountId = "0.0.2";
   readonly accounts: Map<string, FakeAccount>;
   /** Every transaction that reached consensus, in order. */
-  readonly txs: { kind: "CREATE" | "TRANSFER"; txId: string; detail: string }[] = [];
+  readonly txs: { kind: "CREATE" | "TRANSFER" | "SCHEDULE"; txId: string; detail: string }[] = [];
   #nextKey = 1;
   #nextAccount = 1001;
   #nextTx = 0;
@@ -59,9 +59,9 @@ export class FakeHedera implements HederaPort {
   readonly expired = new Set<string>();
 
   async transferUsdc(t: UsdcTransfer): Promise<SubmitOutcome> {
-    if (this.statuses.has(t.txId)) return "DUPLICATE";
-    if (this.expired.has(t.txId)) return "EXPIRED";
-    let status: TxStatus = { ok: true };
+    if (this.statuses.has(t.txId)) return { kind: "DUPLICATE" };
+    if (this.expired.has(t.txId)) return { kind: "EXPIRED" };
+    let status: TxStatus = { ok: true, entityId: null };
     try {
       this.#applyTransfer(t);
     } catch (error) {
@@ -71,7 +71,7 @@ export class FakeHedera implements HederaPort {
     this.txs.push({ kind: "TRANSFER", txId: t.txId, detail: `${t.from}->${t.to}:${t.amountUsdc6}:${t.memo}` });
     if (!status.ok) throw new Error(`fake hedera: ${status.result}`);
     this.#maybeCrash("transferUsdc");
-    return "EXECUTED";
+    return { kind: "EXECUTED", entityId: null };
   }
 
   async transactionStatus(txId: string) {
@@ -96,6 +96,37 @@ export class FakeHedera implements HederaPort {
 
   async transactionFeeUsd(txId: string) {
     return this.statuses.get(txId) && !this.mirrorLagging ? this.feeUsd : null;
+  }
+
+  readonly schedules = new Map<string, { transfer: ScheduledUsdcTransfer; outcome: ScheduleOutcome }>();
+
+  async scheduleUsdcTransfer(t: ScheduledUsdcTransfer): Promise<SubmitOutcome> {
+    if (this.statuses.has(t.txId)) return { kind: "DUPLICATE" };
+    const scheduleId = `0.0.${this.#nextAccount++}`;
+    this.schedules.set(scheduleId, { transfer: t, outcome: { state: "PENDING" } });
+    this.statuses.set(t.txId, { ok: true, entityId: scheduleId });
+    this.txs.push({ kind: "SCHEDULE", txId: t.txId, detail: scheduleId });
+    this.#maybeCrash("scheduleUsdcTransfer");
+    return { kind: "EXECUTED", entityId: scheduleId };
+  }
+
+  /** The network reaching `nowSec`: every due schedule executes once, succeeding or failing like a transfer. */
+  advanceTo(nowSec: number) {
+    for (const s of this.schedules.values()) {
+      if (s.outcome.state !== "PENDING" || s.transfer.executeAtSec > nowSec) continue;
+      try {
+        this.#applyTransfer(s.transfer);
+        s.outcome = { state: "EXECUTED", txId: `${s.transfer.txId}?scheduled` };
+      } catch (error) {
+        s.outcome = { state: "FAILED", result: String(error).replace(/^Error: fake hedera: /, "") };
+      }
+    }
+  }
+
+  async scheduleOutcome(scheduleId: string, _nowSec: number) {
+    const s = this.schedules.get(scheduleId);
+    if (!s) throw new Error(`fake hedera: INVALID_SCHEDULE_ID ${scheduleId}`);
+    return s.outcome;
   }
 
   /** Messages per topic, in consensus order. */

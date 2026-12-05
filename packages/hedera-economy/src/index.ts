@@ -5,8 +5,9 @@ export { gasCreditUsdc6, HederaGhostGas, type SponsoredResult, type SponsoredTra
 export { createHieroPort, mirrorTxId, parsePrivateKey, tinybarToUsd } from "./hiero";
 export { MemoryJournal, type Journal } from "./journal";
 export { encodeLedgerMessage, ensureLedgerTopic, publishLedgerMessage, readLedger, type LedgerEntry, type LedgerPage } from "./ledger";
+export { scheduleRepayment, settleRepayment, type RepaymentLoan, type RepaymentResult } from "./loans";
 export { createMirrorClient, type MirrorClient, type MirrorOptions } from "./mirror";
 export { guillotineSweep, PAYOUT_CAP_USDC6, performancePayout, type LedgerContext, type PayoutRequest, type SweptWorker } from "./payouts";
-export type { HederaPort, SubmitOutcome, TxStatus, UsdcTransfer, WorkerKey } from "./port";
+export type { HederaPort, ScheduledUsdcTransfer, ScheduleOutcome, SubmitOutcome, TxStatus, UsdcTransfer, WorkerKey } from "./port";
 export { Secret } from "./secret";
-export { TransferFailedError, transferOnce, type TransferOnceOptions } from "./transfer-once";
+export { submitOnce, TransferFailedError, transferOnce, type Submitted, type TransferOnceOptions } from "./transfer-once";
