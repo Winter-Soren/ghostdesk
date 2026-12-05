@@ -1,6 +1,6 @@
 import { CREDIT } from "@ghostdesk/shared";
 import { describe, expect, it } from "vitest";
-import { applyDefault, creditScore, creditTerms, isPrime, type CreditFactors } from "./credit";
+import { applyDefault, applyStaleSignal, creditScore, creditTerms, isPrime, type CreditFactors } from "./credit";
 
 const all = (v: number): CreditFactors => ({ profit: v, utilization: v, age: v, mpsAdherence: v, risk: v });
 
@@ -37,6 +37,11 @@ describe("credit bureau", () => {
     const once = applyDefault(CREDIT.INITIAL_SCORE);
     expect([creditTerms(CREDIT.INITIAL_SCORE).tier, creditTerms(once).tier, creditTerms(applyDefault(once)).tier]).toEqual(["B", "C", "D"]);
     expect(applyDefault(CREDIT.MIN_SCORE + 1)).toBe(CREDIT.MIN_SCORE);
+  });
+
+  it("charges a stale signal's seller a smaller penalty, never below 300", () => {
+    expect(applyStaleSignal(CREDIT.INITIAL_SCORE)).toBe(CREDIT.INITIAL_SCORE - CREDIT.STALE_SIGNAL_PENALTY);
+    expect(applyStaleSignal(CREDIT.MIN_SCORE)).toBe(CREDIT.MIN_SCORE);
   });
 
   it("rejects factors outside 0..1 and non-integer scores", () => {

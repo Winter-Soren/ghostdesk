@@ -33,8 +33,9 @@ export function creditTerms(score: number): CreditTerms {
 }
 
 /** A failed scheduled repayment costs DEFAULT_PENALTY points, floored at MIN_SCORE. */
-export function applyDefault(score: number): number {
-  return Math.max(CREDIT.MIN_SCORE, score - CREDIT.DEFAULT_PENALTY);
-}
+export const applyDefault = (score: number): number => Math.max(CREDIT.MIN_SCORE, score - CREDIT.DEFAULT_PENALTY);
+
+/** A refunded stale signal (Lüders ΔS ≈ 0) costs its seller STALE_SIGNAL_PENALTY points, floored at MIN_SCORE. */
+export const applyStaleSignal = (score: number): number => Math.max(CREDIT.MIN_SCORE, score - CREDIT.STALE_SIGNAL_PENALTY);
 
 export const isPrime = (score: number): boolean => (CREDIT.PRIME_TIERS as readonly CreditTier[]).includes(creditTerms(score).tier);
