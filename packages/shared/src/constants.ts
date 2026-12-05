@@ -117,6 +117,9 @@ export const CREDIT = {
   },
 } as const;
 
+/** An agent's lifecycle state, mirrored in its ENS `agent-status` record. */
+export const AGENT_STATUSES = ["ACTIVE", "CLONE_FROZEN", "DEFAULTED", "TERMINATED"] as const;
+
 export const SURVIVAL_MODES = ["APEX_PREDATOR", "HOMEOSTASIS", "AUSTERITY", "HIBERNATION"] as const;
 
 /** Adaptive survival modes by balance / seed, highest first: a ratio at or above `minSeedRatio` enters the mode. */

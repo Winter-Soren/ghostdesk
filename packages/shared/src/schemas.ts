@@ -1,7 +1,7 @@
 // Frozen cross-module contracts (M0). Every package validates at its trust boundary
 // with these schemas and uses the inferred types; never hand-copy an interface.
 import { z } from "zod";
-import { CREDIT, CREDIT_TIERS, MPS_ACTIONS, REBATE, STRATEGY_ROLES, SURVIVAL_MODES, WOTS } from "./constants";
+import { AGENT_STATUSES, CREDIT, CREDIT_TIERS, MPS_ACTIONS, REBATE, STRATEGY_ROLES, SURVIVAL_MODES, WOTS } from "./constants";
 
 // ── Primitives ─────────────────────────────────────────────────
 export const Hex = z.string().regex(/^0x[0-9a-fA-F]*$/, "expected 0x-prefixed hex").transform((s) => s as `0x${string}`);
@@ -19,7 +19,11 @@ export const LeafIndex = z.number().int().min(0).max(WOTS.LEAVES - 1);
 export const StrategyRole = z.enum(STRATEGY_ROLES);
 export const SurvivalMode = z.enum(SURVIVAL_MODES);
 export const CreditTier = z.enum(CREDIT_TIERS);
+export const AgentStatus = z.enum(AGENT_STATUSES);
+export type AgentStatus = z.infer<typeof AgentStatus>;
 const Unit = z.number().min(0).max(1);
+const CreditScore = z.number().int().min(CREDIT.MIN_SCORE).max(CREDIT.MAX_SCORE);
+const Bps = z.number().int().min(0).max(REBATE.BPS_DENOMINATOR);
 
 // ── AgentGenome: the only thing that differs between workers ──
 export const AgentGenome = z.object({
@@ -65,10 +69,55 @@ export const EntropyAttestation = z.object({
 });
 export type EntropyAttestation = z.infer<typeof EntropyAttestation>;
 
+// ── Stage 1 → Stage 2: a brain proposes, the deterministic policy firewall decides ──
+export const TradeAction = z.enum(["BACKRUN", "HEDGE", "PASS"]);
+export const DecisionBrain = z.enum(["SYSTEM_ONE", "SYSTEM_TWO"]);
+/** The checks a TradeProposal must pass before a WOTS+ leaf signs it. */
+export const PolicyCheck = z.enum(["ROI_GATE", "MPS_BOUND", "ENS_STATUS", "LEAF_CAP"]);
+
+/** A System-1 model's typed answer; below its escalation rule the worker pays for System-2 (decision 007 §3). */
+export const SystemOneDecision = z.object({
+  action: TradeAction,
+  /** Calibrated probability that the action wins. */
+  confidence: Unit,
+  sizeBps: Bps,
+});
+export type SystemOneDecision = z.infer<typeof SystemOneDecision>;
+
+/** Stage-1 output: what a worker wants to do, with every number the firewall checks. */
+export const TradeProposal = z.object({
+  agentId: AgentId,
+  brain: DecisionBrain,
+  action: TradeAction,
+  sizeBps: Bps,
+  /** p_win for the ROI gate: p_win · expectedProfit > ROI_GATE_MULTIPLE · cost. */
+  pWin: Unit,
+  spendAmountUsdc: Uint,
+  expectedProfitUsdc: Uint,
+  /** LLM + qpu + gas spent to reach this proposal. */
+  costUsdc: Uint,
+  toxicityScore: z.number().int().min(0).max(100),
+  mpsCommitmentHash: Bytes32,
+  target: Address,
+  leafIndex: LeafIndex,
+});
+export type TradeProposal = z.infer<typeof TradeProposal>;
+
+/** A borrower default spreading to its lender: bad debt, score dip, tighter spreads. */
+export const ContagionEvent = z.object({
+  borrowerAgentId: AgentId,
+  lenderAgentId: AgentId,
+  writtenOffUsdc: Uint,
+  lenderScoreBefore: CreditScore,
+  lenderScoreAfter: CreditScore,
+  spreadTighteningBps: Bps,
+});
+export type ContagionEvent = z.infer<typeof ContagionEvent>;
+
 // ── CreditProfile: 300–850 five-factor bureau record ──
 export const CreditProfile = z.object({
   agentId: AgentId,
-  score: z.number().int().min(CREDIT.MIN_SCORE).max(CREDIT.MAX_SCORE),
+  score: CreditScore,
   tier: CreditTier,
   /** Each factor 0..1, 1 best; weighted by CREDIT.WEIGHTS. */
   factors: z.object({
