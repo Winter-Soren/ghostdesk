@@ -49,9 +49,13 @@ Measured on a local PoolManager (`forge test`; `.gas-snapshot` holds the full ta
    - `afterSwap`'s `int128` applies to the *unspecified* currency, and positive means "owed to the hook".
    - `afterRemoveLiquidity`'s `BalanceDelta` is subtracted from the caller's.
    - Both are right, but neither is stated in `IHooks` NatSpec. Suggestion: one line each there, plus an example that settles with `mint`/`burn`.
-6. **Adding callbacks means a new address.** Going from `beforeSwap` to five flags meant re-mining and redeploying (v1 `0xeEa5…0080`, v2 `0xF3D2…01c5`). This is expected, but worth a warning in the hook tutorials: plan the full flag set before the first testnet deploy.
+6. **Adding callbacks means a new address.** Going from `beforeSwap` to five flags, then to six, meant re-mining and redeploying each time (v1 `0xeEa5…0080`, v2 `0xF3D2…01c5`, v2.1 `0xcA2F…89c5`). This is expected, but worth a warning in the hook tutorials: plan the full flag set before the first testnet deploy.
 7. **v4-periphery has no release tags.** We pinned a commit hash in `foundry.lock`. A tagged release would make audits and reproducible builds simpler.
-8. **The docs URL redirects twice** (`docs.uniswap.org` → `developers.uniswap.org` → an `.mdx` route). Fine in a browser, but awkward for scripts and agents that cite the deployments page.
+8. **Any pro-rata payout in `afterRemoveLiquidity` can be drained with flash liquidity.**
+   - Our v2 IL top-up paid `removed / (pool + removed)` of the reserve. Adding 1000× the pool and removing it inside one `unlock` took about 99.9%, at no cost (found in our own audit, [decision 011](../../docs/decisions/011-hook-audit-fixes.md)).
+   - v2.1 stamps each position key in `beforeAddLiquidity` and pays only positions older than the current epoch.
+   - Suggestion: a "JIT liquidity" warning in the hook docs, next to the return-delta examples, with this stamping pattern.
+9. **The docs URL redirects twice** (`docs.uniswap.org` → `developers.uniswap.org` → an `.mdx` route). Fine in a browser, but awkward for scripts and agents that cite the deployments page.
 
 ## What we'd like next
 
