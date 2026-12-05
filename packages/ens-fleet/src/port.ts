@@ -11,4 +11,6 @@ export interface EnsPort {
   readTexts(name: string, keys: readonly string[]): Promise<Record<string, string>>;
   /** Sets every entry on `name` in one transaction; resolves once mined. */
   writeTexts(name: string, entries: Readonly<Record<string, string>>): Promise<Hex>;
+  /** Burns `<label>` from the fleet's subregistry; resolves once mined. */
+  unregisterSubname(label: string): Promise<Hex>;
 }

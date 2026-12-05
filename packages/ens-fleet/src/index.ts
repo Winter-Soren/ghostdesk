@@ -2,6 +2,9 @@ export { ALL_ROLES, ethRegistrarAbi, factoryAbi, paymentTokenAbi, registryAbi, r
 export { loadEnsConfig, requireFleet, type EnsConfig } from "./config";
 export { evmInteropAddress } from "./erc7930";
 export { FakeEns } from "./fake";
+export { createEnsFirewall, type EnsFirewall, type PeerStanding } from "./firewall";
+export { ensNameInRegistration, registrationUri, verifyAgentLink, type LinkCheck } from "./link";
+export { revokeSubname } from "./revoke";
 export { provisionSubname, type Provisioned } from "./fleet";
 export type { EnsPort } from "./port";
 export { agentRecords, AgentRecordInput, agentRegistrationKey } from "./records";
