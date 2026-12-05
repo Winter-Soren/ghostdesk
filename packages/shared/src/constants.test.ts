@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import vector from "../entropy-test-vector.json" with { type: "json" };
-import { BUDGET, CREDIT, MPS_ACTIONS, MPS_BANDS, QUANTUM, REBATE, WOTS } from "./constants";
+import { BUDGET, CREDIT, GHOST_GAS, METABOLIC, MPS_ACTIONS, MPS_BANDS, POCP, QUANTUM, REBATE, WOTS, X402_PRICE_USDC6, X402_ROUTES } from "./constants";
 
 describe("constants", () => {
   it("pins WOTS+ and budget invariants", () => {
@@ -25,3 +25,40 @@ describe("constants", () => {
   });
 });
 
+describe("metabolic constants (decision 007)", () => {
+  it("pins the ROI gate, fitness, guillotine, mutation and mitosis values", () => {
+    expect(METABOLIC).toEqual({
+      ROI_GATE_MULTIPLE: 1.5,
+      FITNESS_WINDOW_EPOCHS: 10,
+      FITNESS_SIGMA_FLOOR: 1e-4,
+      FITNESS_DRAWDOWN_WEIGHT: 0.5,
+      GUILLOTINE_FITNESS: -0.25,
+      GUILLOTINE_DRAWDOWN_SEED_RATIO: 0.15,
+      MUTATION_SIGMA: 0.05,
+      MITOSIS_SEED_RATIO: 2,
+      MITOSIS_ROYALTY_BPS: 1_000,
+    });
+  });
+
+  it("pins the PoCP deadline and the Ghost Gas fee range", () => {
+    expect(POCP.DEADLINE_MS).toBe(500);
+    expect([GHOST_GAS.CREDIT_FEE_MIN_USDC6, GHOST_GAS.CREDIT_FEE_MAX_USDC6]).toEqual([1_000n, 10_000n]);
+  });
+});
+
+describe("x402 constants", () => {
+  it("mounts every route under /api/x402 once", () => {
+    const routes = Object.values(X402_ROUTES);
+    expect(new Set(routes).size).toBe(routes.length);
+    for (const r of routes) expect(r.startsWith("/api/x402/")).toBe(true);
+    expect([X402_ROUTES.GAS_SPONSOR, X402_ROUTES.POCP_CHALLENGE]).toEqual(["/api/x402/gas-sponsor", "/api/x402/pocp-challenge"]);
+  });
+
+  it("keeps the signal price band ordered, with the austerity price inside it", () => {
+    const p = X402_PRICE_USDC6;
+    expect(p.SIGNAL_MIN).toBeLessThan(p.SIGNAL_MAX);
+    expect(p.SIGNAL_AUSTERITY).toBeGreaterThan(p.SIGNAL_MIN);
+    expect(p.SIGNAL_AUSTERITY).toBeLessThanOrEqual(p.SIGNAL_MAX);
+    expect(p.ENTROPY_COLLAPSE).toBe(5_000n);
+  });
+});
