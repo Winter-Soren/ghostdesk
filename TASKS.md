@@ -94,7 +94,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M2.13 | Redeploy the v2 hook (re-mine for the new flags) on Base Sepolia; update `deployments.json`, README deployments, `FEEDBACK.md`, gas snapshot | Web3 | M2.10–M2.12 | ✅ |
 | M2.14 | Audit fix: backruns price from the hook's posted entropy, so an agent cannot pay LPs the 80% base rebate by passing a stale or broken attestation | Web3 | M2.13 | ✅ |
 | M2.15 | Audit fix: static-fee pools that use the hook pay no IL reserve (the LP-fee override does not apply there) | Web3 | M2.13 | ✅ |
-| M2.16 | Audit fix: IL top-ups only for positions added before the current attestation epoch (no flash add/remove drain); new `beforeAddLiquidity` flag | Web3 | M2.13 | ⬜ |
+| M2.16 | Audit fix: IL top-ups only for positions added before the current attestation epoch (no flash add/remove drain); new `beforeAddLiquidity` flag | Web3 | M2.13 | ✅ |
 | M2.17 | Audit decision: salted validation `requestHash` and owner-filtered peer discovery for the daemon ([decision 011](docs/decisions/011-hook-audit-fixes.md)) | Docs | M2.13 | ⬜ |
 | M2.18 | Redeploy hook v2.1 (re-mine for the new flag) on Base Sepolia; update `deployments.json`, README, `FEEDBACK.md`, gas snapshot | Web3 | M2.14–M2.17 | ⬜ |
 
