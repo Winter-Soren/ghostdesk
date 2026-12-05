@@ -95,7 +95,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M2.14 | Audit fix: backruns price from the hook's posted entropy, so an agent cannot pay LPs the 80% base rebate by passing a stale or broken attestation | Web3 | M2.13 | ✅ |
 | M2.15 | Audit fix: static-fee pools that use the hook pay no IL reserve (the LP-fee override does not apply there) | Web3 | M2.13 | ✅ |
 | M2.16 | Audit fix: IL top-ups only for positions added before the current attestation epoch (no flash add/remove drain); new `beforeAddLiquidity` flag | Web3 | M2.13 | ✅ |
-| M2.17 | Audit decision: salted validation `requestHash` and owner-filtered peer discovery for the daemon ([decision 011](docs/decisions/011-hook-audit-fixes.md)) | Docs | M2.13 | ⬜ |
+| M2.17 | Audit decision: salted validation `requestHash` and owner-filtered peer discovery for the daemon ([decision 011](docs/decisions/011-hook-audit-fixes.md)) | Docs | M2.13 | ✅ |
 | M2.18 | Redeploy hook v2.1 (re-mine for the new flag) on Base Sepolia; update `deployments.json`, README, `FEEDBACK.md`, gas snapshot | Web3 | M2.14–M2.17 | ⬜ |
 
 ## M3: metabolic core + Hedera economy · Web2 + Web3 (Hedera Mainnet) · needs M2
@@ -136,7 +136,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M4.5 | One parametric `WorkerRuntime` (6 roles from `AgentGenome`), self-funded heartbeat, Stage 1 → Stage 2 through metabolic-core, `MAX_CONCURRENT_WORKERS` | Web2 | M4.4, M3.7, M3.8 | ⬜ |
 | M4.6 | Genesis + spawn pipeline: photon seed → WOTS+ root → Hedera account → ERC-8004 → vault → ENS subname → signal route → persist + boot; idempotent per step | Web2+3 | M4.5, M4.2, M3.10, M2.6 | ⬜ |
 | M4.7 | `apps/web` terminal on `WsEvent` with the in-browser wasm sandbox, Photon Genesis, chaos arena | Web2 | M0.2, M1.5 | ✅ |
-| M4.8 | EVM gas relayer for `executeWithWots` (with `hookData`), `CloneAttackFrozen` parsing from receipts | Web3 | M4.6, M2.10 | ⬜ |
+| M4.8 | EVM gas relayer for `executeWithWots` (with `hookData` = `(agentId, salted requestHash)` per decision 011 §4), `CloneAttackFrozen` parsing from receipts | Web3 | M4.6, M2.10 | ⬜ |
 | M4.9 | Clearing desk: `MevRebated` → capped HTS payout → HCS log with `evmTx` + `hederaTx`; idempotent by tx hash + log index | Web2+3 | M4.8, M3.13 | ⬜ |
 | M4.10 | A-AMM RFQ bus: Prime (AAA/AA) workers quote over WS before a deadline; no quote → plain v4 path | Web2 | M4.5, M3.3 | ⬜ |
 | M4.11 | Epoch loop: scoring, survival modes, contagion, guillotine + `gen2` respawn, scheduled-repayment defaults, Eco/Demo on breach | Web2+3 | M4.6, M4.3, M3.6, M3.14 | ⬜ |

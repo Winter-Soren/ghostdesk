@@ -46,3 +46,11 @@ Source: v4-core `59d3ecf` (2025-05-13), the copy pinned under v4-periphery `c6e4
 
 - The v2 permissions are `beforeSwap`, `afterSwap`, `afterSwapReturnDelta`, `afterRemoveLiquidity` and `afterRemoveLiquidityReturnDelta`. `Deploy.s.sol` mines the address from `getHookPermissions()` instead of a hard-coded flag (M2.13).
 - The v1 hook stays deployed and keeps working until M2.13 redeploys.
+
+## Amended by decision 011 (2026-12-05)
+
+[Decision 011](011-hook-audit-fixes.md) changes three things here:
+
+- the backrun prices from the hook's posted entropy;
+- IL top-ups go only to positions older than the current attestation, which adds the `beforeAddLiquidity` flag;
+- the `hookData` hash is a salted validation `requestHash`.
