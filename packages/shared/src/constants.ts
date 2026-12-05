@@ -228,6 +228,11 @@ export const DAEMON = {
   STRESS_DECAY: 0.25,
 } as const;
 
+/** The A-AMM RFQ bus: Prime (AAA/AA) workers quote a backrun before the deadline, else the plain v4 path runs. */
+export const RFQ = {
+  WINDOW_MS: 60,
+} as const;
+
 /** ENS text-record keys on `<label>.ghostdesk.eth` (decision 014 §3). */
 export const ENS_RECORDS = {
   /** ENSIP-25: suffixed `[<ERC-7930 registry>][<agentId>]`, value AGENT_REGISTRATION_VALUE. */
