@@ -26,7 +26,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | Phase | Scope | Domain | Needs | Status |
 |---|---|---|---|---|
 | **M0** | `packages/shared`: frozen types, constants, mock core; spec v2 migration | Web2 | — | ✅ |
-| **M1** | `crates/quantum-core` + `packages/quantum-core`: density matrix, MPS, photon, WOTS+, qpuSigner | Web2 (pure math, no chain) | M0 | 🟨 v1 ✅, fee curve v2 + health tests ⬜ |
+| **M1** | `crates/quantum-core` + `packages/quantum-core`: density matrix, MPS, photon, WOTS+, qpuSigner | Web2 (pure math, no chain) | M0 | ✅ |
 | **M2** | `packages/contracts`: registries, WOTS+ vault, entropy hook, deploy | Web3 (Base Sepolia) | M1 | 🟨 v1 ✅ deployed, hook v2 ⬜ |
 | **M3** | `packages/metabolic-core` (credit, survival, firewall, System-1) + `packages/hedera-economy` (accounts, HCS, x402, payouts, schedules) | Web2 + Web3 (Hedera Mainnet) | M2 | ⬜ |
 | **M4** | `packages/ens-fleet` + `apps/ceo-daemon` + `apps/web` | Web3 (ENS) + Web2 | M3 | 🟨 web terminal ✅ |
@@ -73,7 +73,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M1.6 | qpuSigner: EIP-712 `EntropyAttestation`, writes `qpu-attestation-test-vector.json` | Web2 | M1.1, M1.2 | ✅ |
 | M1.7 | `hook_fees` v2 + its constants in `constants.ts`: directional fee (imbalancing swaps pay the 500 → 10,000 pip curve, rebalancing swaps 200 pips), stale attestation after 300 s → fallback 3,000 pips, IL-reserve share (5%) of surge fees and its `0.5·ln 4` trigger. *Regenerated `entropy-test-vector.json`; wasm reproduces it bit for bit.* | Web2 | M0.4 | ✅ |
 | M1.8 | Backrun math: closed-form Δx\*, Δy\*, Π\* and α(S) LP rebate in wad integers. *Writes `backrun-test-vector.json`; a slow float reference agrees.* | Web2 | M1.7 | ✅ |
-| M1.9 | Photon health tests ([decision 008](docs/decisions/008-deep-tech-upgrades-triage.md)): NIST SP 800-90B §4.4.1 Repetition Count + §4.4.2 Adaptive Proportion tests over the raw samples, cutoffs from the MCV estimate; a failure is a new `PhotonError` (fail closed). *Tests: a stuck pixel run and a biased window are rejected; the lab CMOS fallback passes.* | Web2 | M1.3 | ⬜ |
+| M1.9 | Photon health tests ([decision 008](docs/decisions/008-deep-tech-upgrades-triage.md)): NIST SP 800-90B §4.4.1 Repetition Count + §4.4.2 Adaptive Proportion tests over the raw samples, cutoffs from the MCV estimate; a failure is a new `PhotonError` (fail closed). *Tests: a stuck pixel run and a biased window are rejected; the lab CMOS fallback passes.* | Web2 | M1.3 | ✅ |
 
 ## M2: contracts (`packages/contracts`) · Web3 (Base Sepolia) · needs M1
 
