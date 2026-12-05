@@ -50,7 +50,7 @@ The paths the log rejects stay rejected. napi-rs stays dropped (decision 003): t
 
 ### 4. Open questions, each owned by a task
 
-- **LLM key (M3.1).** The log's `/api/x402/llm` proxies a hard-capped OpenRouter key, which would be a fourth secret (AGENTS.md §3.1). The options:
+- **LLM key (M3.1, settled in [decision 012](012-hedera-x402-surface-and-llm-key.md): x402-paid upstream from the CEO EVM wallet, System-1 fallback, no fourth secret).** The log's `/api/x402/llm` proxies a hard-capped OpenRouter key, which would be a fourth secret (AGENTS.md §3.1). The options:
   - pay a provider per call over x402 from the CEO wallet, which needs no key;
   - amend §3.1 for one capped LLM key;
   - serve `/llm` from System-1 only.
