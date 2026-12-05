@@ -8,14 +8,19 @@ export {
   GasSponsorReceipt,
   HeartbeatLease,
   HeartbeatRequest,
+  LlmRequest,
   LudersQuery,
+  PocpAnswer,
+  PocpRequest,
   type GatewayDeps,
   type PaidCall,
+  type PocpPorts,
   type SignalSeller,
 } from "./gateway";
 export { gasCreditUsdc6, HederaGhostGas, type SponsoredResult, type SponsoredTransfer } from "./ghost-gas";
 export { createHieroPort, mirrorTxId, parsePrivateKey, tinybarToUsd } from "./hiero";
 export { MemoryJournal, type Journal } from "./journal";
+export { createX402SystemTwo, LlmTier, SystemTwoInput, type SystemTwo, type X402LlmConfig } from "./llm";
 export { encodeLedgerMessage, ensureLedgerTopic, publishLedgerMessage, readLedger, type LedgerEntry, type LedgerPage } from "./ledger";
 export { scheduleRepayment, settleRepayment, type RepaymentLoan, type RepaymentResult } from "./loans";
 export { createMirrorClient, type MirrorClient, type MirrorOptions } from "./mirror";

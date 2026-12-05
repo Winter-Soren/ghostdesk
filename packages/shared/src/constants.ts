@@ -221,6 +221,8 @@ export const X402_ROUTES = {
   HEARTBEAT: "/api/x402/heartbeat",
   GAS_SPONSOR: "/api/x402/gas-sponsor",
   POCP_CHALLENGE: "/api/x402/pocp-challenge",
+  /** Free: the answer to a paid challenge, graded against POCP.DEADLINE_MS. */
+  POCP_ANSWER: "/api/x402/pocp-challenge/:challengeId",
   SIGNAL: "/api/x402/:label/signal",
 } as const;
 
@@ -231,6 +233,8 @@ export const X402_PRICE_USDC6 = {
   ENTROPY_COLLAPSE: 5_000n,
   HEARTBEAT: 500n,
   GAS_SPONSOR: 2_000n,
+  /** One PoCP stress test; its answer is free. */
+  POCP_CHALLENGE: 5_000n,
   SIGNAL_MIN: 5_000n,
   SIGNAL_MAX: 15_000n,
   /** A seller in AUSTERITY prices its signal here. */
