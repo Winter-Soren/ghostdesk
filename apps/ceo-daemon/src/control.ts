@@ -83,13 +83,22 @@ export function createControlRouter(d: ControlDeps): Router {
 
   router.post("/api/chaos/clone-attack", handle(async (req) => {
     const { agentId } = CloneBody.parse(req.body ?? {});
-    const live = d.spawn.store.liveAgents().filter((a) => a.status === "ACTIVE" && a.nextLeafIndex > 0);
-    const victim = agentId === undefined ? live[0] : live.find((a) => a.agentId === agentId);
-    if (!victim) throw new Refused(409, "no ACTIVE agent has burned a leaf yet: a clone needs a leaf the real worker already spent");
+    const live = d.spawn.store.liveAgents().filter((a) => a.status === "ACTIVE" && a.nextLeafIndex > 0 && (agentId === undefined || a.agentId === agentId));
+    // The burn must be on chain: a leaf the desk claimed whose relay reverted was never burned, and replaying it would
+    // run as a fresh trade instead of tripping the clone check.
+    let victim: (typeof live)[number] | undefined;
+    let leafIndex = 0;
+    for (const a of live) {
+      const burned = await d.spawn.evm.burnedLeaves(a.agentId);
+      if (burned === 0n) continue;
+      [victim, leafIndex] = [a, burned.toString(2).length - 1];
+      break;
+    }
+    if (!victim) throw new Refused(409, "no ACTIVE agent has burned a leaf on chain yet: a clone needs a leaf the real worker already spent");
     coolDown("clone-attack");
     const { seed, leafExpiry } = await masterSeed(d.spawn.store);
     const policies = leafPolicies(victim.genome.params.maxSpendUsdcPerLeaf, leafExpiry);
-    const proposal = { agentId: victim.agentId, leafIndex: victim.nextLeafIndex - 1, target: requireContract("EntropyRebateHook"), spendAmountUsdc: "1" };
+    const proposal = { agentId: victim.agentId, leafIndex, target: requireContract("EntropyRebateHook"), spendAmountUsdc: "1" };
     const forged = await signRelay(d.spawn.quantum, seed, policies, proposal, CLONE_INTENT_DATA, Math.floor(d.nowMs() / 1000) + INTENT_TTL_SEC);
     return relay(d.relay, forged);
   }));
