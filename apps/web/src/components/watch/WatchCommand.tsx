@@ -11,7 +11,7 @@ import type { PolicyCheck } from "@/components/gd/PolicyChecklist";
 import { hederaDeployment } from "@/lib/env";
 import { startGhostDesk } from "@/lib/ghostDeskClient";
 import { splitLinks } from "@/lib/linkify";
-import { evmAddressUrl, evmExplorerName, evmTxUrl, hashscanAccountUrl, hashscanTxUrl } from "@/lib/explorers";
+import { ensAppUrl, ensFleetResolverUrl, evmAddressUrl, evmExplorerName, evmTxUrl, hashscanAccountUrl, hashscanTxUrl } from "@/lib/explorers";
 import { clock, short, usd } from "@/lib/format";
 import type { AgentView, TapeRow } from "@/lib/projection";
 import { verifyMpsAdherence } from "@/lib/wasmBridge";
@@ -62,7 +62,7 @@ export function WatchCommand() {
         <div style={area("head")}>
           <CommandHeader
             title="Watch command"
-            subtitle={<>ceo.{PROJECT.ENS_PARENT} · <span className={live ? "gd-live" : undefined}>{TRANSPORT[p.transport]}</span>{p.budget.mode === "ECO_DEMO" ? " · Eco/Demo mode" : ""}</>}
+            subtitle={<>{live ? <Link href={ensAppUrl(`ceo.${PROJECT.ENS_PARENT}`)}>{`ceo.${PROJECT.ENS_PARENT}`}</Link> : `ceo.${PROJECT.ENS_PARENT}`} · <span className={live ? "gd-live" : undefined}>{TRANSPORT[p.transport]}</span>{p.budget.mode === "ECO_DEMO" ? " · Eco/Demo mode" : ""}</>}
             entropy={p.tick?.report.entropy}
             ln4={QUANTUM.MAX_ENTROPY}
             kpis={[
@@ -194,6 +194,7 @@ function Properties({ agent, live }: { agent: AgentView; live: boolean }) {
     <PropertyList groups={[
       { title: "Identity", rows: [
         ["Standing", <StatusTag key="s" status={standing(agent)} />],
+        ["ENS", live ? <Link href={ensAppUrl(agent.ensName)}>{agent.ensName}</Link> : `${agent.ensName} (SIM)`],
         ["ERC-8004", registry ? <Link href={evmAddressUrl(registry)}>{`agent #${agent.agentId}`}</Link> : `agent #${agent.agentId}`],
         ["Role", `${roleName(agent.genome.role)} · gen ${agent.genome.generation}`],
         ["Hedera", agent.hederaAccount ? (live ? <Link href={hashscanAccountUrl(agent.hederaAccount)}>{agent.hederaAccount}</Link> : `${agent.hederaAccount} (SIM)`) : "—"],
@@ -207,7 +208,7 @@ function Properties({ agent, live }: { agent: AgentView; live: boolean }) {
       { title: "Vault", rows: [
         ["Balance", usd(agent.balance6)],
         ["WOTS+ leaves", `${WOTS.LEAVES - agent.leavesBurned} of ${WOTS.LEAVES} unburned`],
-        ["pq-wots-root", records ? short(records["pq-wots-root"], 8) : "—"],
+        ["pq-wots-root", records ? (live ? <Link href={ensFleetResolverUrl}>{short(records["pq-wots-root"], 8)}</Link> : short(records["pq-wots-root"], 8)) : "—"],
         ...(agent.sweptUsdc6 === undefined ? [] : [["Swept to CEO", usd(agent.sweptUsdc6)] as [string, string]]),
       ] },
     ]} />

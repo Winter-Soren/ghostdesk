@@ -16,3 +16,12 @@ export const evmAddressUrl = (address: string) => (evm ? `${evm.url}/address/${a
 export const evmTxUrl = (hash: string) => (evm ? `${evm.url}/tx/${hash}` : undefined);
 export const hashscanAccountUrl = (id: string) => `${hashscan}/account/${id}`;
 export const hashscanTxUrl = (txId: string) => `${hashscan}/transaction/${txId}`;
+
+// ENS names and their records live on the Sepolia deployment, whichever chain the vaults run on.
+// shortcut: Sepolia only; add the mainnet entry when deployments.ens.mainnet is filled.
+const ensSepolia = deployments.ens.sepolia;
+const ENS_APP_URL = "https://sepolia.app.ens.domains";
+export const ensAppUrl = (name: string) => `${ENS_APP_URL}/${name}`;
+export const ensAddressUrl = (address: string) => `${EVM_EXPLORERS[ensSepolia.chainId]?.url}/address/${address}`;
+/** The PermissionedResolver holding every agent's text records (pq-wots-root, agent-registration, …). */
+export const ensFleetResolverUrl = ensSepolia.fleet.Resolver ? ensAddressUrl(ensSepolia.fleet.Resolver) : undefined;
