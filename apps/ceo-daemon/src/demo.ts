@@ -22,6 +22,9 @@ export interface DemoDeps {
   labFrames(): Promise<Uint8Array>;
   /** What the `executeWithWots` receipt of `evmTx` says happened on chain. */
   relayReceipt(evmTx: Hex): Promise<RelayOutcome>;
+  /** Epochs the daemon has finished so far (its ENTROPY_TICKs). On live chains one takes far longer than
+   * DAEMON.EPOCH_MS: the loop skips a tick while the previous epoch is still waiting on chain writes. */
+  epochsSeen(): number;
   sleep(ms: number): Promise<void>;
   nowMs(): number;
   log(line: string): void;
@@ -47,6 +50,8 @@ export function demoGenome(member: (typeof DEMO_FLEET)[number]): AgentGenome {
  * borrower whose loan matures (LOAN.TERM_SEC), so it gets the longest. */
 export const WAIT_EPOCHS = { LEDGER: 5, BACKRUN: 15, DEFAULT: 60, GUILLOTINE: 10 } as const;
 export const POLL_MS = 3_000;
+/** A wait also gives up after this many nominal epochs of wall time, so a stalled daemon fails the step. */
+export const WALL_CAP_EPOCHS_PER_EPOCH = 6;
 
 export class DemoStepError extends Error {
   readonly code = "DEMO_STEP";
@@ -85,11 +90,13 @@ export async function runDemo(d: DemoDeps, onStep: (r: StepResult) => void = () 
     match: (m: Of<T>) => boolean = () => true,
     fresh = true,
   ): Promise<Of<T>> {
-    const deadline = d.nowMs() + epochs * DAEMON.EPOCH_MS;
+    const lastEpoch = d.epochsSeen() + epochs;
+    const wallDeadline = d.nowMs() + epochs * WALL_CAP_EPOCHS_PER_EPOCH * DAEMON.EPOCH_MS;
     for (;;) {
       const hit = (await d.ledger()).find((e) => (!fresh || e.sequenceNumber > baseline) && e.message.type === type && match(e.message as Of<T>));
       if (hit) return hit.message as Of<T>;
-      if (d.nowMs() >= deadline) throw new DemoStepError(step, `no ${type} on the ledger within ${epochs} epochs`);
+      if (d.epochsSeen() >= lastEpoch) throw new DemoStepError(step, `no ${type} on the ledger within ${epochs} epochs`);
+      if (d.nowMs() >= wallDeadline) throw new DemoStepError(step, `no ${type} on the ledger, and the daemon finished only ${epochs - (lastEpoch - d.epochsSeen())} of ${epochs} epochs in ${Math.round((epochs * WALL_CAP_EPOCHS_PER_EPOCH * DAEMON.EPOCH_MS) / 60_000)} min`);
       await d.sleep(POLL_MS);
     }
   }

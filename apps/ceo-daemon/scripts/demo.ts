@@ -4,11 +4,13 @@
 // Run from the repo root with the daemon up: pnpm --filter @ghostdesk/ceo-daemon demo
 import { createMirrorClient, readLedger, type LedgerEntry } from "@ghostdesk/hedera-economy";
 import { loadQuantumCore } from "@ghostdesk/quantum-core";
-import { deployments } from "@ghostdesk/shared";
+import { deployments, WsEvent } from "@ghostdesk/shared";
 import { createPublicClient, http, type Hex } from "viem";
+import WebSocket from "ws";
 import { z } from "zod";
 import { DemoStepError, runDemo, type StepResult } from "../src/demo";
 import { EVM_TX_TIMEOUT_MS } from "../src/evm";
+import { WS_PATH } from "../src/server";
 import { parseRelayReceipt } from "../src/relayer";
 
 /** A spawn waits on several chain transactions (the terminal allows the same). */
@@ -27,6 +29,18 @@ const health = z.object({ topicId: z.string().min(1), network: z.enum(["mainnet"
 const mirror = createMirrorClient(`https://${health.network}.mirrornode.hedera.com`);
 const evm = createPublicClient({ transport: http(env.data.EVM_RPC_URL, { timeout: EVM_TX_TIMEOUT_MS }) });
 const core = await loadQuantumCore();
+
+// One ENTROPY_TICK per finished epoch: the demo's waits count these, not nominal epochs. The replay's old ticks only
+// raise the starting count. A dropped socket stops the count, and the waits' wall-clock cap then fails the step.
+let epochs = 0;
+let finished = false;
+const socket = new WebSocket(`${api.replace(/^http/, "ws")}${WS_PATH}`);
+socket.on("message", (frame) => {
+  const event = WsEvent.safeParse(JSON.parse(String(frame)));
+  if (event.success && event.data.type === "ENTROPY_TICK") epochs++;
+});
+socket.on("close", () => finished || console.log("  /ws closed: epochs are no longer counted"));
+await new Promise<void>((ok, fail) => (socket.once("open", ok), socket.once("error", fail)));
 
 const entries: LedgerEntry[] = [];
 let lastSequence = 0;
@@ -59,6 +73,7 @@ try {
     async relayReceipt(evmTx: Hex) {
       return parseRelayReceipt(evmTx, (await evm.getTransactionReceipt({ hash: evmTx })).logs);
     },
+    epochsSeen: () => epochs,
     sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
     nowMs: Date.now,
     log: (line) => console.log(`  ${line}`),
@@ -67,4 +82,7 @@ try {
 } catch (e) {
   console.error(e instanceof DemoStepError ? `✗ ${e.message}` : `✗ demo aborted: ${(e as Error).message}`);
   process.exitCode = 1;
+} finally {
+  finished = true;
+  socket.close();
 }

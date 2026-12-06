@@ -27,13 +27,15 @@ const executed: RelayOutcome = { kind: "EXECUTED", tx: EVM_TX, returnedUsdc6: 1_
 type Handler = (body: unknown) => ControlReply;
 
 /** A daemon whose ledger grows as control calls land and epochs pass; sleeping advances the clock. */
-function fakeDaemon(o: { history?: HcsLedgerMessage[]; routes?: Record<string, Handler>; receipt?: RelayOutcome; story?: boolean } = {}) {
+function fakeDaemon(o: { history?: HcsLedgerMessage[]; routes?: Record<string, Handler>; receipt?: RelayOutcome; story?: boolean; epochMs?: number; storyAtEpoch?: number } = {}) {
   let nowMs = 0;
+  const epochMs = o.epochMs ?? DAEMON.EPOCH_MS;
+  let epochs = 0;
   const entries: LedgerEntry[] = [];
   const append = (message: HcsLedgerMessage) => entries.push({ sequenceNumber: entries.length + 1, consensusTimestamp: "0", message });
   (o.history ?? []).forEach(append);
   // What the epoch loop logs after the whale shock, one item per elapsed epoch.
-  const pending: HcsLedgerMessage[] = [];
+  const pending: (HcsLedgerMessage | null)[] = [];
   const calls: string[] = [];
   let nextAgentId = 1;
   const routes: Record<string, Handler> = {
@@ -44,7 +46,7 @@ function fakeDaemon(o: { history?: HcsLedgerMessage[]; routes?: Record<string, H
       return { status: 200, json: { agentId } };
     },
     "/api/chaos/whale-swap": () => {
-      if (o.story !== false) pending.push(payout, defaulted, contagion);
+      if (o.story !== false) pending.push(...Array<null>(o.storyAtEpoch ?? 0).fill(null), payout, defaulted, contagion);
       return { status: 200, json: { stress: 1, dumpTx: DUMP_TX, toxicityScore: 80, award: null, execution: null } };
     },
     "/api/chaos/clone-attack": () => {
@@ -68,13 +70,14 @@ function fakeDaemon(o: { history?: HcsLedgerMessage[]; routes?: Record<string, H
     labFrames: async () => new Uint8Array([1, 2, 3]),
     relayReceipt: async () => o.receipt ?? executed,
     async sleep(ms) {
-      const before = Math.floor(nowMs / DAEMON.EPOCH_MS);
       nowMs += ms;
-      for (let e = before; e < Math.floor(nowMs / DAEMON.EPOCH_MS); e++) {
+      while (epochMs > 0 && (epochs + 1) * epochMs <= nowMs) {
+        epochs++;
         const next = pending.shift();
         if (next) append(next);
       }
     },
+    epochsSeen: () => epochs,
     nowMs: () => nowMs,
     log: (line) => lines.push(line),
   };
@@ -145,6 +148,18 @@ describe("runDemo", () => {
     const e = await failure(runDemo(f.deps));
     expect(e.message).toBe(`backrun: no PERFORMANCE_PAYOUT on the ledger within ${WAIT_EPOCHS.BACKRUN} epochs`);
     expect(f.now()).toBeGreaterThanOrEqual(WAIT_EPOCHS.BACKRUN * DAEMON.EPOCH_MS);
+  });
+
+  it("counts the daemon's real epochs, which run slower than nominal on live chains", async () => {
+    // The payout lands on the 14th epoch, each taking three nominal epochs: 42 nominal epochs of wall time.
+    const f = fakeDaemon({ epochMs: 3 * DAEMON.EPOCH_MS, storyAtEpoch: WAIT_EPOCHS.BACKRUN - 1 });
+    expect((await runDemo(f.deps)).map((s) => s.step)).toContain("cross-chain payout");
+  });
+
+  it("fails a step when the daemon stalls and finishes no epochs", async () => {
+    const f = fakeDaemon({ epochMs: 0 });
+    const e = await failure(runDemo(f.deps));
+    expect(e.message).toMatch(/^backrun: no PERFORMANCE_PAYOUT on the ledger, and the daemon finished only 0 of 15 epochs/);
   });
 
   it("rejects a payout whose evm tx carries no MevRebated backrun", async () => {
