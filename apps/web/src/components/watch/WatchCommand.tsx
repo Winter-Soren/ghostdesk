@@ -4,6 +4,7 @@ import { Button, Callout, HTMLTable, Tag } from "@blueprintjs/core";
 import { BUDGET, PROJECT, QUANTUM, WOTS, X402_ROUTES, deployments } from "@ghostdesk/shared";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
+import { CloneAttackDemo } from "@/components/modals/CloneAttackDemo";
 import { PhotonGenesisModal } from "@/components/modals/PhotonGenesisModal";
 import { SpawnAgentModal } from "@/components/modals/SpawnAgentModal";
 import { AgentList, CaseFile, CommandHeader, DirectiveFeed, GradeTag, Panel, PolicyChecklist, PropertyList, ReasoningFeed, StatusTag, Workspace } from "@/components/gd";
@@ -38,7 +39,7 @@ const Empty = ({ children }: { children: string }) => <p className="gd-empty">{c
 
 export function WatchCommand() {
   const p = useGhostDeskStore();
-  const [modal, setModal] = useState<"photon" | "spawn" | undefined>();
+  const [modal, setModal] = useState<"photon" | "spawn" | "clone" | undefined>();
   const [resettingTopic, setResettingTopic] = useState<string>();
   useEffect(startGhostDesk, []);
 
@@ -92,7 +93,7 @@ export function WatchCommand() {
               <Button intent="primary" text="Photon Genesis" onClick={() => setModal("photon")} disabled={!p.commands || resetting} />
               <Button text="Spawn agent" onClick={() => setModal("spawn")} disabled={!armed || active >= BUDGET.MAX_CONCURRENT_WORKERS} />
               <Button intent="warning" text="Whale shock" onClick={run(p.commands?.injectWhale)} disabled={!armed} />
-              <Button intent="warning" text="Clone attack" onClick={run(p.commands?.cloneAttack)} disabled={!armed || active === 0} />
+              <Button intent="warning" text="Clone attack" onClick={() => setModal("clone")} disabled={resetting} />
               {p.canReinitialize && <Button intent="danger" outlined text={resetting ? "Restarting firm…" : "Reinitialize firm"} loading={resetting} onClick={reinitialize} />}
             </>}
           />
@@ -173,6 +174,7 @@ export function WatchCommand() {
       </Workspace>
       <PhotonGenesisModal open={modal === "photon"} onClose={() => setModal(undefined)} />
       <SpawnAgentModal open={modal === "spawn"} onClose={() => setModal(undefined)} />
+      {modal === "clone" && <CloneAttackDemo onClose={() => setModal(undefined)} />}
     </>
   );
 }

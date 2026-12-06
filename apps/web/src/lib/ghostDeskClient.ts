@@ -119,7 +119,6 @@ async function startSandbox(isStopped: () => boolean): Promise<() => void> {
     genesis: (_frames, seed, leafExpiry) => serial(async () => (await engine.genesis(seed, leafExpiry), [])),
     spawn: (spec) => serial(async () => ({ label: spec.label, agentId: await engine.spawn(spec), txs: [] })),
     injectWhale: () => serial(() => engine.injectWhale()),
-    cloneAttack: () => serial(() => engine.cloneAttack()),
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tick = async () => {
