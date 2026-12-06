@@ -167,6 +167,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.15 | Rehearsal fix: a worker sizes its backrun to the pools' depth. It prices the two-swap route at each pool's liquidity, spends up to the profit peak, and idles when even that peak cannot pay its Ghost Gas. Marginal prices alone sent 0.55 USDC into a gap worth less, so every attempt reverted *NoBackrunProfit* and burned a leaf. *Within 0.1% of the hook's on-chain output.* | Web2 | M5.1 | ✅ |
 | M5.16 | Rehearsal fix: the clone attack replays a leaf burned on chain, read from the vault's bitmap. Before, it replayed the desk's last claimed leaf, and a claim whose relay reverted never burns, so the forged intent ran as a fresh trade and reverted in the hook. *The vault freezes on a real replay.* | Web2 | M4.9 | ✅ |
 | M5.17 | System-2 LLM providers: *LLM_PROVIDER* picks NVIDIA build, Anthropic, OpenAI, OpenRouter or x402 from *.env*, with per-provider default models and one optional *LLM_API_KEY* (decision 017). *Swapping is a .env edit and a restart; the key never leaves its auth header.* | Web2 | M3.17 | ✅ |
+| M5.18 | One-command demo: *pnpm check* runs every TypeScript gate; *pnpm start* brings up the daemon and the console from the root *.env*, opens the browser once both answer, and stops both on Ctrl-C; *pnpm demo* is check then start. *Smoke-tested on spare ports: health 200, console 200, nothing left running after Ctrl-C.* | Web2 | M5.1 | ✅ |
 
 ---
 

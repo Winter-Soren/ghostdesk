@@ -8,7 +8,11 @@
     "build:wasm": "pnpm --filter @ghostdesk/quantum-core build:wasm",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "verify:hygiene": "sh scripts/check-hygiene.sh"
+    "verify:hygiene": "sh scripts/check-hygiene.sh",
+    "check": "pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm verify:hygiene",
+    "start": "sh scripts/up.sh",
+    "demo": "pnpm check && pnpm start",
+    "demo:story": "pnpm --filter @ghostdesk/ceo-daemon demo"
   },
   "devDependencies": {
     "typescript": "5.9.3"
