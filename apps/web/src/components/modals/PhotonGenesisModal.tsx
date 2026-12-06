@@ -6,6 +6,7 @@ import { keccak256 } from "viem";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Pill } from "@/components/ui/Pill";
+import { waitForLight } from "@/lib/cameraWarmup";
 import { short } from "@/lib/format";
 import { SANDBOX } from "@/lib/params";
 import { LEAF_EXPIRY_SEC } from "@/lib/sandbox/engine";
@@ -14,7 +15,7 @@ import { useGhostDeskStore } from "@/store/useGhostDeskStore";
 
 const SIDE = Math.sqrt(PHOTON.FRAME_PIXELS); // 32×32 centre crop, unscaled so shot noise survives
 const FRAME_INTERVAL_MS = (PHOTON.GENESIS_SECONDS * 1000) / PHOTON.LAB_FRAMES;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 interface Extracted {
   frames: Uint8Array;
@@ -39,11 +40,15 @@ async function captureFrames(video: HTMLVideoElement, onFrame: (n: number) => vo
     if (!ctx) throw new Error("canvas 2D context unavailable");
     const sx = Math.max(0, (video.videoWidth - SIDE) / 2);
     const sy = Math.max(0, (video.videoHeight - SIDE) / 2);
-    const out = new Uint8Array(PHOTON.LAB_FRAMES * PHOTON.FRAME_PIXELS);
-    for (let f = 0; f < PHOTON.LAB_FRAMES; f++) {
+    const grab = (): Uint8Array => {
       ctx.drawImage(video, sx, sy, SIDE, SIDE, 0, 0, SIDE, SIDE);
       const rgba = ctx.getImageData(0, 0, SIDE, SIDE).data;
-      for (let i = 0; i < PHOTON.FRAME_PIXELS; i++) out[f * PHOTON.FRAME_PIXELS + i] = rgba[4 * i + 1] ?? 0;
+      return Uint8Array.from({ length: PHOTON.FRAME_PIXELS }, (_, i) => rgba[4 * i + 1] ?? 0);
+    };
+    await waitForLight(grab, { now: Date.now, sleep });
+    const out = new Uint8Array(PHOTON.LAB_FRAMES * PHOTON.FRAME_PIXELS);
+    for (let f = 0; f < PHOTON.LAB_FRAMES; f++) {
+      out.set(grab(), f * PHOTON.FRAME_PIXELS);
       onFrame(f + 1);
       await sleep(FRAME_INTERVAL_MS);
     }
@@ -160,7 +165,7 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
         <div className="min-w-0 space-y-3">
           {stage.kind === "idle" && (
             <p className="text-xs leading-relaxed text-zinc-400">
-              Cover the lens or point it at a dim surface. {PHOTON.LAB_FRAMES} frames of the centre {SIDE}×{SIDE} green channel feed the Rust Toeplitz extractor
+              Point the camera at a dim, evenly lit surface. {PHOTON.LAB_FRAMES} frames of the centre {SIDE}×{SIDE} green channel feed the Rust Toeplitz extractor
               ({PHOTON.TOEPLITZ_ROWS}×{PHOTON.TOEPLITZ_COLS} over GF(2)), which refuses input below {PHOTON.MIN_ENTROPY_BITS} bits of min-entropy.
             </p>
           )}

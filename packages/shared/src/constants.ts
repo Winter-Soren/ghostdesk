@@ -38,6 +38,9 @@ export const PHOTON = {
   HISTOGRAM_BINS: 16,
   /** Frames in the deterministic "Use Lab CMOS Sample" fallback. */
   LAB_FRAMES: 30,
+  /** A camera emits blank frames after play() while exposure settles; wait this long for light before sampling. */
+  CAMERA_WARMUP_MS: 3000,
+  CAMERA_WARMUP_POLL_MS: 50,
 } as const;
 
 /** Density-matrix risk engine and 2-site MPS policy. */
