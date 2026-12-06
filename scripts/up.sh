@@ -33,5 +33,9 @@ wait_for "http://localhost:$WEB_PORT" "the console"
 
 url="http://localhost:$WEB_PORT"
 echo "up: daemon on :$DAEMON_PORT, console at $url (Ctrl-C stops both)"
-if command -v open >/dev/null; then open "$url"; elif command -v xdg-open >/dev/null; then xdg-open "$url"; fi
+if command -v open >/dev/null; then
+  open "$url" 2>/dev/null || echo "up: open $url in your browser"
+elif command -v xdg-open >/dev/null; then
+  xdg-open "$url" 2>/dev/null || echo "up: open $url in your browser"
+fi
 wait
