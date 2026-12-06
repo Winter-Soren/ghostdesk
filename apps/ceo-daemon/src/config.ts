@@ -1,5 +1,5 @@
 // Daemon config from env, parsed once at boot. Every bad variable across all subsystems is named in one error;
-// values never are. The three bootstrap secrets, plus the optional LLM_API_KEY (decision 017), are secret.
+// values never are. The three bootstrap secrets, plus the optional LLM_KEY_* (decision 017), are secret.
 import { loadEnsConfig, type EnsConfig } from "@ghostdesk/ens-fleet";
 import { loadHederaConfig, loadLlmConfig, type HederaConfig, type LlmConfig } from "@ghostdesk/hedera-economy";
 import { isAbsolute, resolve } from "node:path";

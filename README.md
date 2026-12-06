@@ -308,7 +308,7 @@ Found in our own red-team pass and not fixed during the event. The [white paper]
 
 ## Quickstart
 
-Tested end to end on a fresh clone of *main* (macOS, 2026-12-05). Only 3 bootstrap secrets are required (plus an optional *LLM_API_KEY* for a keyed System-2 provider); worker wallets, subnames and vaults are minted at runtime.
+Tested end to end on a fresh clone of *main* (macOS, 2026-12-05). Only 3 bootstrap secrets are required (plus an optional *LLM_KEY_\** for a keyed System-2 provider); worker wallets, subnames and vaults are minted at runtime.
 
 ### 1. Install the tools
 
@@ -383,7 +383,7 @@ pnpm --filter @ghostdesk/ens-fleet ens:setup            # once per ENS_CHAIN_ID:
 (cd packages/contracts && set -a && . ../../.env && set +a && forge script script/Pools.s.sol --rpc-url "$EVM_RPC_URL" --broadcast)  # once, after Deploy: the backrun pools (10 of the CEO's USDC); writes evm.pools
 ```
 
-System-2 (*/api/x402/llm*) uses *LLM_PROVIDER*: *nvidia*, *anthropic*, *openai*, *openrouter* (each with *LLM_API_KEY*), *x402* (paid from the CEO EVM wallet, no key), or empty for off. The comments in *.env.example* list each provider's default models. To swap, edit the line and restart the daemon; its boot log names the provider in use.
+System-2 (*/api/x402/llm*) uses *LLM_PROVIDER*: *nvidia*, *anthropic*, *openai*, *openrouter* (each with its own *LLM_KEY_\**; only the chosen one is read), *x402* (paid from the CEO EVM wallet, no key), or empty for off. The comments in *.env.example* list each provider's default models. To swap, edit the line and restart the daemon; its boot log names the provider in use.
 
 *HEDERA_NETWORK=testnet* with the testnet mirror and facilitator URLs is the safe default for rehearsals. Runtime state (encrypted worker keys, genomes, credit history, loans) lives in SQLite at *GHOSTDESK_DB_PATH* (default *data/state.db*, gitignored); the daemon creates it on first boot.
 

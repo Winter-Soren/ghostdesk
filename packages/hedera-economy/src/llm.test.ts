@@ -69,6 +69,17 @@ describe("System-2 from a keyed provider", () => {
     expect(sent[0]?.body[cap]).toBeGreaterThan(0);
   });
 
+  it("turns thinking off where the provider has reasoning models, and asks OpenAI for JSON mode", async () => {
+    const body = async (p: "nvidia" | "openai" | "openrouter") => {
+      const { systemTwo, sent } = provider(keyed(p), () => completion('{"action":"PASS","confidence":0.5,"sizeBps":0}'));
+      await systemTwo("FAST", input);
+      return sent[0]?.body;
+    };
+    expect(await body("nvidia")).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
+    expect(await body("openrouter")).toMatchObject({ reasoning: { enabled: false } });
+    expect(await body("openai")).toMatchObject({ response_format: { type: "json_object" } });
+  });
+
   it("reads the decision past a reasoning model's <think> block and a code fence", async () => {
     const { systemTwo } = provider(keyed("nvidia"), () => completion('<think>if {x} then hedge</think>\n```json\n{"action":"HEDGE","confidence":0.6,"sizeBps":500}\n```'));
     expect(await systemTwo("FRONTIER", input)).toEqual({ action: "HEDGE", confidence: 0.6, sizeBps: 500 });
@@ -101,17 +112,24 @@ describe("loadLlmConfig", () => {
   });
 
   it("takes each provider's default models, and LLM_MODEL_* overrides them", () => {
-    expect(loadLlmConfig({ LLM_PROVIDER: "openai", LLM_API_KEY: KEY })).toEqual({ provider: "openai", apiKey: KEY, models: DEFAULT_MODELS.openai });
-    expect(loadLlmConfig({ LLM_PROVIDER: "nvidia", LLM_API_KEY: KEY, LLM_MODEL_FAST: "z-ai/glm-5.3-flash", LLM_MODEL_FRONTIER: "" })?.models)
+    expect(loadLlmConfig({ LLM_PROVIDER: "openai", LLM_KEY_OPENAI: KEY })).toEqual({ provider: "openai", apiKey: KEY, models: DEFAULT_MODELS.openai });
+    expect(loadLlmConfig({ LLM_PROVIDER: "nvidia", LLM_KEY_NVIDIA: KEY, LLM_MODEL_FAST: "z-ai/glm-5.3-flash", LLM_MODEL_FRONTIER: "" })?.models)
       .toEqual({ FAST: "z-ai/glm-5.3-flash", FRONTIER: DEFAULT_MODELS.nvidia.FRONTIER });
   });
 
   it("names what is missing or malformed, never a value", () => {
-    expect(() => loadLlmConfig({ LLM_PROVIDER: "anthropic" })).toThrow(/LLM_API_KEY/);
-    expect(() => loadLlmConfig({ LLM_PROVIDER: "x402", LLM_API_KEY: KEY })).toThrow(/LLM_X402_URL/);
-    const typo = (() => { try { loadLlmConfig({ LLM_PROVIDER: "claude", LLM_API_KEY: KEY }); } catch (e) { return String(e); } })();
+    expect(() => loadLlmConfig({ LLM_PROVIDER: "anthropic" })).toThrow(/LLM_KEY_ANTHROPIC/);
+    expect(() => loadLlmConfig({ LLM_PROVIDER: "x402", LLM_KEY_NVIDIA: KEY })).toThrow(/LLM_X402_URL/);
+    const typo = (() => { try { loadLlmConfig({ LLM_PROVIDER: "claude", LLM_KEY_ANTHROPIC: KEY }); } catch (e) { return String(e); } })();
     expect(typo).toMatch(/LLM_PROVIDER/);
     expect(typo).not.toContain(KEY);
+  });
+
+  it("reads only the chosen provider's key, so the others can wait in .env for a swap", () => {
+    const env = { LLM_KEY_NVIDIA: "nv-key", LLM_KEY_OPENROUTER: "or-key" };
+    expect(loadLlmConfig({ ...env, LLM_PROVIDER: "openrouter" })).toMatchObject({ provider: "openrouter", apiKey: "or-key" });
+    expect(loadLlmConfig({ ...env, LLM_PROVIDER: "nvidia" })).toMatchObject({ provider: "nvidia", apiKey: "nv-key" });
+    expect(() => loadLlmConfig({ ...env, LLM_PROVIDER: "openai" })).toThrow(/LLM_KEY_OPENAI/);
   });
 
   it("x402 needs its URL and both model names, and no key", () => {

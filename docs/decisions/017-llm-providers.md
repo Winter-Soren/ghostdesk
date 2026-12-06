@@ -28,3 +28,9 @@ Calls through a real key were not made: no key was configured when this was writ
 
 - New dependency in `packages/hedera-economy`: `@anthropic-ai/sdk` 1.17.0.
 - Not done: Anthropic's server-side refusal `fallbacks`. A refused call is refunded and the worker falls back to System-1, which is enough for a single JSON decision.
+
+## Amendment (2026-12-06, first live calls)
+
+- **One key per provider.** `LLM_API_KEY` became `LLM_KEY_NVIDIA`, `LLM_KEY_ANTHROPIC`, `LLM_KEY_OPENAI` and `LLM_KEY_OPENROUTER`. Only the chosen provider's key is read, so the others can sit in `.env` and a demo swap is one line.
+- **Thinking off.** With a 1,024-token cap, `nvidia/nemotron-3.5-lightning-30b-a3b` spent the whole cap reasoning and returned `content: null`. NVIDIA now gets `chat_template_kwargs: {enable_thinking: false}` and OpenRouter gets `reasoning: {enabled: false}`. Measured live: answers in 0.4–2 s, about 24 completion tokens each.
+- **Free and light defaults.** NVIDIA uses `nemotron-3.5-lightning-30b-a3b` / `nemotron-3.5-super-vl-120b-a12b` (3B and 12B active parameters) on build.nvidia.com's free credits. OpenRouter uses its free `nvidia/nemotron-3.5-lightning:free` / `nvidia/nemotron-3-ultra-550b-a55b:free`. All four answered with valid decisions on 2026-12-06. `google/gemma-4-31b-it:free` returned 429 (rate-limited) and was not chosen.

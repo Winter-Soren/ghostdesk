@@ -56,7 +56,7 @@ const logError = (at: string, agentId: number | null, e: Error) => console.error
 const LLM_SPEND_KEY = "budget/llmUsdc6";
 const llmSpendUsd = async () => Number((await store.get(LLM_SPEND_KEY)) ?? "0") / 1e6;
 let ecoDemo = budgetMode(0, await llmSpendUsd()) === "ECO_DEMO";
-// An x402 upstream is paid from the CEO EVM wallet; a keyed provider bills LLM_API_KEY over plain fetch.
+// An x402 upstream is paid from the CEO EVM wallet; a keyed provider bills its LLM_KEY_* over plain fetch.
 const upstream = config.llm && createSystemTwo(config.llm, config.llm.provider === "x402" ? ceoEvmFetch(config.ceoEvm) : fetch, PAID_CALL_TIMEOUT_MS);
 const systemTwo: typeof upstream = upstream && (async (tier, input) => {
   const decision = await upstream(tier, input);
