@@ -4,13 +4,13 @@
 import { EntropyCollapse, GasSponsorReceipt, HeartbeatLease, publishLedgerMessage, type LedgerContext } from "@ghostdesk/hedera-economy";
 import type { EnsFirewall } from "@ghostdesk/ens-fleet";
 import { creditTerms, isPrime, pocpExpected, ruleSystemOne } from "@ghostdesk/metabolic-core";
-import { MarketState, SPAWN, SystemOneDecision, WOTS, X402_ROUTES, deployments, requireContract, type EntropyReport, type IQuantumCore, type PoolKey } from "@ghostdesk/shared";
+import { MarketState, SPAWN, SystemOneDecision, WOTS, X402_PRICE_USDC6, X402_ROUTES, deployments, requireContract, type EntropyReport, type IQuantumCore, type PoolKey } from "@ghostdesk/shared";
 import { z } from "zod";
 import { pocpKey } from "./epoch";
 import type { EvmPort } from "./evm";
 import { Fleet } from "./fleet";
 import { PaidCallError, type PayGateway } from "./payer";
-import { backrunGapOpen } from "./gap";
+import { backrunRoomUsdc6 } from "./gap";
 import { backrunData, INTENT_TTL_SEC, signRelay } from "./relayer";
 import { leafPolicies, masterSeed } from "./spawn";
 import type { AgentRow, Store } from "./store";
@@ -102,9 +102,11 @@ export function createDesk(d: DeskDeps) {
           const account = (await d.store.workerAccounts().get(id))?.accountId;
           return account ? d.ledger.port.usdcBalance(account) : 0n;
         },
-        async backrunGapOpen() {
+        async backrunRoomUsdc6(maxSpendUsdc6) {
           if (!d.route) throw new NoBackrunRouteError("desk: deployments.json evm.pools is null (no Base Sepolia backrun pools yet)");
-          return backrunGapOpen(d.route, deployments.evm.external.USDC, requireContract("EntropyRebateHook"), await d.evm.routeQuote(d.route));
+          const q = await d.evm.routeQuote(d.route);
+          // A trip that cannot even cover its Ghost Gas is not worth a leaf.
+          return backrunRoomUsdc6(d.route, deployments.evm.external.USDC, requireContract("EntropyRebateHook"), q, maxSpendUsdc6, X402_PRICE_USDC6.GAS_SPONSOR);
         },
         async execute(proposal) {
           if (!d.route) throw new NoBackrunRouteError("desk: deployments.json evm.pools is null (no Base Sepolia backrun pools yet)");

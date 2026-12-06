@@ -4,7 +4,7 @@ import { requireContract, deployments, type PoolKey, type WotsRelayRequest } fro
 import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, http, parseAbi, parseEventLogs, type Address, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
-import { poolId, poolStateSlot, sqrtPriceX96, type RouteQuote } from "./gap";
+import { liquidity, liquiditySlot, poolId, poolStateSlot, sqrtPriceX96, type RouteQuote } from "./gap";
 import { parseRelayReceipt, relayAbi, type RelayOutcome } from "./relayer";
 import { serialized } from "./serial";
 
@@ -167,12 +167,17 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
     async routeQuote({ entry, exit }) {
       const poolManager = deployments.evm.external.PoolManager;
       const hook = requireContract("EntropyRebateHook");
-      const slot0 = (key: PoolKey) => pub.readContract({ address: poolManager, abi: routeReadAbi, functionName: "extsload", args: [poolStateSlot(poolId(key))] });
-      const [entryWord, exitWord, entropyWad] = await Promise.all([
-        slot0(entry), slot0(exit), pub.readContract({ address: hook, abi: routeReadAbi, functionName: "currentEntropyWad" }),
+      const word = (slot: Hex) => pub.readContract({ address: poolManager, abi: routeReadAbi, functionName: "extsload", args: [slot] });
+      const [entrySlot0, exitSlot0, entryL, exitL, entropyWad] = await Promise.all([
+        word(poolStateSlot(poolId(entry))), word(poolStateSlot(poolId(exit))),
+        word(liquiditySlot(poolId(entry))), word(liquiditySlot(poolId(exit))),
+        pub.readContract({ address: hook, abi: routeReadAbi, functionName: "currentEntropyWad" }),
       ]);
       const primeFeePips = await pub.readContract({ address: hook, abi: routeReadAbi, functionName: "primeFeePips", args: [entropyWad] });
-      return { entrySqrtPriceX96: sqrtPriceX96(entryWord), exitSqrtPriceX96: sqrtPriceX96(exitWord), primeFeePips: Number(primeFeePips) };
+      return {
+        entrySqrtPriceX96: sqrtPriceX96(entrySlot0), exitSqrtPriceX96: sqrtPriceX96(exitSlot0),
+        entryLiquidity: liquidity(entryL), exitLiquidity: liquidity(exitL), primeFeePips: Number(primeFeePips),
+      };
     },
     headBlock: () => pub.getBlockNumber(),
     async mevRebates(fromBlock, toBlock) {
