@@ -1,7 +1,7 @@
 // ceo-daemon entry point: load config (fails at boot naming every bad variable), open the sealed state db, then serve
 // the x402 gateway, the control API and the WsEvent stream on CEO_DAEMON_PORT.
 // Run from the repo root: pnpm --filter @ghostdesk/ceo-daemon start (needs .env, see README).
-import { createHieroPort, createMirrorClient, createX402GatewayRouter, createX402SystemTwo, ensureLedgerTopic, type LedgerContext } from "@ghostdesk/hedera-economy";
+import { createHieroPort, createMirrorClient, createSystemTwo, createX402GatewayRouter, ensureLedgerTopic, type LedgerContext } from "@ghostdesk/hedera-economy";
 import { budgetMode, gradePocp, pocpChallenge, seededRng } from "@ghostdesk/metabolic-core";
 import { loadQuantumCore } from "@ghostdesk/quantum-core";
 import { createQpuSigner } from "@ghostdesk/quantum-core/qpu-signer";
@@ -56,7 +56,8 @@ const logError = (at: string, agentId: number | null, e: Error) => console.error
 const LLM_SPEND_KEY = "budget/llmUsdc6";
 const llmSpendUsd = async () => Number((await store.get(LLM_SPEND_KEY)) ?? "0") / 1e6;
 let ecoDemo = budgetMode(0, await llmSpendUsd()) === "ECO_DEMO";
-const upstream = config.llm ? createX402SystemTwo({ ...config.llm, fetch: ceoEvmFetch(config.ceoEvm), timeoutMs: PAID_CALL_TIMEOUT_MS }) : null;
+// An x402 upstream is paid from the CEO EVM wallet; a keyed provider bills LLM_API_KEY over plain fetch.
+const upstream = config.llm && createSystemTwo(config.llm, config.llm.provider === "x402" ? ceoEvmFetch(config.ceoEvm) : fetch, PAID_CALL_TIMEOUT_MS);
 const systemTwo: typeof upstream = upstream && (async (tier, input) => {
   const decision = await upstream(tier, input);
   const spent = BigInt((await store.get(LLM_SPEND_KEY)) ?? "0") + (tier === "FRONTIER" ? X402_PRICE_USDC6.LLM_FRONTIER : X402_PRICE_USDC6.LLM_FAST);
@@ -149,7 +150,7 @@ const epochs = setInterval(() => {
 }, DAEMON.EPOCH_MS);
 
 const server = createDaemonServer({ bus, routers: [gateway, control], health: () => ({ topicId, network: config.hedera.network }), corsOrigin: "*" });
-server.listen(config.port, () => console.log(JSON.stringify({ level: "info", msg: "ceo-daemon up", port: config.port, topicId })));
+server.listen(config.port, () => console.log(JSON.stringify({ level: "info", msg: "ceo-daemon up", port: config.port, topicId, llm: config.llm ? { provider: config.llm.provider, models: config.llm.models } : "off" })));
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => (clearInterval(epochs), server.close(() => (store.close(), process.exit(0)))));
 }

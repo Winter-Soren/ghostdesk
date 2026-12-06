@@ -1,7 +1,7 @@
 // Daemon config from env, parsed once at boot. Every bad variable across all subsystems is named in one error;
-// values never are. Only the three bootstrap secrets are secret (AGENTS.md §3.1).
+// values never are. The three bootstrap secrets, plus the optional LLM_API_KEY (decision 017), are secret.
 import { loadEnsConfig, type EnsConfig } from "@ghostdesk/ens-fleet";
-import { loadHederaConfig, type HederaConfig } from "@ghostdesk/hedera-economy";
+import { loadHederaConfig, loadLlmConfig, type HederaConfig, type LlmConfig } from "@ghostdesk/hedera-economy";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deployments } from "@ghostdesk/shared";
@@ -17,9 +17,6 @@ const DaemonEnv = z.object({
   NEXT_PUBLIC_CEO_API_URL: z.url(),
   EVM_RPC_URL: z.url(),
   EVM_CHAIN_ID: z.coerce.number().int().positive(),
-  LLM_X402_URL: z.union([z.url(), z.literal("")]).optional(),
-  LLM_X402_MODEL_FAST: z.string().optional(),
-  LLM_X402_MODEL_FRONTIER: z.string().optional(),
 });
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -34,7 +31,8 @@ export interface DaemonConfig {
   evm: { rpcUrl: string; chainId: number };
   hedera: HederaConfig;
   ens: EnsConfig;
-  llm: { url: string; models: { FAST: string; FRONTIER: string } } | null;
+  /** System-2's provider, or null when none is configured (workers then decide with System-1). */
+  llm: LlmConfig | null;
 }
 
 function attempt<T>(load: () => T, errors: string[]): T | undefined {
@@ -55,16 +53,14 @@ export function loadDaemonConfig(env: Record<string, string | undefined>): Daemo
   }
   const hedera = attempt(() => loadHederaConfig(env), errors);
   const ens = attempt(() => loadEnsConfig(env), errors);
+  const llm = attempt(() => loadLlmConfig(env), errors);
   const e = parsed.data;
   if (e && e.EVM_CHAIN_ID !== deployments.evm.chainId) {
     errors.push(`daemon config: EVM_CHAIN_ID ${e.EVM_CHAIN_ID} is not deployments.json's ${deployments.evm.chainId}`);
   }
-  if (!e || !hedera || !ens || errors.length > 0) throw new Error(`${errors.join("; ")} (see .env.example)`);
+  if (!e || !hedera || !ens || llm === undefined || errors.length > 0) throw new Error(`${errors.join("; ")} (see .env.example)`);
 
   const key = (e.CEO_EVM_PRIVATE_KEY.startsWith("0x") ? e.CEO_EVM_PRIVATE_KEY : `0x${e.CEO_EVM_PRIVATE_KEY}`) as Hex;
-  const llm = e.LLM_X402_URL && e.LLM_X402_MODEL_FAST && e.LLM_X402_MODEL_FRONTIER
-    ? { url: e.LLM_X402_URL, models: { FAST: e.LLM_X402_MODEL_FAST, FRONTIER: e.LLM_X402_MODEL_FRONTIER } }
-    : null;
   return {
     port: e.CEO_DAEMON_PORT,
     // Relative to the repo root, like every other path in .env; ":memory:" stays as is.
