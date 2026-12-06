@@ -181,6 +181,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.28 | Route pools reseeded and a drained pool refused: whale dumps never closed by a backrun had pushed the entry pool to its price limit with zero liquidity, so every worker held (no gap), the clone attack and guillotine could never fire, and the next dump reverted. Pools.s.sol was rerun for new route pools (deployments.json, README token row), and the whale shock now answers 409 naming Pools.s.sol when the entry pool has no liquidity. | Web2+3 | M5.27 | ✅ |
 | M5.29 | Watch Command reinitializes the shared testnet firm after a CEO wallet signature. A new database and HCS topic replace the active run, the prior run is retained, and connected consoles return to Photon Genesis. *Verified locally; hosted rollout pending.* | Web2+3 | M5.24 | 🟨 |
 | M5.30 | Local QA for the launcher, landing page, and Watch Command. The launcher survives browser auto-open failure, Copy gives feedback, the graph follows the current ledger topic, and the console supports pointer sorting and narrow screens. *Verified with the local Testnet daemon and browser WASM sandbox.* | Web2 | M5.29 | ✅ |
+| M5.31 | Watch Command's Clone attack button runs a repeatable simulation with its own worker, a vault freeze, and a replacement. *Verified from an empty roster in both daemon and sandbox mode.* | Web2 | M5.30 | ✅ |
 
 ---
 

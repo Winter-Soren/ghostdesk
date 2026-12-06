@@ -371,9 +371,11 @@ pnpm --filter web dev           # http://localhost:3000
 ```
 
 When *ceo-daemon* answers on *NEXT_PUBLIC_CEO_WS_URL* (default *ws://localhost:4000/ws*), the console goes live (the header says *Live daemon*):
-- Photon Genesis, Spawn agent, Whale shock and Clone attack call the daemon's control API.
+- Photon Genesis, Spawn agent and Whale shock call the daemon's control API.
 - The HCS ledger panel replays the daemon's topic from the Hedera Mirror Node, each row linked to HashScan or the EVM explorer.
 - The header counts the firewall's blocked hallucinations and shows the IL reserve once the hook reports it. Clicking an agent anywhere selects it in every panel.
+
+**Clone attack** opens a browser-local simulation in either mode. It hires a demo worker, shows its vault freeze, and hires a replacement. It works with an empty fleet.
 
 With no daemon, it runs the wasm sandbox and marks its numbers SIM. *pnpm --filter web build* makes the production build, and *pnpm --filter web start* serves it.
 

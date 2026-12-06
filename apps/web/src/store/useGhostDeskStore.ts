@@ -27,7 +27,6 @@ export interface Commands {
   genesis(frames: Uint8Array, seed: PhotonSeed, leafExpiry: number, onProgress?: (p: FleetProgress) => void): Promise<SpawnResult[]>;
   spawn(spec: SpawnSpec): Promise<SpawnResult>;
   injectWhale(): Promise<void>;
-  cloneAttack(): Promise<{ agentId: number; leafIndex: number; signatureValid: boolean }>;
   reinitialize?(): Promise<void>;
 }
 

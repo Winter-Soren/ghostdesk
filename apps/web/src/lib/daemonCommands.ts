@@ -47,8 +47,6 @@ export const daemonCommands: Commands = {
   injectWhale: async () => {
     await control("/api/chaos/whale-swap", {});
   },
-  // The vault froze it after verifying the WOTS+ signature on chain: a clone's signature is valid by construction.
-  cloneAttack: async () => ({ ...(await control<{ agentId: number; leafIndex: number }>("/api/chaos/clone-attack", {})), signatureValid: true }),
   async reinitialize() {
     const provider = (window as Window & { ethereum?: EIP1193Provider }).ethereum;
     if (!provider) throw new Error("Open this console in a browser with the CEO wallet connected.");
