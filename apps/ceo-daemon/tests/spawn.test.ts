@@ -1,7 +1,7 @@
-import { ENS_RECORDS as K, SPAWN, type AgentGenome } from "@ghostdesk/shared";
+import { ENS_RECORDS as K, FAUCET, SPAWN, type AgentGenome } from "@ghostdesk/shared";
 import { describe, expect, it } from "vitest";
 import { FleetFullError } from "../src/fleet";
-import { genesis, GenesisError, spawnAgent } from "../src/spawn";
+import { CeoUnderfundedError, genesis, GenesisError, spawnAgent } from "../src/spawn";
 import { rig } from "./fakes";
 
 const genome: AgentGenome = {
@@ -32,6 +32,19 @@ describe("spawn pipeline", () => {
     await expect(spawnAgent(r.deps, genome)).rejects.toThrow(GenesisError);
     r.fill();
     await expect(spawnAgent(r.deps, genome)).rejects.toThrow(FleetFullError);
+  });
+
+  it("says the firm is out of funds, with the CEO address and a faucet, before paying for anything", async () => {
+    const r = rig();
+    await genesis(r.deps, await r.deps.quantum.labCmosFrames());
+    r.evm.ceoUsdc = SPAWN.VAULT_SEED_USDC6 - 1n;
+    const refused = await spawnAgent(r.deps, genome).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(CeoUnderfundedError);
+    expect((refused as Error).message).toContain("out of funds");
+    expect((refused as Error).message).toContain(r.deps.ceo);
+    expect((refused as Error).message).toContain(FAUCET.BASE_SEPOLIA_USDC_URL);
+    expect(r.evm.calls).toEqual([]);
+    expect(r.store.agentByLabel(genome.label)).toBeNull();
   });
 
   it("walks identity → root → Hedera account → vault → ENS → persist → HCS + WS", async () => {

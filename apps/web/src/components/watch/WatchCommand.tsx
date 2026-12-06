@@ -10,6 +10,7 @@ import { AgentList, CaseFile, CommandHeader, DirectiveFeed, GradeTag, Panel, Pol
 import type { PolicyCheck } from "@/components/gd/PolicyChecklist";
 import { hederaDeployment } from "@/lib/env";
 import { startGhostDesk } from "@/lib/ghostDeskClient";
+import { splitLinks } from "@/lib/linkify";
 import { evmAddressUrl, evmExplorerName, evmTxUrl, hashscanAccountUrl, hashscanTxUrl } from "@/lib/explorers";
 import { clock, short, usd } from "@/lib/format";
 import type { AgentView, TapeRow } from "@/lib/projection";
@@ -82,7 +83,7 @@ export function WatchCommand() {
           />
           {p.error && (
             <Callout intent="danger" compact className="gd-alert" role="alert">
-              {p.error} <Button minimal small text="Dismiss" onClick={() => p.fail(undefined)} />
+              {splitLinks(p.error).map((part, i) => (part.href ? <a key={i} href={part.href} target="_blank" rel="noreferrer">{part.text} ↗</a> : part.text))} <Button minimal small text="Dismiss" onClick={() => p.fail(undefined)} />
             </Callout>
           )}
         </div>

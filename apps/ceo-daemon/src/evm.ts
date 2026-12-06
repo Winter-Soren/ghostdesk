@@ -60,6 +60,8 @@ export interface EvmPort {
   /** Moves `amountUsdc6` of the CEO's USDC into the agent's vault balance (approving first if needed). */
   deposit(agentId: number, amountUsdc6: bigint): Promise<Hex>;
   vaultBalanceUsdc6(agentId: number): Promise<bigint>;
+  /** The CEO's own USDC on this chain, which funds every worker deposit. */
+  ceoUsdc6(): Promise<bigint>;
   /** The vault's burn bitmap: bit i set means leaf i is spent on chain. */
   burnedLeaves(agentId: number): Promise<bigint>;
   /** Submits a worker's WOTS+-signed intent (the CEO pays gas) and reports what the receipt says happened. */
@@ -131,6 +133,9 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
       const allowance = await pub.readContract({ address: usdc, abi: erc20Abi, functionName: "allowance", args: [ceo.address, vault] });
       if (allowance < amountUsdc6) await send(usdc, encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [vault, amountUsdc6] }), "approve vault");
       return (await send(vault, encodeFunctionData({ abi: vaultAbi, functionName: "deposit", args: [agentId, amountUsdc6] }), "deposit")).transactionHash;
+    },
+    async ceoUsdc6() {
+      return pub.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [ceo.address] });
     },
     async vaultBalanceUsdc6(agentId) {
       return pub.readContract({ address: vault, abi: vaultAbi, functionName: "agentUsdcBalance", args: [agentId] });

@@ -11,7 +11,7 @@ import { FleetFullError } from "./fleet";
 import type { MarketDesk } from "./market";
 import { INTENT_TTL_SEC, relay, signRelay, type RelayDeps } from "./relayer";
 import { runRfq } from "./rfq";
-import { genesis, GenesisError, leafPolicies, masterSeed, spawnAgent, type SpawnDeps } from "./spawn";
+import { CeoUnderfundedError, genesis, GenesisError, leafPolicies, masterSeed, spawnAgent, type SpawnDeps } from "./spawn";
 
 export interface ControlDeps {
   spawn: SpawnDeps;
@@ -51,7 +51,7 @@ export function createControlRouter(d: ControlDeps): Router {
       res.type("json").send(JSON.stringify(await fn(req), (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)));
     } catch (e) {
       const err = e as Error;
-      const status = e instanceof Refused ? e.status : e instanceof z.ZodError ? 400 : e instanceof GenesisError || e instanceof FleetFullError ? 409 : 500;
+      const status = e instanceof Refused ? e.status : e instanceof z.ZodError ? 400 : e instanceof GenesisError || e instanceof FleetFullError || e instanceof CeoUnderfundedError ? 409 : 500;
       res.status(status).json({ error: err.message });
     }
   };
