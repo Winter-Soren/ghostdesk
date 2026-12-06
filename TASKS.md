@@ -165,6 +165,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.13 | Watch Command UI: *apps/web* moves to the Watch Command design system (Blueprint, Cytoscape.js, ECharts) on the standard grid; every panel reads the WsEvent projection, nothing from sample data, SIM marked. *Sandbox genesis → fleet → whale → default → guillotine → respawn renders in every panel (headless Chrome).* | Web2 | M4.14 | ✅ |
 | M5.14 | Rehearsal fix: a sibling loan runs 15 epochs, longer than a struggling borrower's runway, so one that keeps paying x402 fees defaults (at 5 epochs every testnet borrower repaid, so default + contagion never ran). *Fees over the term exceed the most a borrower can hold.* | Web2 | M4.11 | ✅ |
 | M5.15 | Rehearsal fix: a worker sizes its backrun to the pools' depth. It prices the two-swap route at each pool's liquidity, spends up to the profit peak, and idles when even that peak cannot pay its Ghost Gas. Marginal prices alone sent 0.55 USDC into a gap worth less, so every attempt reverted *NoBackrunProfit* and burned a leaf. *Within 0.1% of the hook's on-chain output.* | Web2 | M5.1 | ✅ |
+| M5.16 | Rehearsal fix: the clone attack replays a leaf burned on chain, read from the vault's bitmap. Before, it replayed the desk's last claimed leaf, and a claim whose relay reverted never burns, so the forged intent ran as a fresh trade and reverted in the hook. *The vault freezes on a real replay.* | Web2 | M4.9 | ✅ |
 
 ---
 

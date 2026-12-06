@@ -87,4 +87,16 @@ describe("control API", () => {
     expect(await post("/api/chaos/clone-attack")).toMatchObject({ status: 200, json: { kind: "CLONE_FROZEN", agentId: agent.agentId, leafIndex: 0 } });
     expect(r.store.agent(agent.agentId)?.status).toBe("CLONE_FROZEN");
   });
+
+  it("replays a leaf burned on chain, not the last one the desk claimed (whose relay may have reverted)", async () => {
+    const { r, post, genesisBody, relayDeps } = await api();
+    await post("/api/genesis/register-root", genesisBody);
+    const agent = (await post("/api/agents/spawn", genome)).json as { agentId: number };
+    const { seed, leafExpiry } = await masterSeed(r.store);
+    const real = await signRelay(r.deps.quantum, seed, leafPolicies(genome.params.maxSpendUsdcPerLeaf, leafExpiry), { agentId: agent.agentId, leafIndex: 0, target: requireContract("EntropyRebateHook"), spendAmountUsdc: "100" }, "0x01", 2_000);
+    await relay(relayDeps, real);
+    // Leaves 1 and 2 were claimed for relays that reverted on chain.
+    r.store.updateAgent(agent.agentId, { nextLeafIndex: 3 });
+    expect(await post("/api/chaos/clone-attack")).toMatchObject({ status: 200, json: { kind: "CLONE_FROZEN", leafIndex: 0 } });
+  });
 });
