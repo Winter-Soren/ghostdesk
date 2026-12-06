@@ -162,6 +162,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.10 | Audit fix: */entropy-collapse* attests the market's S(ρ), not the rank-1 post-collapse state (always S = 0, which pinned the hook at 10,000 pips). *Every basis attests the market's wad; a whale shock raises the attested fee.* | Web2 | M3.16 | ✅ |
 | M5.11 | Audit fix: a WOTS+ leaf signs one intent, ever. The desk marks the leaf used before signing (a revert, timeout or crash wastes it instead of re-signing it) and, at a worker's first tick, resumes above the highest leaf burned on chain. *A failed relay moves to the next leaf; a leaf claimed mid-tick is refused; a lagging state db resumes above the chain's burns.* | Web2+3 | M4.8 | ✅ |
 | M5.12 | Rehearsal fix: a paid x402 call answers before its *X402_PAYMENT* HCS write, so the 1–2 s testnet receipt no longer counts against a PoCP's 500 ms deadline (every live PoCP failed at ~1.8 s, so no lender reached Prime and no loan opened). *A challenge answers while its ledger write is still pending.* | Web2+3 | M3.16 | ✅ |
+| M5.13 | Watch Command UI: *apps/web* moves to the Watch Command design system (Blueprint, Cytoscape.js, ECharts) on the standard grid; every panel reads the WsEvent projection, nothing from sample data, SIM marked. *Sandbox genesis → fleet → whale → default → guillotine → respawn renders in every panel (headless Chrome).* | Web2 | M4.14 | ✅ |
 
 ---
 

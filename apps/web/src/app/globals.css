@@ -1,48 +1,38 @@
 @import "tailwindcss";
+@import "@blueprintjs/core/lib/css/blueprint.css";
+@import "@blueprintjs/table/lib/css/table.css";
+@import "./gd-tokens.css";
+@import "../components/gd/ghostdesk.css";
 
+/* The modals' utility classes keep their names; their colours now come from the Watch Command tokens. */
 @theme {
-  --color-obsidian: #09090b;
-  --color-panel: #111114;
-  --color-profit: #10b981;
-  --color-quantum: #8b5cf6;
-  --color-warn: #f59e0b;
-  --color-danger: #ef4444;
-  --color-loan: #22d3ee;
+  --color-obsidian: var(--page);
+  --color-panel: var(--surface);
+  --color-profit: var(--status-duty);
+  --color-quantum: var(--flow-x402);
+  --color-warn: var(--status-review);
+  --color-danger: var(--status-terminated);
+  --color-loan: var(--flow-loan);
 }
 
 @layer base {
   html,
   body {
-    @apply bg-obsidian text-zinc-300 font-mono antialiased;
-    color-scheme: dark;
-  }
-  :focus-visible {
-    @apply outline-2 outline-offset-2 outline-quantum;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.7);
-    backdrop-filter: blur(2px);
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
 }
 
-/* x402 / payout packets travel along a graph edge; --dx/--dy are set per packet. */
-@keyframes packet {
-  from {
-    transform: translate(0, 0);
-    opacity: 1;
-  }
-  to {
-    transform: translate(var(--dx), var(--dy));
-    opacity: 0.85;
-  }
-}
-@keyframes contagion {
-  50% {
-    stroke-opacity: 0.25;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .animate-packet {
-    animation-duration: 1ms !important;
-  }
-}
+.gd-empty { display: grid; place-items: center; height: 100%; min-height: 80px; margin: 0; padding: var(--space-3); color: var(--ink-3); font-size: 12px; text-align: center; }
+.gd-alert { margin-top: var(--space-2); }
+.gd-live { color: var(--status-duty); font-weight: 600; }
+.gd-ledger { width: 100%; font-size: 12px; }
+.gd-ledger th { position: sticky; top: 0; background: var(--surface-raised); z-index: 1; }
+.gd-ledger td, .gd-ledger th { vertical-align: middle; }
+.gd-ledger .is-num { text-align: right; }
+.gd-ledger .is-up { color: var(--status-duty); }
+.gd-ledger .is-down { color: var(--status-terminated); }
+.gd-evidence-links { display: flex; gap: var(--space-2); white-space: nowrap; }
+.gd-evidence-links a, .gd-props a { color: var(--ceo-ink); }

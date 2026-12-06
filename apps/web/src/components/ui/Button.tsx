@@ -1,12 +1,8 @@
-import type { ButtonHTMLAttributes } from "react";
-import { TONES, type Tone } from "./Pill";
+import { Button as BpButton } from "@blueprintjs/core";
+import type { ReactNode } from "react";
+import { INTENT, type Tone } from "./Pill";
 
-export function Button({ tone = "muted", className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className={`inline-flex h-7 items-center whitespace-nowrap gap-1.5 rounded-sm border px-2.5 text-[11px] font-semibold uppercase tracking-wider transition hover:brightness-125 disabled:cursor-not-allowed disabled:opacity-40 ${TONES[tone]} ${className}`}
-    />
-  );
+export function Button({ tone = "muted", type = "button", onClick, disabled = false, className, children }:
+  { tone?: Tone; type?: "button" | "submit"; onClick?: () => void; disabled?: boolean; className?: string; children: ReactNode }) {
+  return <BpButton type={type} intent={INTENT[tone]} disabled={disabled} {...(onClick && { onClick })} {...(className && { className })}>{children}</BpButton>;
 }

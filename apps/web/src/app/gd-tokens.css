@@ -1,0 +1,152 @@
+/* ghost-desk Watch Command — generated from tokens.json */
+:root, [data-theme="night"] {
+  --page: #111418; /* The app canvas behind every panel (Blueprint dark black / light-gray5). */
+  --surface: #1c2127; /* Panels, cards, the graph canvas: the main working surface. */
+  --surface-raised: #252a31; /* Panel title bars, table headers, verdict boxes, selected-row base. */
+  --surface-overlay: #2f343c; /* The top nav, edge labels on the graph, default buttons. */
+  --border: #383e47; /* 1px row dividers and table grid lines. */
+  --border-strong: #404854; /* Input outlines and the timeline's 10% gridlines. */
+  --ink: #f6f7f9; /* Body text, numbers, object names (13:1+ on every surface). */
+  --ink-2: #abb3bf; /* Secondary text: roles, payload text, inactive tabs (6.8:1+). */
+  --ink-3: #8f99a8; /* Labels, captions, axis ticks, timestamps (4.7:1+). */
+  --ceo: #2d72d2; /* The CEO: its node, its directives, primary buttons, selection. White text on it is 4.7:1. */
+  --ceo-ink: #8abbff; /* CEO blue as text or a 2px focus/selection ring (5.6:1+). */
+  --ceo-wash: #2d72d238; /* Selected row or node halo behind content. */
+  --on-ceo: #ffffff; /* Text on ceo. */
+  --status-duty: #72ca9b; /* On duty: compliant agents, passed checks, profit. */
+  --status-review: #fbb360; /* Under review: marginal checks, Austerity, warnings, System-2 escalations. */
+  --status-suspended: #8abbff; /* Suspended: frozen vaults, held intents. */
+  --status-terminated: #fa999c; /* Terminated: guillotine, default, failed checks, losses. */
+  --flow-x402: #bdadff; /* x402 payments: links, packets, x402 spans. */
+  --flow-loan: #68c1ee; /* Loans and repayments. */
+  --flow-chain: #5f6b7c; /* On-chain and identity links (dashed). Lines only, never text. */
+  --flow-llm: #fbb360; /* LLM generation spans in a trace. */
+  --danger-fill: #cd4246; /* Guillotine button and the Critical case badge. White text 4.7:1. */
+  --heat-0: #1c6e42; /* Behaviour matrix: clean epoch. */
+  --heat-1: #32a467; /* Behaviour matrix: active, compliant. */
+  --heat-2: #c87619; /* Behaviour matrix: warning. */
+  --heat-3: #cd4246; /* Behaviour matrix: violation. */
+  --grade-aaa: var(--status-duty); /* Credit tier AAA (Prime, mitosis). */
+  --grade-aa: var(--status-duty); /* Credit tier AA (Prime). */
+  --grade-b: var(--status-suspended); /* Credit tier B. */
+  --grade-c: var(--status-review); /* Credit tier C: secured line, forced Austerity. */
+  --grade-d: var(--status-terminated); /* Credit tier D: line revoked, guillotine. */
+  --threat-calm: var(--status-duty); /* S(ρ) near ln 4. */
+  --threat-elevated: var(--status-review); /* S(ρ) falling: herding. */
+  --threat-precrash: var(--status-terminated); /* S(ρ) collapsed: HALT_AND_REBATE_95. */
+  --shadow-panel: 0 0 0 1px rgba(17, 20, 24, 0.4), 0 1px 1px rgba(17, 20, 24, 0.4); /* Every panel (Blueprint elevation 1). */
+  --shadow-popover: 0 0 0 1px rgba(17, 20, 24, 0.5), 0 2px 4px rgba(17, 20, 24, 0.4), 0 8px 24px rgba(17, 20, 24, 0.4); /* Popovers, tooltips, the Omnibar. */
+}
+[data-theme="day"] {
+  --page: #f6f7f9;
+  --surface: #ffffff;
+  --surface-raised: #edeff2;
+  --surface-overlay: #e5e8eb;
+  --border: #dce0e5;
+  --border-strong: #d3d8de;
+  --ink: #1c2127;
+  --ink-2: #404854;
+  --ink-3: #5f6b7c;
+  --ceo: #2d72d2;
+  --ceo-ink: #215db0;
+  --ceo-wash: #2d72d21f;
+  --on-ceo: #ffffff;
+  --status-duty: #1c6e42;
+  --status-review: #935610;
+  --status-suspended: #215db0;
+  --status-terminated: #ac2f33;
+  --flow-x402: #634dbf;
+  --flow-loan: #0f6894;
+  --flow-chain: #8f99a8;
+  --flow-llm: #935610;
+  --danger-fill: #cd4246;
+  --heat-0: #c3e6d1;
+  --heat-1: #72ca9b;
+  --heat-2: #fbb360;
+  --heat-3: #e76a6e;
+  --grade-aaa: var(--status-duty);
+  --grade-aa: var(--status-duty);
+  --grade-b: var(--status-suspended);
+  --grade-c: var(--status-review);
+  --grade-d: var(--status-terminated);
+  --threat-calm: var(--status-duty);
+  --threat-elevated: var(--status-review);
+  --threat-precrash: var(--status-terminated);
+  --shadow-panel: 0 0 0 1px rgba(17, 20, 24, 0.15), 0 1px 1px rgba(17, 20, 24, 0.2);
+  --shadow-popover: 0 0 0 1px rgba(17, 20, 24, 0.1), 0 2px 4px rgba(17, 20, 24, 0.2), 0 8px 24px rgba(17, 20, 24, 0.2);
+}
+:root {
+  --space-1: 4px; /* Icon to label; tag padding. */
+  --space-2: 8px; /* Gap between panels; row padding. */
+  --space-3: 12px; /* Panel inner padding. */
+  --space-4: 16px; /* Section gaps inside a panel. */
+  --space-5: 24px; /* Between header KPI groups. */
+  --radius-sm: 2px; /* Everything: panels, tags, buttons, inputs (the Blueprint corner). */
+  --radius-round: 999px; /* Status dots and graph nodes only. */
+  --font-sans: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --text-page-title: 600 18px/24px var(--font-sans); /* One per view, in the command header. */
+  --text-panel-title: 600 13px/18px var(--font-sans); /* Panel title bars; the muted suffix after it is ink-3 400. */
+  --text-body: 400 13px/18px var(--font-sans); /* Default UI text, the Blueprint base size. */
+  --text-body-strong: 600 13px/18px var(--font-sans); /* Lead word of a verdict, names in a directive. */
+  --text-small: 400 12px/16px var(--font-sans); /* Roles, property labels, table cells. */
+  --text-kpi: 600 22px/26px var(--font-sans); /* Header counters only. */
+  --text-data: 400 12px/16px var(--font-mono); /* ENS names, balances, scores, tx ids, payloads. Tabular figures. */
+  --text-data-small: 400 11px/14px var(--font-mono); /* Timestamps, span durations, axis values. */
+}
+.page-title {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.panel-title {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-strong {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.small {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.kpi {
+  font-family: var(--font-sans);
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.data {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.data-small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
