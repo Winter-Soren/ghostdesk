@@ -169,6 +169,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.17 | System-2 LLM providers: *LLM_PROVIDER* picks NVIDIA build, Anthropic, OpenAI, OpenRouter or x402 from *.env*, with per-provider default models and one optional *LLM_API_KEY* (decision 017). *Swapping is a .env edit and a restart; the key never leaves its auth header.* | Web2 | M3.17 | ✅ |
 | M5.18 | One-command demo: *pnpm check* runs every TypeScript gate; *pnpm start* brings up the daemon and the console from the root *.env*, opens the browser once both answer, and stops both on Ctrl-C; *pnpm demo* is check then start. *Smoke-tested on spare ports: health 200, console 200, nothing left running after Ctrl-C.* | Web2 | M5.1 | ✅ |
 | M5.19 | Live-call fixes for System-2: one key per provider (*LLM_KEY_\**, only the chosen one is read), thinking off for NVIDIA and OpenRouter reasoning models (they spent the whole cap thinking), and free, light default models. *NVIDIA and OpenRouter answer live with valid decisions in under 1 s.* | Web2 | M5.17 | ✅ |
+| M5.20 | Testnet-run fix: Photon Genesis from a camera waits for the sensor to deliver light before sampling. A webcam's first frame after *play()* is blank (mean 0.2, a run of 85), which failed SP 800-90B's repetition test on every capture. *A blank warm-up frame no longer reaches the extractor; a camera that stays black for 3 s says so.* | Web2 | M5.13 | ✅ |
 
 ---
 
