@@ -360,6 +360,18 @@ git submodule update --init --recursive        # Foundry deps; run it again if o
 
 ### 5. Live networks (needs *.env*)
 
+One command for a demo, from the repo root:
+
+```bash
+pnpm demo         # pnpm check (frozen install, typecheck, tests, hygiene), then pnpm start
+pnpm start        # the daemon and the console together; opens http://localhost:3000 once both answer; Ctrl-C stops both
+pnpm demo:story   # in a second terminal, with both up: the scripted story run (below)
+```
+
+`pnpm start` hands the root *.env* to the console. *WEB_PORT* changes the console's port.
+
+Each piece on its own:
+
 ```bash
 cp .env.example .env            # fill CEO_EVM_PRIVATE_KEY, CEO_HEDERA_ACCOUNT_ID, CEO_HEDERA_PRIVATE_KEY; comments explain the rest
 pnpm --filter @ghostdesk/hedera-economy hedera:setup    # once per network: associate the CEO with USDC, print HBAR + USDC balances

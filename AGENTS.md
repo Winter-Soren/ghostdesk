@@ -17,7 +17,7 @@ Each path has exactly one owner lane. After M0, commit only inside your own lane
 ghost-desk/
 ├── AGENTS.md  ENGINEERING.md  TASKS.md  README.md            # root docs: any lane, docs:/chore: commits
 ├── CLAUDE.md  .claude/settings.json  .env.example  .gitignore # agent loader, shared agent settings, env template
-├── package.json  pnpm-workspace.yaml  tsconfig.base.json      # root workspace: frozen after M0
+├── package.json  pnpm-workspace.yaml  tsconfig.base.json      # root workspace: frozen after M0 (new root scripts allowed)
 ├── crates/Cargo.toml  crates/Cargo.lock                        # cargo workspace (all Rust lives under crates/): frozen after M0
 ├── packages/shared/          lead → frozen after M0  TS types, Zod schemas, constants, IQuantumCore, MockQuantumCore,
 │                                                     deployments.json (written by Deploy.s.sol), wots-test-vector.json + entropy-test-vector.json (written by quantum-core tests)
