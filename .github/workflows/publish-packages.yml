@@ -1,0 +1,75 @@
+# Publishes the release's build outputs to GitHub Packages under the repo owner's npm scope
+# (GitHub Packages only accepts @<owner> scopes, so the workspace's @ghostdesk names stay as they are).
+name: publish packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      SCOPE: "@winter-soren"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          submodules: recursive
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: "@winter-soren"
+
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.3.5
+
+      - name: Build contract ABIs
+        working-directory: packages/contracts
+        run: forge build
+
+      - name: Stage packages
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          REPO="https://github.com/${GITHUB_REPOSITORY}.git"
+          manifest() { # name description main types
+            jq -n --arg n "$SCOPE/$1" --arg v "$VERSION" --arg d "$2" --arg m "$3" --arg t "$4" --arg r "$REPO" \
+              '{name:$n, version:$v, description:$d, type:"module", main:$m, types:$t, license:"MIT",
+                repository:{type:"git", url:$r}, publishConfig:{registry:"https://npm.pkg.github.com"}}'
+          }
+
+          q=dist/quantum-core
+          mkdir -p "$q/vectors"
+          cp packages/quantum-core/wasm/quantum_core* LICENSE "$q/"
+          cp packages/shared/*-test-vector.json packages/quantum-core/qpu-attestation-test-vector.json "$q/vectors/"
+          manifest ghostdesk-quantum-core "ghost-desk risk engine (Rust compiled to WebAssembly) with its cross-language test vectors" \
+            quantum_core.js quantum_core.d.ts > "$q/package.json"
+
+          c=dist/contracts
+          mkdir -p "$c/abi"
+          for name in ERC8004Registries EntropyRebateHook QAgentMerkleVault WotsVerifier; do
+            jq .abi "packages/contracts/out/$name.sol/$name.json" > "$c/abi/$name.json"
+          done
+          cp packages/shared/deployments.json LICENSE "$c/"
+          manifest ghostdesk-contracts "ghost-desk contract ABIs and testnet deployments" deployments.json "" \
+            | jq 'del(.types, .type) | .files = ["abi", "deployments.json", "LICENSE"]' > "$c/package.json"
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for p in dist/quantum-core dist/contracts; do npm publish "$p"; done
