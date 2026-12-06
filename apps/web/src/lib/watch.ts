@@ -282,3 +282,25 @@ export function latestCase(p: Pick<Projection, "agents" | "tape">) {
     .map((r) => ({ at: clock(r.ts), text: describe(r, name), hit: r.id === hit.id }));
   return { id: `#${String(hit.id).padStart(4, "0")}`, agentId: hit.agentId!, title: CASE_TITLE[hit.kind]!, where: `${name(hit.agentId)} · ${hit.note ?? hit.kind}`, evidence };
 }
+
+/** The freeze hash comes from the HCS tape. Later steps require the daemon's completed retirement. */
+export function cloneIncident(p: Pick<Projection, "agents" | "tape">) {
+  const freeze = p.tape.find((row) => row.kind === "CLONE_FROZEN" && row.evmTx && row.agentId !== undefined);
+  if (!freeze?.evmTx || freeze.agentId === undefined || freeze.leafIndex === undefined) return undefined;
+  const worker = p.agents[freeze.agentId];
+  const retired = worker?.diedAt !== undefined;
+  const sweep = retired ? p.tape.find((row) => row.kind === "GUILLOTINE_FIRED" && row.agentId === freeze.agentId && row.id > freeze.id) : undefined;
+  const successor = retired && worker?.replacedBy !== undefined ? p.agents[worker.replacedBy] : undefined;
+  return {
+    agentId: freeze.agentId,
+    leafIndex: freeze.leafIndex,
+    worker: worker?.genome.label ?? `GD-${freeze.agentId}`,
+    ...(worker && { ensName: worker.ensName }),
+    freezeTx: freeze.evmTx,
+    retired,
+    ...(sweep?.hederaTx && { sweepTx: sweep.hederaTx }),
+    ...(successor && { successor: successor.genome.label }),
+  };
+}
+
+export type CloneIncident = NonNullable<ReturnType<typeof cloneIncident>>;

@@ -1,0 +1,48 @@
+.player { display: flex; flex: 1; flex-direction: column; min-height: 0; color: var(--ink); }
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--ink-2); font-size: 12px; }
+.plot { position: relative; flex: 1; min-height: 167px; overflow: hidden; isolation: isolate; }
+.plot::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 53%, var(--ceo-wash), transparent 67%); transition: opacity .45s; }
+.plot[data-frozen="true"]::before { opacity: .45; }
+.node { position: absolute; z-index: 2; transform: translate(-50%, -23px); display: grid; justify-items: center; width: 32%; text-align: center; color: var(--node-color); }
+.node b, .node small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node b { margin-top: 5px; color: var(--ink); font-size: 12px; }
+.node small { color: var(--node-color); font-size: 10px; }
+.glyph { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid currentColor; border-radius: 50%; background: color-mix(in srgb, var(--node-color) 12%, var(--surface)); box-shadow: 0 0 24px color-mix(in srgb, var(--node-color) 22%, transparent); transition: color .24s, background .24s, box-shadow .24s; }
+.worker { left: 18%; top: 20%; --node-color: var(--status-duty); }
+.clone { left: 18%; top: 66%; --node-color: var(--status-review); animation: duplicate .66s cubic-bezier(.16,1,.3,1) both; }
+.vault { left: 50%; top: 47%; --node-color: var(--ceo-ink); }
+.vault .glyph { width: 50px; height: 50px; }
+.ens { left: 82%; top: 20%; --node-color: var(--flow-x402); }
+.successor { left: 82%; top: 66%; --node-color: var(--status-duty); animation: arrive .62s cubic-bezier(.16,1,.3,1) both; }
+.plot[data-frozen="true"] .worker { --node-color: var(--status-suspended); }
+.plot[data-frozen="true"] .clone, .plot[data-frozen="true"] .vault, .plot[data-revoked="true"] .ens { --node-color: var(--status-terminated); }
+.plot[data-revoked="true"] .worker b, .plot[data-revoked="true"] .ens b { text-decoration: line-through; color: var(--ink-2); }
+.plot[data-phase="3"] .ens .glyph { animation: revoke .65s ease-out both; }
+.trace { position: absolute; z-index: 1; width: 32%; border-color: var(--flow-chain); border-style: solid; border-width: 0; }
+.workerTrace { left: 18%; top: 20%; height: 27%; border-top-width: 1px; border-right-width: 1px; }
+.ensTrace { left: 50%; top: 20%; height: 27%; border-bottom-width: 1px; border-right-width: 1px; }
+.cloneTrace { left: 18%; top: 47%; height: 19%; border-bottom-width: 2px; border-right-width: 2px; border-color: var(--status-review); border-style: dashed; }
+.plot[data-frozen="true"] .cloneTrace, .plot[data-revoked="true"] .ensTrace { border-color: var(--status-terminated); opacity: .65; }
+.successorTrace { left: 50%; top: 47%; height: 19%; border-top-width: 1px; border-right-width: 1px; border-color: var(--status-duty); animation: reveal .65s ease-out both; }
+.packet { position: absolute; z-index: 3; width: 9px; height: 9px; border-radius: 50%; background: var(--status-review); box-shadow: 0 0 14px 4px var(--status-review); transform: translate(-50%, -50%); animation: packet 1s .38s ease-in-out both; }
+.freezeWave { position: absolute; z-index: 1; left: 50%; top: 47%; width: 62px; height: 62px; border: 2px solid var(--status-terminated); border-radius: 50%; animation: shock .95s cubic-bezier(0,.55,.35,1) both; }
+.summary { padding: 9px 12px 12px; border-top: 1px solid var(--border); }
+.progress { display: flex; gap: 4px; padding: 0; margin: 0 0 8px; list-style: none; }
+.progress li { flex: 1; padding-top: 4px; border-top: 2px solid var(--border); color: var(--ink-3); font-size: 9px; line-height: 1.15; }
+.progress li[data-passed="true"] { border-color: var(--status-duty); }
+.progress li[aria-current="step"] { border-color: var(--ceo-ink); color: var(--ink); }
+.verdict { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.verdict strong { font-size: 13px; }
+.verdict p { margin: 2px 0 0; color: var(--ink-2); font-size: 11px; }
+.receipts { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 7px; font-size: 11px; }
+.receipts a { color: var(--ceo-ink); }
+@keyframes duplicate { from { opacity: 0; transform: translate(-50%, calc(-23px - 65px)) scale(.7); } to { opacity: 1; transform: translate(-50%, -23px) scale(1); } }
+@keyframes packet { 0% { left: 18%; top: 66%; opacity: 0; } 14% { opacity: 1; } 76% { left: 50%; top: 66%; } 97% { opacity: 1; } 100% { left: 50%; top: 47%; opacity: 0; } }
+@keyframes shock { from { transform: translate(-50%, -50%) scale(.85); opacity: 1; } to { transform: translate(-50%, -50%) scale(4); opacity: 0; } }
+@keyframes revoke { 0%, 100% { transform: scale(1); } 40% { transform: scale(.79); box-shadow: 0 0 25px var(--status-terminated); } }
+@keyframes arrive { from { opacity: 0; transform: translate(calc(-50% - 34px), -23px) scale(.6); } to { opacity: 1; transform: translate(-50%, -23px) scale(1); } }
+@keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .plot *, .plot::before { animation: none; transition: none; }
+  .packet, .freezeWave { display: none; }
+}
