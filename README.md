@@ -365,6 +365,7 @@ One command for a demo, from the repo root:
 ```bash
 pnpm demo         # pnpm check (frozen install, typecheck, tests, hygiene), then pnpm start
 pnpm start        # the daemon and the console together; opens http://localhost:3000 once both answer; Ctrl-C stops both
+pnpm start:scratch  # same, on a new state db (data/scratch-<time>.db) and a new HCS topic: genesis starts a firm that never ran; the old db stays on disk
 pnpm demo:story   # in a second terminal, with both up: the scripted story run (below)
 ```
 

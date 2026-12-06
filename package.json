@@ -11,6 +11,7 @@
     "verify:hygiene": "sh scripts/check-hygiene.sh",
     "check": "pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm verify:hygiene",
     "start": "sh scripts/up.sh",
+    "start:scratch": "SCRATCH=1 sh scripts/up.sh",
     "demo": "pnpm check && pnpm start",
     "demo:story": "pnpm --filter @ghostdesk/ceo-daemon demo"
   },
