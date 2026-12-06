@@ -12,7 +12,7 @@ const SPEND_CAP = `$${BUDGET.EXTERNAL_SPEND_CAP_USD.toFixed(2)}`;
 
 export const REPOSITORY_URL = "https://github.com/Winter-Soren/ghostdesk";
 export const RESEARCH_URL = `${REPOSITORY_URL}/blob/main/WHITEPAPER.md`;
-export const CONSOLE_HREF = "/";
+export const CONSOLE_HREF = "/watch";
 const HCS_TOPIC = deployments.hedera.testnet.hcsTopicId;
 export const LEDGER_URL = HCS_TOPIC ? `https://hashscan.io/testnet/topic/${HCS_TOPIC}` : REPOSITORY_URL;
 /** An explorer link once the contract is deployed; before that the row prints without one. */

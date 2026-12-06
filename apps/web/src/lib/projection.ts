@@ -20,6 +20,8 @@ export interface AgentView {
   sweptUsdc6?: bigint;
   replacedBy?: number;
   diedAt?: number;
+  /** The worker's latest per-epoch decision, holding included. */
+  decision?: { ts: number; outcome: "IDLE" | "PASS" | "BLOCKED" | "EXECUTED"; detail: string };
 }
 
 export type TapeKind =
@@ -301,6 +303,8 @@ export function applyEvent<P extends Projection>(p: P, e: WsEvent): P {
       return { ...p, sla: e.isStaleSlaViolation ? "AUTO_REFUND" : "FRESH", deltaS: e.deltaS };
     case "IL_RESERVE":
       return { ...p, ilReserve6: BigInt(e.reserveUsdc) };
+    case "WORKER_DECISION":
+      return { ...p, agents: patchAgent(p, e.agentId, () => ({ decision: { ts: e.ts, outcome: e.outcome, detail: e.detail } })) };
     case "RFQ":
       return p;
   }

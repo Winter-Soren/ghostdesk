@@ -241,6 +241,8 @@ export const WsEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("IL_RESERVE"), ts: UnixSeconds, reserveUsdc: Uint }),
   /** One A-AMM RFQ: AWARDED names the best Prime quote; FALLBACK means none arrived in time and plain v4 runs. */
   z.object({ type: z.literal("RFQ"), rfqId: z.string().min(1), outcome: z.enum(["AWARDED", "FALLBACK"]), quotes: z.number().int().nonnegative(), agentId: AgentId.nullable(), edgeBps: Bps.nullable() }),
+  /** What a worker decided this epoch and why, holding included: the console's answer to "why is it quiet?". */
+  z.object({ type: z.literal("WORKER_DECISION"), agentId: AgentId, ts: UnixSeconds, outcome: z.enum(["IDLE", "PASS", "BLOCKED", "EXECUTED"]), detail: z.string().min(1) })
 ]);
 export type WsEvent = z.infer<typeof WsEvent>;
 

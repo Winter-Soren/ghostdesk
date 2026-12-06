@@ -27,6 +27,11 @@ const story = fold([
 ]);
 
 describe("watch command view model", () => {
+  it("ends an agent's log with its latest decision, holding included", () => {
+    const held = applyEvent(story, { type: "WORKER_DECISION", agentId: 2, ts: T0 + 5 * EPOCH, outcome: "IDLE", detail: "Holding: no price gap between the pools to backrun." });
+    expect(agentLog(held, 2).at(-1)).toMatchObject({ kind: "s1", text: expect.stringContaining("Holding") });
+  });
+
   it("puts a frozen vault under suspension and keeps a scored, healthy agent on duty", () => {
     expect(standing(story.agents[2]!)).toBe("SUSPENDED");
     expect(standing(story.agents[1]!)).toBe("ACTIVE");

@@ -11,6 +11,7 @@ import { FleetFullError } from "./fleet";
 import type { MarketDesk } from "./market";
 import { INTENT_TTL_SEC, relay, signRelay, type RelayDeps } from "./relayer";
 import { runRfq } from "./rfq";
+import { describeTick } from "./worker";
 import { CeoUnderfundedError, genesis, GenesisError, leafPolicies, masterSeed, spawnAgent, spawnReceipt, type SpawnDeps } from "./spawn";
 
 export interface ControlDeps {
@@ -85,7 +86,8 @@ export function createControlRouter(d: ControlDeps): Router {
       agentId: a.agentId, creditScore: a.creditScore, quote: async () => Math.round(WORKER.EXPECTED_EDGE_BPS * a.genome.params.riskAppetite),
     })));
     const winner = award && traders.find((a) => a.agentId === award.agentId);
-    const execution = winner ? await d.desk.tickWorker(winner, report, market).catch((e: Error) => ({ kind: "FAILED", error: e.message })) : null;
+    const execution = winner ? await d.desk.tickWorker(winner, report, market).catch((e: Error) => ({ kind: "FAILED" as const, error: e.message })) : null;
+    if (winner && execution && execution.kind !== "FAILED") d.spawn.bus.publish({ type: "WORKER_DECISION", agentId: winner.agentId, ts: Math.floor(d.nowMs() / 1000), ...describeTick(execution) });
     return { stress: d.market.stress, dumpTx, toxicityScore, award, execution };
   }));
 
