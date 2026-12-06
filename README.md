@@ -39,6 +39,15 @@ Giving autonomous AI agents access to real capital breaks on three unsolved prob
 | `apps/ceo-daemon` | TypeScript + SQLite | Parametric `WorkerRuntime`, AES-256-GCM state store, cross-chain clearing desk, `x402` server |
 | `apps/web` | Next.js 15 + Tailwind | Live trading floor terminal, 2-second Photon Genesis modal, agent network graph, red-team chaos controls |
 
+### Known limits
+
+Found in our own red-team pass and not fixed during the event:
+
+- **Post-quantum custody stops at the CEO key.** WOTS+ authorizes every worker execution, but the vault's owner is the CEO's secp256k1 key: `guillotine` sweeps to it, and it can transfer ownership. The sealed `state.db` (and the photon master seed in it) and the qpuSigner both derive from that key too. An attacker who breaks secp256k1 controls the funds without touching WOTS+.
+- **The control API is open.** Anyone who can reach the daemon can spawn agents (up to the fleet cap) and press the chaos buttons, including `clone-attack`, which freezes a live agent. Fine on testnet; not for real money.
+- **x402 calls trust the `agentId` in the request body.** It is not checked against the paying account, so anyone can buy a proof-of-competence challenge for any agent and unlock its Prime tier.
+- **System-2 reports its own confidence.** The ROI gate uses the model's `confidence` as `p_win`; only the MPS bound and the leaf's spend cap limit what a misbehaving model can approve.
+
 ---
 
 ## Live Deployments
