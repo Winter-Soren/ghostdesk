@@ -238,7 +238,7 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
                   </dd>
                 </div>
               </dl>
-              <Pill tone="quantum">CMOS shot noise · {shown.seed.frameCount} frames</Pill>
+              <Pill tone="quantum">{shown.source === "camera" ? "Camera capture" : "Lab sample"} · {shown.seed.frameCount} frames</Pill>
             </>
           )}
         </div>
@@ -251,7 +251,7 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
       )}
       <footer className="mt-4 flex items-center gap-3 border-t border-zinc-800 pt-3">
         {booted ? (
-          <span className="text-xs text-zinc-500">The firm is already running. Reload the page to run genesis again.</span>
+          <span className="text-xs text-zinc-500">The firm is already running.</span>
         ) : (
           <button type="button" onClick={() => void skipToDemo()} disabled={busy || !commands} className="text-xs text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline disabled:opacity-40">
             Skip to active demo

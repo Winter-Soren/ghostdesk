@@ -371,7 +371,7 @@ pnpm start:scratch  # same, on a new state db (data/scratch-<time>.db) and a new
 pnpm demo:story   # in a second terminal, with both up: the scripted story run (below)
 ```
 
-`pnpm start` hands the root *.env* to the console. *WEB_PORT* changes the console's port.
+`pnpm start` hands the root *.env* to the console. *WEB_PORT* changes the console's port. If the browser cannot open automatically, both services stay running and the launcher prints the local URL.
 
 Each piece on its own:
 
