@@ -1,5 +1,5 @@
-import { Terminal } from "@/components/terminal/Terminal";
+import { WatchCommand } from "@/components/watch/WatchCommand";
 
 export default function Page() {
-  return <Terminal />;
+  return <WatchCommand />;
 }

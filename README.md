@@ -275,7 +275,7 @@ Setting the derivative to zero gives (*x* − Δ*x*)² = *xy*/*P*, and substitut
 | *packages/metabolic-core* | TypeScript | Self-funded heartbeat, ROI gate, 300–850 credit bureau, revolving credit lines, mitosis, hard budget circuit breaker |
 | *packages/ens-fleet* | TypeScript (viem) | Dynamic \*.ghostdesk.eth ENSv2 subname lifecycle (ENSIP-25/26/28/31) and revocation |
 | *apps/ceo-daemon* | TypeScript + SQLite | Parametric *WorkerRuntime*, AES-256-GCM state store, cross-chain clearing desk, x402 server |
-| *apps/web* | Next.js 15 + Tailwind | Live trading-floor terminal, 2-second Photon Genesis modal, agent network graph, red-team chaos controls |
+| *apps/web* | Next.js 15 + Blueprint, Cytoscape.js, ECharts | Watch Command console: agent roster, link analysis, credit dossier, case files, timeline, behaviour matrix, HCS ledger with explorer links; 2-second Photon Genesis modal and red-team chaos controls |
 
 ### Known limits
 
@@ -333,16 +333,16 @@ pnpm typecheck && pnpm test     # 177 tests: shared 37, metabolic 49, quantum 21
 pnpm verify:hygiene             # prints nothing when clean: no private keys or hardcoded addresses staged
 ```
 
-### 3. Run the terminal
+### 3. Run the Watch Command console
 
 ```bash
 pnpm --filter web dev           # http://localhost:3000
 ```
 
-When *ceo-daemon* answers on *NEXT_PUBLIC_CEO_WS_URL* (default *ws://localhost:4000/ws*), the terminal goes LIVE DAEMON:
-- Photon Genesis, Spawn Agent and the two chaos buttons call the daemon's control API.
-- The HCS tape replays the daemon's ledger topic from the Hedera Mirror Node.
-- The header counts the firewall's blocked hallucinations and shows the IL reserve once the hook reports it.
+When *ceo-daemon* answers on *NEXT_PUBLIC_CEO_WS_URL* (default *ws://localhost:4000/ws*), the console goes live (the header says *Live daemon*):
+- Photon Genesis, Spawn agent, Whale shock and Clone attack call the daemon's control API.
+- The HCS ledger panel replays the daemon's topic from the Hedera Mirror Node, each row linked to HashScan or the EVM explorer.
+- The header counts the firewall's blocked hallucinations and shows the IL reserve once the hook reports it. Clicking an agent anywhere selects it in every panel.
 
 With no daemon, it runs the wasm sandbox and marks its numbers SIM. *pnpm --filter web build* makes the production build, and *pnpm --filter web start* serves it.
 
