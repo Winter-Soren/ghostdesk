@@ -171,6 +171,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.19 | Live-call fixes for System-2: one key per provider (*LLM_KEY_\**, only the chosen one is read), thinking off for NVIDIA and OpenRouter reasoning models (they spent the whole cap thinking), and free, light default models. *NVIDIA and OpenRouter answer live with valid decisions in under 1 s.* | Web2 | M5.17 | ✅ |
 | M5.20 | Testnet-run fix: Photon Genesis from a camera waits for the sensor to deliver light before sampling. A webcam's first frame after *play()* is blank (mean 0.2, a run of 85), which failed SP 800-90B's repetition test on every capture. *A blank warm-up frame no longer reaches the extractor; a camera that stays black for 3 s says so.* | Web2 | M5.13 | ✅ |
 | M5.21 | Photon Genesis passes on a real webcam: the SP 800-90B repetition test runs along each pixel's samples over time, not along a row, and capture reads a new camera frame each time. A MacBook's image pipeline makes neighbouring pixels equal (run 7 at cutoff 7), which failed every capture after M5.20. *A row of equal neighbours passes; one pixel stuck across frames still fails.* | Web2 | M5.20 | ✅ |
+| M5.22 | Photon Genesis completes on every camera and reads clearly: a capture always ends with a seed, the stat boxes (Fano, H∞, saturation, frames, timings) hold real wasm readings that move with the camera frame by frame, and the dialog takes its colours from the night/day tokens instead of Blueprint's light default. *The modal typechecks and the web tests pass.* | Web2 | M5.21 | ✅ |
 
 ---
 

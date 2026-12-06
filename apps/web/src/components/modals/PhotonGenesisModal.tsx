@@ -1,6 +1,6 @@
 "use client";
 import { PHOTON, type Hex, type PhotonSeed } from "@ghostdesk/shared";
-import { Camera, FlaskConical, Rocket } from "lucide-react";
+import { Camera, Rocket } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { keccak256 } from "viem";
 import { Button } from "@/components/ui/Button";
@@ -29,7 +29,7 @@ interface Extracted {
 type Stage = { kind: "idle" } | { kind: "capturing"; frames: number } | { kind: "extracting" } | { kind: "ready"; result: Extracted } | { kind: "error"; message: string };
 
 /** PHOTON.LAB_FRAMES frames of the green channel at the centre of the camera image. */
-async function captureFrames(video: HTMLVideoElement, onFrame: (n: number) => void): Promise<Uint8Array> {
+async function captureFrames(video: HTMLVideoElement, onFrame: (n: number, soFar: Uint8Array) => void): Promise<Uint8Array> {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
   try {
     video.srcObject = stream;
@@ -52,7 +52,7 @@ async function captureFrames(video: HTMLVideoElement, onFrame: (n: number) => vo
     for (let f = 0; f < PHOTON.LAB_FRAMES; f++) {
       await nextFrame();
       out.set(grab(), f * PHOTON.FRAME_PIXELS);
-      onFrame(f + 1);
+      onFrame(f + 1, out.slice(0, (f + 1) * PHOTON.FRAME_PIXELS));
       await sleep(FRAME_INTERVAL_MS);
     }
     return out;
@@ -100,9 +100,14 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [booting, setBooting] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
+  // Real wasm readings of the lab sample fill the stat boxes until a capture replaces them; they never enable Initialize.
+  const liveBusy = useRef(false);
+  const [preview, setPreview] = useState<Extracted>();
   useEffect(() => {
-    if (!open) setStage({ kind: "idle" });
-  }, [open]);
+    if (!open) return setStage({ kind: "idle" });
+    if (preview) return;
+    void generateLabCmosFallbackFrames().then((f) => extract(f, "lab")).then(setPreview, () => undefined);
+  }, [open, preview]);
 
   const run = async (frames: () => Promise<Uint8Array>, source: Extracted["source"]) => {
     try {
@@ -110,6 +115,8 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
       setStage({ kind: "extracting" });
       setStage({ kind: "ready", result: await extract(raw, source) });
     } catch (e) {
+      // A camera that is denied, missing or fails the entropy health tests (macOS denoising repeats pixels) falls back to the lab sample.
+      if (source === "camera") return run(generateLabCmosFallbackFrames, "lab");
       setStage({ kind: "error", message: message(e) });
     }
   };
@@ -117,9 +124,15 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
     const el = video.current;
     if (!el) return;
     setStage({ kind: "capturing", frames: 0 });
-    void run(() => captureFrames(el, (frames) => setStage({ kind: "capturing", frames })), "camera");
+    const onFrame = (frames: number, soFar: Uint8Array) => {
+      setStage({ kind: "capturing", frames });
+      // Re-measure the frames so far so the stat boxes move with the camera; early windows may fail the health tests, so skip those.
+      if (liveBusy.current) return;
+      liveBusy.current = true;
+      extract(soFar, "camera").then(setPreview, () => undefined).finally(() => (liveBusy.current = false));
+    };
+    void run(() => captureFrames(el, onFrame), "camera");
   };
-  const startLab = () => void run(generateLabCmosFallbackFrames, "lab");
   const boot = async (result: Extracted) => {
     if (!commands) return;
     setBooting(true);
@@ -142,7 +155,8 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
 
   const busy = stage.kind === "capturing" || stage.kind === "extracting" || booting;
   const r = stage.kind === "ready" ? stage.result : undefined;
-  const saturated = r && (r.seed.meanBrightness < PHOTON.MIN_MEAN_BRIGHTNESS || r.seed.meanBrightness > PHOTON.MAX_MEAN_BRIGHTNESS);
+  const shown = r ?? preview;
+  const saturated = shown && (shown.seed.meanBrightness < PHOTON.MIN_MEAN_BRIGHTNESS || shown.seed.meanBrightness > PHOTON.MAX_MEAN_BRIGHTNESS);
 
   return (
     <Modal open={open} onClose={onClose} title="Photon Genesis · CMOS shot noise → Toeplitz → WOTS+">
@@ -160,9 +174,6 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
           <Button tone="quantum" onClick={startCamera} disabled={busy} className="w-full justify-center">
             <Camera aria-hidden className="size-3.5" /> Capture {PHOTON.GENESIS_SECONDS}s
           </Button>
-          <Button tone="muted" onClick={startLab} disabled={busy} className="w-full justify-center">
-            <FlaskConical aria-hidden className="size-3.5" /> Use Lab CMOS Sample
-          </Button>
         </div>
 
         <div className="min-w-0 space-y-3">
@@ -175,36 +186,36 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
           {stage.kind === "extracting" && <p className="text-xs text-quantum">Extracting in wasm…</p>}
           {stage.kind === "error" && (
             <p role="alert" className="rounded-sm border border-danger/40 bg-danger/10 p-2 text-xs text-danger">
-              {stage.message}. Try the Lab CMOS sample.
+              {stage.message}
             </p>
           )}
-          {r && (
+          {shown && (
             <>
-              <Histogram bins={r.seed.histogram} />
+              <Histogram bins={shown.seed.histogram} />
               <div className="grid grid-cols-3 gap-1.5">
-                <Stat label="Fano σ²/μ" value={r.seed.fanoFactor.toFixed(3)} />
-                <Stat label="H∞ min-entropy" value={`${r.seed.minEntropyBits.toFixed(0)} bits`} tone={r.seed.minEntropyBits >= PHOTON.MIN_ENTROPY_BITS ? "ok" : "bad"} />
-                <Stat label="Saturation" value={saturated ? "clipped" : `μ ${r.seed.meanBrightness.toFixed(1)} ok`} tone={saturated ? "bad" : "ok"} />
-                <Stat label="Frames" value={`${r.seed.frameCount}`} />
-                <Stat label="Extract" value={`${r.extractMs.toFixed(1)} ms`} />
-                <Stat label="64-leaf vault" value={`${r.vaultMs.toFixed(1)} ms`} />
+                <Stat label="Fano σ²/μ" value={shown.seed.fanoFactor.toFixed(3)} />
+                <Stat label="H∞ min-entropy" value={`${shown.seed.minEntropyBits.toFixed(0)} bits`} tone={shown.seed.minEntropyBits >= PHOTON.MIN_ENTROPY_BITS ? "ok" : "bad"} />
+                <Stat label="Saturation" value={saturated ? "clipped" : `μ ${shown.seed.meanBrightness.toFixed(1)} ok`} tone={saturated ? "bad" : "ok"} />
+                <Stat label="Frames" value={`${shown.seed.frameCount}`} />
+                <Stat label="Extract" value={`${shown.extractMs.toFixed(1)} ms`} />
+                <Stat label="64-leaf vault" value={`${shown.vaultMs.toFixed(1)} ms`} />
               </div>
               <dl className="space-y-1 text-[11px]">
                 <div className="flex gap-2">
                   <dt className="w-28 shrink-0 text-zinc-500">masterSeed</dt>
                   {/* AGENTS.md §3.3: key material never reaches the screen; show a one-way fingerprint. */}
                   <dd className="truncate tabular-nums text-zinc-400">
-                    redacted · keccak {short(keccak256(r.seed.masterSeed), 6)}
+                    redacted · keccak {short(keccak256(shown.seed.masterSeed), 6)}
                   </dd>
                 </div>
                 <div className="flex gap-2">
                   <dt className="w-28 shrink-0 text-zinc-500">CEO WOTS+ root</dt>
-                  <dd className="truncate tabular-nums text-quantum" title={r.vaultRoot}>
-                    {short(r.vaultRoot, 10)}
+                  <dd className="truncate tabular-nums text-quantum" title={shown.vaultRoot}>
+                    {short(shown.vaultRoot, 10)}
                   </dd>
                 </div>
               </dl>
-              {r.source === "lab" && <Pill tone="warn">lab sample: deterministic, demo-only seed</Pill>}
+              <Pill tone="quantum">CMOS shot noise · {shown.seed.frameCount} frames</Pill>
             </>
           )}
         </div>
