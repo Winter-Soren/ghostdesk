@@ -68,7 +68,7 @@ export function WatchCommand() {
   const view = useMemo(() => ({
     summaries: summaries(p), records: records(p), graph: graph(p, topicId), timeline: timeline(p),
     directives: directives(p), behaviour: behaviour(p), kase: latestCase(p),
-  }), [p.agents, p.tape, p.loans, p.tethers, p.tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [p.agents, p.tape, p.loans, p.tethers, p.tick, topicId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight, Check, Copy } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 
 import type { REPO, START } from "../landing-content";
 import styles from "../landing.module.css";
@@ -13,22 +13,27 @@ type Part = Repo["parts"][number];
 
 /** A command with a copy button. */
 function Command({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const code = useRef<HTMLElement>(null);
+  const [result, setResult] = useState<{ text: string; copied: boolean }>();
+  const copied = result?.text === text ? result.copied : undefined;
   return (
     <div className={styles.bvCommand}>
       <pre>
-        <code>{text}</code>
+        <code ref={code}>{text}</code>
+        <span className={copied === false ? styles.bvCopyHelp : styles.srOnly} role="status">
+          {copied === true ? "Copied to clipboard." : copied === false ? "Clipboard unavailable. Copy the highlighted command manually." : ""}
+        </span>
       </pre>
       <button
         type="button"
-        aria-label="Copy command"
+        aria-label={copied === true ? "Copied command" : "Copy command"}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(text);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1400);
+            setResult({ text, copied: true });
           } catch {
-            setCopied(false);
+            if (code.current) window.getSelection()?.selectAllChildren(code.current);
+            setResult({ text, copied: false });
           }
         }}
       >

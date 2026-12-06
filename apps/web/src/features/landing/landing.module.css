@@ -1586,6 +1586,12 @@
   color: var(--ink-faint);
 }
 
+.bvCopyHelp {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--ink-muted);
+}
+
 .bvCommand button {
   flex-shrink: 0;
   display: grid;

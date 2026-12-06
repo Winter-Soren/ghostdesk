@@ -166,7 +166,7 @@ export const WORKLOADS: { title: string; items: ReadonlyArray<Workload> } = {
       status: "Live on testnet",
       href: tree("apps/ceo-daemon/src"),
       action: "Read spawn.ts",
-      api: "POST /control/spawn { role: \"BACKRUN\" | \"LENDER\" | \"SIGNAL_SELLER\" | … }",
+      api: "POST /api/agents/spawn { label, role, params, … }",
       visual: "spawn",
       fact: `Up to ${BUDGET.MAX_CONCURRENT_WORKERS} workers at once (MAX_CONCURRENT_WORKERS)`,
     },
