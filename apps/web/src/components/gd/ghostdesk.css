@@ -1,5 +1,9 @@
 /* ghost-desk Watch Command: the layer on top of Blueprint. Every value is a token from tokens.css. */
 .gd-root { font-family: var(--font-sans); color: var(--ink); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased; }
+/* The Dialog portal sits outside Theme, so Blueprint would paint it light; use the tokens. */
+.gd-dialog.bp6-dialog { background: var(--surface); color: var(--ink); }
+.gd-dialog .bp6-dialog-header { background: var(--surface-raised); box-shadow: 0 1px 0 var(--border); }
+.gd-dialog .bp6-dialog-header .bp6-heading, .gd-dialog .bp6-dialog-header .bp6-icon { color: var(--ink); }
 .gd-root .bp6-heading, .gd-root .bp6-section-header-title { font-family: var(--font-sans); }
 .gd-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .gd-muted { color: var(--ink-3); }
