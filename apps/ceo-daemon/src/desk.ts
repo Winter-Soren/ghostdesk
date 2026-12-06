@@ -4,12 +4,13 @@
 import { EntropyCollapse, GasSponsorReceipt, HeartbeatLease, publishLedgerMessage, type LedgerContext } from "@ghostdesk/hedera-economy";
 import type { EnsFirewall } from "@ghostdesk/ens-fleet";
 import { creditTerms, isPrime, pocpExpected, ruleSystemOne } from "@ghostdesk/metabolic-core";
-import { MarketState, SPAWN, SystemOneDecision, WOTS, X402_ROUTES, requireContract, type EntropyReport, type IQuantumCore, type PoolKey } from "@ghostdesk/shared";
+import { MarketState, SPAWN, SystemOneDecision, WOTS, X402_ROUTES, deployments, requireContract, type EntropyReport, type IQuantumCore, type PoolKey } from "@ghostdesk/shared";
 import { z } from "zod";
 import { pocpKey } from "./epoch";
 import type { EvmPort } from "./evm";
 import { Fleet } from "./fleet";
 import { PaidCallError, type PayGateway } from "./payer";
+import { backrunGapOpen } from "./gap";
 import { backrunData, INTENT_TTL_SEC, signRelay } from "./relayer";
 import { leafPolicies, masterSeed } from "./spawn";
 import type { AgentRow, Store } from "./store";
@@ -29,7 +30,7 @@ const nextUnburned = (burned: bigint): number => (burned === 0n ? 0 : burned.toS
 export interface DeskDeps {
   quantum: IQuantumCore;
   store: Store;
-  evm: Pick<EvmPort, "vaultBalanceUsdc6" | "burnedLeaves">;
+  evm: Pick<EvmPort, "vaultBalanceUsdc6" | "burnedLeaves" | "routeQuote">;
   ens: Pick<EnsFirewall, "standing">;
   ledger: LedgerContext;
   /** deployments.json `evm.pools`; null until the Base Sepolia pools exist. */
@@ -100,6 +101,10 @@ export function createDesk(d: DeskDeps) {
         async operatingBalanceUsdc6() {
           const account = (await d.store.workerAccounts().get(id))?.accountId;
           return account ? d.ledger.port.usdcBalance(account) : 0n;
+        },
+        async backrunGapOpen() {
+          if (!d.route) throw new NoBackrunRouteError("desk: deployments.json evm.pools is null (no Base Sepolia backrun pools yet)");
+          return backrunGapOpen(d.route, deployments.evm.external.USDC, requireContract("EntropyRebateHook"), await d.evm.routeQuote(d.route));
         },
         async execute(proposal) {
           if (!d.route) throw new NoBackrunRouteError("desk: deployments.json evm.pools is null (no Base Sepolia backrun pools yet)");

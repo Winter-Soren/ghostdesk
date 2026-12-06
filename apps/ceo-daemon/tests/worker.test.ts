@@ -22,7 +22,7 @@ const systemOne = (confidence: number, abstain = false): SystemOne => ({
   decide: async () => ({ decision: { action: "BACKRUN", confidence, sizeBps: 2_000 }, abstain }),
 });
 
-function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: bigint; operating?: bigint; status?: AgentStatus; systemTwo?: "BACKRUN" | "PASS" | null } = {}) {
+function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: bigint; operating?: bigint; status?: AgentStatus; systemTwo?: "BACKRUN" | "PASS" | null; gapOpen?: boolean } = {}) {
   const log: HcsLedgerMessage[] = [];
   const executed: unknown[] = [];
   const calls = { heartbeats: 0, systemTwo: 0 };
@@ -43,6 +43,7 @@ function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: b
     },
     vaultBalanceUsdc6: async () => opts.balance ?? SEED,
     operatingBalanceUsdc6: async () => opts.operating ?? SEED,
+    backrunGapOpen: async () => opts.gapOpen ?? true,
     execute: async (p) => void executed.push(p),
     log: async (m) => void log.push(m),
     nowSec: () => now,
@@ -101,6 +102,12 @@ describe("WorkerRuntime: one runtime, behaviour from the genome", () => {
     const spent = rig("BACKRUN");
     spent.worker.nextLeafIndex = 64;
     expect(await spent.worker.tick(calm, marketAtStress(0))).toEqual({ kind: "IDLE", why: "NO_LEAVES" });
+  });
+
+  it("a trader holds on a closed gap before buying System-2 or spending a leaf", async () => {
+    const closed = rig("BACKRUN", { confidence: 0.5, gapOpen: false });
+    expect(await closed.worker.tick(calm, marketAtStress(0))).toEqual({ kind: "IDLE", why: "NO_GAP" });
+    expect([closed.calls.systemTwo, closed.executed.length, closed.worker.nextLeafIndex]).toEqual([0, 0, 0]);
   });
 });
 

@@ -4,7 +4,9 @@ import { requireContract, deployments, type PoolKey, type WotsRelayRequest } fro
 import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, http, parseAbi, parseEventLogs, type Address, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
+import { poolId, poolStateSlot, sqrtPriceX96, type RouteQuote } from "./gap";
 import { parseRelayReceipt, relayAbi, type RelayOutcome } from "./relayer";
+import { serialized } from "./serial";
 
 export const EVM_TX_TIMEOUT_MS = 120_000;
 
@@ -29,6 +31,12 @@ export const swapRouterAbi = parseAbi([
   "struct SwapParams { bool zeroForOne; int256 amountSpecified; uint160 sqrtPriceLimitX96; }",
   "struct TestSettings { bool takeClaims; bool settleUsingBurn; }",
   "function swap(PoolKey key, SwapParams params, TestSettings testSettings, bytes hookData) payable returns (int256)",
+]);
+/** The free reads behind a backrun's gap check: PoolManager storage and the hook's prime fee curve. */
+export const routeReadAbi = parseAbi([
+  "function extsload(bytes32 slot) view returns (bytes32)",
+  "function currentEntropyWad() view returns (uint256)",
+  "function primeFeePips(uint256 entropyWad) view returns (uint256)",
 ]);
 /** v4 TickMath's price bounds, one step inside, so a dump may run as far as the pool's liquidity allows. */
 const MIN_SQRT_PRICE_LIMIT = 4_295_128_739n + 1n;
@@ -64,6 +72,8 @@ export interface EvmPort {
   /** A whale's exact-input dump of the CEO's route tokens into the entry pool: the token gets cheap there, so the
    * next backrun has a gap to close. */
   whaleDump(route: BackrunRoute, amountToken6: bigint): Promise<Hex>;
+  /** Both route pools' prices and the hook's current prime fee, read for free (no transaction). */
+  routeQuote(route: { entry: PoolKey; exit: PoolKey }): Promise<RouteQuote>;
   /** The hook's MevRebated events in [fromBlock, toBlock], in chain order. */
   mevRebates(fromBlock: bigint, toBlock: bigint): Promise<MevRebate[]>;
 }
@@ -87,12 +97,12 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
   const vault = requireContract("QAgentMerkleVault");
   const usdc = deployments.evm.external.USDC;
 
-  async function send(to: Address, data: Hex, what: string) {
+  const send = serialized(async (to: Address, data: Hex, what: string) => {
     const hash = await wallet.sendTransaction({ to, data });
     const receipt = await pub.waitForTransactionReceipt({ hash, timeout: EVM_TX_TIMEOUT_MS });
     if (receipt.status !== "success") throw new Error(`evm: ${what} reverted (${hash})`);
     return receipt;
-  }
+  });
 
   const port: EvmPort = {
     async registerIdentity(agentUri) {
@@ -153,6 +163,16 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
       const params = { zeroForOne: tokenIs0, amountSpecified: -amountToken6, sqrtPriceLimitX96: tokenIs0 ? MIN_SQRT_PRICE_LIMIT : MAX_SQRT_PRICE_LIMIT };
       const data = encodeFunctionData({ abi: swapRouterAbi, functionName: "swap", args: [entry, params, { takeClaims: false, settleUsingBurn: false }, "0x"] });
       return (await send(swapRouter, data, "whale dump")).transactionHash;
+    },
+    async routeQuote({ entry, exit }) {
+      const poolManager = deployments.evm.external.PoolManager;
+      const hook = requireContract("EntropyRebateHook");
+      const slot0 = (key: PoolKey) => pub.readContract({ address: poolManager, abi: routeReadAbi, functionName: "extsload", args: [poolStateSlot(poolId(key))] });
+      const [entryWord, exitWord, entropyWad] = await Promise.all([
+        slot0(entry), slot0(exit), pub.readContract({ address: hook, abi: routeReadAbi, functionName: "currentEntropyWad" }),
+      ]);
+      const primeFeePips = await pub.readContract({ address: hook, abi: routeReadAbi, functionName: "primeFeePips", args: [entropyWad] });
+      return { entrySqrtPriceX96: sqrtPriceX96(entryWord), exitSqrtPriceX96: sqrtPriceX96(exitWord), primeFeePips: Number(primeFeePips) };
     },
     headBlock: () => pub.getBlockNumber(),
     async mevRebates(fromBlock, toBlock) {

@@ -1,5 +1,5 @@
 import { createEnsFirewall } from "@ghostdesk/ens-fleet";
-import { basisProjector, WOTS, WotsRelayRequest, X402_ROUTES, requireContract, type AgentGenome, type PoolKey } from "@ghostdesk/shared";
+import { basisProjector, deployments, WOTS, WotsRelayRequest, X402_ROUTES, requireContract, type AgentGenome } from "@ghostdesk/shared";
 import { describe, expect, it } from "vitest";
 import { createDesk, LeafUsedError, NoBackrunRouteError } from "../src/desk";
 import { pocpKey } from "../src/epoch";
@@ -12,7 +12,6 @@ const genome = (label: string, role: AgentGenome["role"]): AgentGenome => ({
   params: { riskAppetite: 0.9, toxicityThreshold: 95, maxSlippageBps: 50, maxSpendUsdcPerLeaf: "1000000", heartbeatMs: 5_000 },
 });
 const hook = requireContract("EntropyRebateHook");
-const pool: PoolKey = { currency0: hook, currency1: hook, fee: 0x800000, tickSpacing: 60, hooks: hook };
 const attestation = { entropyWad: "1", relativeEntWad: "1", toxicityScore: 10, mpsCommitmentHash: `0x${"11".repeat(32)}`, timestamp: 1_000, signer: hook, signature: `0x${"ab".repeat(65)}` };
 
 /** A desk over the daemon rig, whose payer stands in for the CEO's gateway and records every paid call. */
@@ -35,7 +34,7 @@ async function deskRig(g: AgentGenome, route: boolean = true) {
   };
   const desk = createDesk({
     quantum: q, store: r.store, evm: r.evm, ens: createEnsFirewall(r.ens, r.deps.parent, () => 0), ledger: r.deps.ledger,
-    route: route ? { entry: pool, exit: pool } : null,
+    route: route ? deployments.evm.pools : null,
     payer: async () => async (path, body) => (calls.push({ route: path, body }), gateway[path] ?? { status: 200, json: { passed: true } }),
     nowSec: () => 1_000,
   });
@@ -95,6 +94,13 @@ describe("desk", () => {
     expect(await tick(0)).toEqual({ kind: "IDLE", why: "NO_LEAVES" });
     expect(r.store.agent(agent.agentId)?.nextLeafIndex).toBe(WOTS.LEAVES);
     expect(calls.map((c) => c.route)).not.toContain(X402_ROUTES.GAS_SPONSOR);
+  });
+
+  it("holds without buying anything while the route's gap is closed", async () => {
+    const { r, tick, calls } = await deskRig(genome("backrun-g1", "BACKRUN"));
+    r.evm.quote = { ...r.evm.quote, entrySqrtPriceX96: r.evm.quote.exitSqrtPriceX96 };
+    expect(await tick(0)).toEqual({ kind: "IDLE", why: "NO_GAP" });
+    expect(calls.map((c) => c.route)).toEqual([X402_ROUTES.HEARTBEAT]);
   });
 
   it("refuses to trade while no backrun pools are deployed", async () => {

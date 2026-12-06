@@ -31,6 +31,8 @@ export interface WorkerPorts {
   vaultBalanceUsdc6(): Promise<bigint>;
   /** The worker's Hedera USDC: the operating wallet every x402 call is paid from (decision 016). */
   operatingBalanceUsdc6(): Promise<bigint>;
+  /** Whether the backrun route has a gap left to close, read for free before anything is bought. */
+  backrunGapOpen(): Promise<boolean>;
   /** Signs the proposal with its leaf and relays it (M4.8). */
   execute(proposal: TradeProposal): Promise<void>;
   log(message: HcsLedgerMessage): Promise<void>;
@@ -49,7 +51,7 @@ export interface WorkerIdentity {
 }
 
 export type TickOutcome =
-  | { kind: "IDLE"; why: "ROLE" | "CALM_ONLY" | "NO_COHERENCE" | "NO_LEAVES" | "BROKE" }
+  | { kind: "IDLE"; why: "ROLE" | "CALM_ONLY" | "NO_COHERENCE" | "NO_LEAVES" | "BROKE" | "NO_GAP" }
   | { kind: "PASS"; brain: TradeProposal["brain"] }
   | { kind: "BLOCKED"; failedChecks: string[] }
   | { kind: "EXECUTED"; proposal: TradeProposal };
@@ -77,6 +79,8 @@ export class WorkerRuntime {
     if (this.nextLeafIndex >= this.leaves) return { kind: "IDLE", why: "NO_LEAVES" };
     const balance = await p.vaultBalanceUsdc6();
     if (balance === 0n) return { kind: "IDLE", why: "BROKE" };
+    // A closed gap reverts on chain after the worker has paid for the attestation and the gas: hold for free.
+    if (!(await p.backrunGapOpen())) return { kind: "IDLE", why: "NO_GAP" };
 
     const params = this.id.genome.params;
     const mps = await p.quantum.mpsRisk({
