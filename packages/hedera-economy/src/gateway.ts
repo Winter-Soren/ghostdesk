@@ -310,12 +310,15 @@ async function serve<T>(http: x402HTTPResourceServer, deps: GatewayDeps, r: Paid
     return;
   }
   const { port, topicId, clockSec } = deps.ledger;
-  await publishLedgerMessage(port, topicId, {
+  // The payment is settled; its HCS receipt (1–2 s on testnet) is our audit trail, not the buyer's wait. A PoCP
+  // challenge's 500 ms deadline starts in the handler, so answering after this write failed every live PoCP.
+  const logged = publishLedgerMessage(port, topicId, {
     v: 1, ts: clockSec(), agentId: served.agentId, type: "X402_PAYMENT",
     route: path, amountUsdc: priceUsdc6.toString(), payTo: port.ceoAccountId, hederaTx: paid.hederaTx,
   }).catch((e: unknown) => deps.reportError(asError(e, `x402 gateway: ledger write for ${paid.hederaTx}`)));
   const refund = served.luders?.report.isStaleSlaViolation ? await refundStale(deps, path, paid, priceUsdc6, served.luders) : undefined;
   res.json(refund === undefined ? served.response : { ...served.response, refund });
+  await logged;
 }
 
 interface Refund {

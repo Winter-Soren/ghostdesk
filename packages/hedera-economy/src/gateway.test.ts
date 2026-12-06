@@ -313,6 +313,19 @@ describe("x402 gateway: proof-of-competence", () => {
     expect((await answer(s, c.challengeId, "HEDGE_ONLY")).status).toBe(404);
   });
 
+  it("answers before its own HCS write, so a slow ledger never eats the worker's deadline (testnet rehearsal: 1833 ms)", async () => {
+    const s = await setup();
+    const submit = s.h.submitMessage.bind(s.h);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    s.h.submitMessage = async (topicId, message) => (await held, submit(topicId, message));
+    const c = await challenge(s);
+    release();
+    s.clock.nowMs += 120;
+    expect(await (await answer(s, c.challengeId, "HEDGE_ONLY")).json()).toMatchObject({ passed: true });
+    expect(s.ledger().map((m) => m.type)).toEqual(["X402_PAYMENT", "POCP_RESULT"]);
+  });
+
   it("fails a late or wrong answer and 404s an unknown challenge", async () => {
     const s = await setup();
     const late = await challenge(s);
