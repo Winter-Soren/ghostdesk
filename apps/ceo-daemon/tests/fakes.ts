@@ -47,6 +47,14 @@ export class FakeEvm implements EvmPort {
   async vaultBalanceUsdc6(agentId: number) {
     return this.balances.get(agentId) ?? 0n;
   }
+  async burnedLeaves(agentId: number) {
+    let bits = 0n;
+    for (const key of this.burned.keys()) {
+      const [agent, leaf] = key.split("/").map(Number);
+      if (agent === agentId && leaf !== undefined) bits |= 1n << BigInt(leaf);
+    }
+    return bits;
+  }
   async guillotineVault(agentId: number) {
     this.frozen.add(agentId);
     this.balances.set(agentId, 0n);

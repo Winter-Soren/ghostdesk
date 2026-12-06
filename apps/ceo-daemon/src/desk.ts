@@ -19,10 +19,17 @@ export class NoBackrunRouteError extends Error {
   readonly code = "NO_BACKRUN_ROUTE";
 }
 
+export class LeafUsedError extends Error {
+  readonly code = "LEAF_USED";
+}
+
+/** The first leaf above every leaf burned on chain. */
+const nextUnburned = (burned: bigint): number => (burned === 0n ? 0 : burned.toString(2).length);
+
 export interface DeskDeps {
   quantum: IQuantumCore;
   store: Store;
-  evm: Pick<EvmPort, "vaultBalanceUsdc6">;
+  evm: Pick<EvmPort, "vaultBalanceUsdc6" | "burnedLeaves">;
   ens: Pick<EnsFirewall, "standing">;
   ledger: LedgerContext;
   /** deployments.json `evm.pools`; null until the Base Sepolia pools exist. */
@@ -42,6 +49,24 @@ export function createDesk(d: DeskDeps) {
     const { status, json } = await (await d.payer(agentId))(route, body);
     if (status !== 200) throw new PaidCallError(`desk: ${route} answered ${status} for agent ${agentId}`);
     return schema.parse(json);
+  }
+
+  /**
+   * A WOTS+ leaf signs one intent, ever: two signatures on one leaf leak chain values, and once either lands, anyone
+   * can replay the other and freeze the vault. So the leaf is marked used before it is signed, and a revert, timeout or
+   * crash afterwards wastes it instead of re-signing it. Synchronous, so no other tick can claim it in between.
+   */
+  function claimLeaf(agentId: number, leafIndex: number): void {
+    const row = d.store.agent(agentId);
+    if (!row || leafIndex < row.nextLeafIndex) throw new LeafUsedError(`desk: leaf ${leafIndex} of agent ${agentId} is already used`);
+    d.store.updateAgent(agentId, { nextLeafIndex: leafIndex + 1 });
+  }
+
+  /** A restored state db can lag the chain: never start below the highest leaf the vault has burned. */
+  async function resumeFromChain(agentId: number): Promise<void> {
+    const onChain = nextUnburned(await d.evm.burnedLeaves(agentId));
+    const row = d.store.agent(agentId);
+    if (row && onChain > row.nextLeafIndex) d.store.updateAgent(agentId, { nextLeafIndex: onChain });
   }
 
   function runtime(agent: AgentRow): WorkerRuntime {
@@ -80,6 +105,7 @@ export function createDesk(d: DeskDeps) {
           if (!d.route) throw new NoBackrunRouteError("desk: deployments.json evm.pools is null (no Base Sepolia backrun pools yet)");
           const { attestation } = await paid(id, X402_ROUTES.ENTROPY_COLLAPSE, { agentId: id, basis: 0 }, EntropyCollapse);
           const { seed, leafExpiry } = await masterSeed(d.store);
+          claimLeaf(id, proposal.leafIndex);
           const req = await signRelay(d.quantum, seed, leafPolicies(leafCap, leafExpiry), proposal, backrunData(d.route, attestation), d.nowSec() + INTENT_TTL_SEC);
           await paid(id, X402_ROUTES.GAS_SPONSOR, req, GasSponsorReceipt);
         },
@@ -107,6 +133,7 @@ export function createDesk(d: DeskDeps) {
   return {
     async tickWorker(agent: AgentRow, report: EntropyReport, market: MarketState): Promise<TickOutcome> {
       await takePocpIfGated(agent);
+      if (!fleet.workers.has(agent.agentId)) await resumeFromChain(agent.agentId);
       const worker = runtime(agent);
       worker.nextLeafIndex = d.store.agent(agent.agentId)?.nextLeafIndex ?? worker.nextLeafIndex;
       return worker.tick(report, market);
