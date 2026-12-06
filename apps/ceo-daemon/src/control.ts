@@ -69,6 +69,10 @@ export function createControlRouter(d: ControlDeps): Router {
 
   router.post("/api/chaos/whale-swap", handle(async () => {
     coolDown("whale-swap");
+    // A dump into a pool with no liquidity left reverts, and a drained pool leaves every worker holding for lack of a gap.
+    if (d.route && (await d.spawn.evm.routeQuote(d.route)).entryLiquidity === 0n) {
+      throw new Refused(409, "the entry pool is drained: no whale dump or backrun can run. Redeploy the route pools with packages/contracts/script/Pools.s.sol");
+    }
     d.market.whaleShock();
     // The on-chain half: route tokens dumped into the entry pool reopen the gap the next backrun closes.
     const dumpTx = d.route ? await d.spawn.evm.whaleDump(d.route, CHAOS.WHALE_DUMP_ROUTE_TOKEN6) : null;
