@@ -5,6 +5,7 @@
 [![Uniswap v4](https://img.shields.io/badge/DeFi-Uniswap%20v4%20Hook-FF007A?style=for-the-badge)](#architecture)
 [![ENSv2](https://img.shields.io/badge/Identity-ENSv2%20%2B%20ERC--8004-5298FF?style=for-the-badge)](#architecture)
 [![Hedera x402](https://img.shields.io/badge/Payments-Hedera%20x402%20%2B%20HCS-222222?style=for-the-badge)](#architecture)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 [![White paper](https://img.shields.io/badge/Read-White%20Paper-111111?style=for-the-badge)](WHITEPAPER.md)
 
 > 📄 **[Read the white paper →](WHITEPAPER.md)**: architecture, threat model, 29 theorems, lemmas, propositions and corollaries with full proofs, and the test that checks each one.
@@ -377,4 +378,4 @@ The daemon's control API: *POST /api/genesis/register-root* (*{ samples: \<base6
 
 ## License
 
-MIT
+Released under the [MIT License](LICENSE).
