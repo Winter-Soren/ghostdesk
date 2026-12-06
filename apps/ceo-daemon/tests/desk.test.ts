@@ -1,7 +1,7 @@
 import { createEnsFirewall } from "@ghostdesk/ens-fleet";
-import { basisProjector, WotsRelayRequest, X402_ROUTES, requireContract, type AgentGenome, type PoolKey } from "@ghostdesk/shared";
+import { basisProjector, WOTS, WotsRelayRequest, X402_ROUTES, requireContract, type AgentGenome, type PoolKey } from "@ghostdesk/shared";
 import { describe, expect, it } from "vitest";
-import { createDesk, NoBackrunRouteError } from "../src/desk";
+import { createDesk, LeafUsedError, NoBackrunRouteError } from "../src/desk";
 import { pocpKey } from "../src/epoch";
 import { marketAtStress } from "../src/market";
 import { genesis, spawnAgent } from "../src/spawn";
@@ -40,7 +40,7 @@ async function deskRig(g: AgentGenome, route: boolean = true) {
     nowSec: () => 1_000,
   });
   const tick = (stress: number) => desk.tickWorker(r.store.agent(agent.agentId)!, report, marketAtStress(stress));
-  return { r, agent, tick, calls };
+  return { r, agent, tick, calls, gateway };
 }
 
 describe("desk", () => {
@@ -56,6 +56,45 @@ describe("desk", () => {
     expect(calls.map((c) => c.route)).toEqual([X402_ROUTES.HEARTBEAT, X402_ROUTES.LLM, X402_ROUTES.ENTROPY_COLLAPSE, X402_ROUTES.GAS_SPONSOR]);
     const relay = WotsRelayRequest.parse(calls[3]?.body);
     expect(relay.intent).toMatchObject({ agentId: agent.agentId, leafIndex: 0, target: hook, deadline: 1_120 });
+  });
+
+  it("never signs a leaf twice: a relay that fails after signing still uses its leaf up", async () => {
+    const { r, agent, tick, calls, gateway } = await deskRig(genome("backrun-g1", "BACKRUN"));
+    const sponsored = () => calls.filter((c) => c.route === X402_ROUTES.GAS_SPONSOR).map((c) => WotsRelayRequest.parse(c.body).intent.leafIndex);
+    gateway[X402_ROUTES.GAS_SPONSOR] = { status: 500, json: { error: "handler failed after payment settled" } };
+    await expect(tick(0)).rejects.toThrow();
+    expect(r.store.agent(agent.agentId)?.nextLeafIndex).toBe(1);
+    gateway[X402_ROUTES.GAS_SPONSOR] = { status: 200, json: { evmTx: `0x${"22".repeat(32)}` } };
+    await tick(0);
+    expect(sponsored()).toEqual([0, 1]);
+  });
+
+  it("refuses to sign a leaf that was claimed while it waited on the paid collapse", async () => {
+    const { r, agent, tick, calls, gateway } = await deskRig(genome("backrun-g1", "BACKRUN"));
+    const collapse = gateway[X402_ROUTES.ENTROPY_COLLAPSE];
+    // Another tick claims leaf 0 at the moment this one's paid collapse is answered, i.e. after its firewall passed.
+    Object.defineProperty(gateway, X402_ROUTES.ENTROPY_COLLAPSE, {
+      get: () => (r.store.updateAgent(agent.agentId, { nextLeafIndex: 1 }), collapse),
+    });
+    await expect(tick(0)).rejects.toThrow(LeafUsedError);
+    expect(calls.map((c) => c.route)).not.toContain(X402_ROUTES.GAS_SPONSOR);
+  });
+
+  it("resumes after the highest leaf burned on chain when its local index is behind (a restored state db)", async () => {
+    const { r, agent, tick, calls } = await deskRig(genome("backrun-g1", "BACKRUN"));
+    for (const leaf of [0, 4]) r.evm.burned.set(`${agent.agentId}/${leaf}`, `0x${"33".repeat(32)}`);
+    await tick(0);
+    const relay = WotsRelayRequest.parse(calls.find((c) => c.route === X402_ROUTES.GAS_SPONSOR)?.body);
+    expect(relay.intent.leafIndex).toBe(5);
+    expect(r.store.agent(agent.agentId)?.nextLeafIndex).toBe(6);
+  });
+
+  it("stays idle once every leaf is burned on chain", async () => {
+    const { r, agent, tick, calls } = await deskRig(genome("backrun-g1", "BACKRUN"));
+    r.evm.burned.set(`${agent.agentId}/${WOTS.LEAVES - 1}`, `0x${"33".repeat(32)}`);
+    expect(await tick(0)).toEqual({ kind: "IDLE", why: "NO_LEAVES" });
+    expect(r.store.agent(agent.agentId)?.nextLeafIndex).toBe(WOTS.LEAVES);
+    expect(calls.map((c) => c.route)).not.toContain(X402_ROUTES.GAS_SPONSOR);
   });
 
   it("refuses to trade while no backrun pools are deployed", async () => {

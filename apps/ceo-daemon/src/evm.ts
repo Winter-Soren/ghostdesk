@@ -52,6 +52,8 @@ export interface EvmPort {
   /** Moves `amountUsdc6` of the CEO's USDC into the agent's vault balance (approving first if needed). */
   deposit(agentId: number, amountUsdc6: bigint): Promise<Hex>;
   vaultBalanceUsdc6(agentId: number): Promise<bigint>;
+  /** The vault's burn bitmap: bit i set means leaf i is spent on chain. */
+  burnedLeaves(agentId: number): Promise<bigint>;
   /** Submits a worker's WOTS+-signed intent (the CEO pays gas) and reports what the receipt says happened. */
   executeWithWots(req: WotsRelayRequest): Promise<RelayOutcome>;
   /** Burns every leaf, freezes the vault and sweeps its USDC to the CEO. */
@@ -122,6 +124,10 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
     },
     async vaultBalanceUsdc6(agentId) {
       return pub.readContract({ address: vault, abi: vaultAbi, functionName: "agentUsdcBalance", args: [agentId] });
+    },
+    async burnedLeaves(agentId) {
+      const [, burned] = await pub.readContract({ address: vault, abi: vaultAbi, functionName: "vaults", args: [agentId] });
+      return burned;
     },
     async executeWithWots({ intent: i, policy, signature, proof }) {
       const args = [
