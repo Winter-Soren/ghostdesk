@@ -175,6 +175,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.23 | Testnet-run fix: live Photon Genesis hires the opening fleet. The button reads "Initialize firm & spawn initial fleet" and the sandbox does, but with a daemon it only registered the WOTS+ root and left the fleet empty. *The daemon path spawns arb, lender, broker and degen, and stops with the daemon's reason if one is refused.* | Web2 | M5.13 | ✅ |
 | M5.24 | Demo from scratch: *pnpm start:scratch* starts the daemon and console on a new state db and a new HCS topic (*GHOSTDESK_SCRATCH=1* drops the topic *deployments.json* pins), so Photon Genesis never says the firm is already running and the ledger panel starts empty. *The old db stays on disk.* | Web2 | M5.18 | ✅ |
 | M5.25 | Testnet-run fix: a spawn the CEO cannot fund is refused up front. With 0.23 USDC left, the deposit reverted with *ERC20: transfer amount exceeds balance* after the ERC-8004 identity and the Hedera account were already paid for, and the raw viem dump reached the console. *The daemon checks the CEO's USDC first, leaves nothing behind, and the banner says the firm is out of funds with the CEO address and a clickable faucet link.* | Web2+3 | M5.23 | ✅ |
+| M5.26 | Console links what is registered on Sepolia, right where it is shown: the header's *ceo.ghostdesk.eth* and each agent's ENS name open in the Sepolia ENS app, and its *pq-wots-root* record links the fleet resolver on Sepolia Etherscan (addresses from *deployments.json*). *SIM rows stay unlinked.* | Web3 | M5.13 | ✅ |
 
 ---
 
