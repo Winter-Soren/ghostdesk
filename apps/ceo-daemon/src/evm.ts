@@ -6,6 +6,7 @@ import type { PrivateKeyAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import { poolId, poolStateSlot, sqrtPriceX96, type RouteQuote } from "./gap";
 import { parseRelayReceipt, relayAbi, type RelayOutcome } from "./relayer";
+import { serialized } from "./serial";
 
 export const EVM_TX_TIMEOUT_MS = 120_000;
 
@@ -96,12 +97,12 @@ export function createViemEvmPort(rpcUrl: string, ceo: PrivateKeyAccount) {
   const vault = requireContract("QAgentMerkleVault");
   const usdc = deployments.evm.external.USDC;
 
-  async function send(to: Address, data: Hex, what: string) {
+  const send = serialized(async (to: Address, data: Hex, what: string) => {
     const hash = await wallet.sendTransaction({ to, data });
     const receipt = await pub.waitForTransactionReceipt({ hash, timeout: EVM_TX_TIMEOUT_MS });
     if (receipt.status !== "success") throw new Error(`evm: ${what} reverted (${hash})`);
     return receipt;
-  }
+  });
 
   const port: EvmPort = {
     async registerIdentity(agentUri) {
