@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { Secret } from "@ghostdesk/hedera-economy";
-import type { WsEvent } from "@ghostdesk/shared";
+import { deployments, type WsEvent } from "@ghostdesk/shared";
 import { Router } from "express";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -15,6 +15,12 @@ describe("daemon config", () => {
   it("loads every subsystem from one env", () => {
     const c = loadDaemonConfig(TEST_ENV);
     expect([c.port, c.publicUrl, c.hedera.network, c.ens.profile, c.evm.chainId, c.llm]).toEqual([4000, "https://desk.example", "testnet", "sepolia", 84_532, null]);
+  });
+
+  it("pins the deployments.json HCS topic, unless GHOSTDESK_SCRATCH asks for a fresh ledger", () => {
+    expect(loadDaemonConfig(TEST_ENV).hedera.hcsTopicId).toBe(deployments.hedera.testnet.hcsTopicId);
+    expect(loadDaemonConfig({ ...TEST_ENV, GHOSTDESK_SCRATCH: "1" }).hedera.hcsTopicId).toBeNull();
+    expect(loadDaemonConfig({ ...TEST_ENV, GHOSTDESK_SCRATCH: "0" }).hedera.hcsTopicId).toBe(deployments.hedera.testnet.hcsTopicId);
   });
 
   it("fails at boot naming every bad variable across subsystems, never a value", () => {

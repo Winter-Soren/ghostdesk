@@ -17,6 +17,8 @@ const DaemonEnv = z.object({
   NEXT_PUBLIC_CEO_API_URL: z.url(),
   EVM_RPC_URL: z.url(),
   EVM_CHAIN_ID: z.coerce.number().int().positive(),
+  /** "1" starts a fresh ledger: ignore the HCS topic deployments.json pins and create one (pnpm start:scratch). */
+  GHOSTDESK_SCRATCH: z.string().optional(),
 });
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -69,7 +71,7 @@ export function loadDaemonConfig(env: Record<string, string | undefined>): Daemo
     ceoEvm: privateKeyToAccount(key),
     ceoEvmKey: key,
     evm: { rpcUrl: e.EVM_RPC_URL, chainId: e.EVM_CHAIN_ID },
-    hedera,
+    hedera: e.GHOSTDESK_SCRATCH === "1" ? { ...hedera, hcsTopicId: null } : hedera,
     ens,
     llm,
   };

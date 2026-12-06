@@ -5,6 +5,14 @@ cd "$(dirname "$0")/.."
 [ -f .env ] || { echo "up: no .env here (cp .env.example .env and fill the three secrets)" >&2; exit 1; }
 WEB_PORT=${WEB_PORT:-3000}
 DAEMON_PORT=${CEO_DAEMON_PORT:-$(sed -n 's/^CEO_DAEMON_PORT=//p' .env)}
+# SCRATCH=1 (pnpm start:scratch): a new state db and a new HCS topic, so genesis starts a firm that never ran.
+# The old db stays on disk; only this run uses the new one.
+if [ "${SCRATCH:-}" = 1 ]; then
+  GHOSTDESK_DB_PATH="data/scratch-$(date +%Y%m%d-%H%M%S).db"
+  GHOSTDESK_SCRATCH=1
+  export GHOSTDESK_DB_PATH GHOSTDESK_SCRATCH
+  echo "up: scratch run: fresh db $GHOSTDESK_DB_PATH and a new HCS topic"
+fi
 # Stop everything this script started (the whole process group), however it exits.
 trap 'trap - EXIT INT TERM; kill 0' EXIT INT TERM
 
