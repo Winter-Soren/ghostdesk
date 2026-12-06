@@ -14,6 +14,7 @@ export interface ClearingDeps {
   evm: Pick<EvmPort, "headBlock" | "mevRebates">;
   store: Store;
   ledger: LedgerContext;
+  isolatedRun?: boolean;
 }
 
 /** Pays one rebate at most once, keyed by its tx hash + log index (event listeners are at-least-once). */
@@ -33,7 +34,8 @@ export async function pollRebates(d: ClearingDeps): Promise<number> {
   const from = stored === null ? head : BigInt(stored);
   if (from > head) return 0;
   const to = from + MAX_LOG_RANGE - 1n < head ? from + MAX_LOG_RANGE - 1n : head;
-  const rebates = await d.evm.mevRebates(from, to);
+  const logs = await d.evm.mevRebates(from, to);
+  const rebates = d.isolatedRun ? logs.filter((r) => d.store.agent(r.agentId) !== null) : logs;
   for (const r of rebates) await clearRebate(d, r);
   await d.store.put(CURSOR_KEY, String(to + 1n));
   return rebates.length;

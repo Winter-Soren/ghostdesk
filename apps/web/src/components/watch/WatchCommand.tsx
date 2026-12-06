@@ -3,8 +3,9 @@
 import { Button, Callout, HTMLTable, Tag } from "@blueprintjs/core";
 import { BUDGET, PROJECT, QUANTUM, WOTS, X402_ROUTES, deployments } from "@ghostdesk/shared";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PhotonGenesisModal } from "@/components/modals/PhotonGenesisModal";
+import { ReinitializeFirmModal } from "@/components/modals/ReinitializeFirmModal";
 import { SpawnAgentModal } from "@/components/modals/SpawnAgentModal";
 import { AgentList, CaseFile, CommandHeader, DirectiveFeed, GradeTag, Panel, PolicyChecklist, PropertyList, ReasoningFeed, StatusTag, Workspace } from "@/components/gd";
 import type { PolicyCheck } from "@/components/gd/PolicyChecklist";
@@ -16,9 +17,10 @@ import { clock, short, usd } from "@/lib/format";
 import type { AgentView, TapeRow } from "@/lib/projection";
 import { verifyMpsAdherence } from "@/lib/wasmBridge";
 import {
-  agentKey, agentLog, behaviour, describe, directives, graph, latestCase, nameOf, policyChecks, radarFactors, records, roleName, standing, summaries, timeline, TIMELINE_MIN,
+  agentKey, agentLog, behaviour, cloneIncident, describe, directives, graph, latestCase, nameOf, policyChecks, radarFactors, records, roleName, standing, summaries, timeline, TIMELINE_MIN, type CloneIncident,
 } from "@/lib/watch";
-import { useGhostDeskStore } from "@/store/useGhostDeskStore";
+import { useGhostDeskStore, type ResetTarget } from "@/store/useGhostDeskStore";
+import { CloneAttackDemo } from "./CloneAttackDemo";
 
 // Canvas libraries need `window`: load them in the browser only, at a fixed height so nothing jumps.
 const LinkChart = dynamic(() => import("@/components/gd/LinkChart").then((m) => m.LinkChart), { ssr: false });
@@ -38,7 +40,10 @@ const Empty = ({ children }: { children: string }) => <p className="gd-empty">{c
 
 export function WatchCommand() {
   const p = useGhostDeskStore();
-  const [modal, setModal] = useState<"photon" | "spawn" | undefined>();
+  const [modal, setModal] = useState<"photon" | "spawn" | "reinitialize" | undefined>();
+  const [playback, setPlayback] = useState<{ incident: CloneIncident | undefined; topicId: string | null | undefined; run: number }>();
+  const graphPanel = useRef<HTMLDivElement>(null);
+  const [resettingTopic, setResettingTopic] = useState<string>();
   useEffect(startGhostDesk, []);
 
   const live = p.transport === "DAEMON";
@@ -49,13 +54,31 @@ export function WatchCommand() {
   const counts = { ACTIVE: 0, REVIEW: 0, SUSPENDED: 0, TERMINATED: 0 };
   for (const a of agents) counts[standing(a)] += 1;
   const active = agents.filter((a) => a.status === "ACTIVE").length;
-  const armed = p.commands !== undefined && p.genesis !== undefined;
+  const resetting = resettingTopic !== undefined && (p.ledgerTopicId === undefined || p.ledgerTopicId === resettingTopic);
+  const armed = p.commands !== undefined && p.genesis !== undefined && !resetting;
   const run = (task: (() => Promise<unknown>) | undefined) => () => void task?.().catch((e: unknown) => p.fail(e instanceof Error ? e.message : String(e)));
+  const playClone = (incident?: CloneIncident) => {
+    setPlayback((prev) => ({ incident, topicId, run: (prev?.run ?? 0) + 1 }));
+    graphPanel.current?.scrollIntoView({ block: "nearest" });
+  };
+  const reinitialize = async (target: ResetTarget) => {
+    const restart = p.commands?.reinitialize;
+    if (!restart || p.ledgerTopicId !== target.topicId) throw new Error("The firm changed. Reopen this modal to review the current run.");
+    setResettingTopic(target.topicId);
+    p.fail(undefined);
+    try {
+      await restart(target);
+      setModal(undefined);
+    } catch (error) {
+      setResettingTopic(undefined);
+      throw error;
+    }
+  };
 
   const view = useMemo(() => ({
     summaries: summaries(p), records: records(p), graph: graph(p, topicId), timeline: timeline(p),
-    directives: directives(p), behaviour: behaviour(p), kase: latestCase(p),
-  }), [p.agents, p.tape, p.loans, p.tethers, p.tick, topicId]); // eslint-disable-line react-hooks/exhaustive-deps
+    directives: directives(p), behaviour: behaviour(p), kase: latestCase(p), clone: live ? cloneIncident(p) : undefined,
+  }), [p.agents, p.tape, p.loans, p.tethers, p.tick, topicId, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -76,10 +99,11 @@ export function WatchCommand() {
               ...(p.ilReserve6 === undefined ? [] : [{ label: "IL reserve", value: usd(p.ilReserve6, { digits: 2 }) }]),
             ]}
             actions={<>
-              <Button intent="primary" text="Photon Genesis" onClick={() => setModal("photon")} disabled={!p.commands} />
+              <Button intent="primary" text="Photon Genesis" onClick={() => setModal("photon")} disabled={!p.commands || resetting} />
               <Button text="Spawn agent" onClick={() => setModal("spawn")} disabled={!armed || active >= BUDGET.MAX_CONCURRENT_WORKERS} />
               <Button intent="warning" text="Whale shock" onClick={run(p.commands?.injectWhale)} disabled={!armed} />
-              <Button intent="warning" text="Clone attack" onClick={run(p.commands?.cloneAttack)} disabled={!armed || active === 0} />
+              <Button intent="warning" text="Clone attack" onClick={() => playClone()} disabled={!armed} />
+              {p.canReinitialize && <Button intent="danger" outlined text={resetting ? "Restarting firm…" : "Reinitialize firm"} loading={resetting} onClick={() => setModal("reinitialize")} />}
             </>}
           />
           {p.error && (
@@ -96,9 +120,14 @@ export function WatchCommand() {
           </Panel>
         </div>
 
-        <div style={area("graph")}>
-          <Panel title="Link analysis" subtitle="supervision, payments, loans" padded={false} fill>
-            <LinkChart objects={view.graph.objects} links={view.graph.links} selectedId={selected && agentKey(selected.agentId)} onSelect={selectKey} height="100%" layout="concentric" />
+        <div style={area("graph")} ref={graphPanel}>
+          <Panel title="Link analysis" subtitle="supervision, payments, loans" padded={false} fill
+            actions={view.clone && <Button small minimal text="Replay Testnet case" disabled={!armed} onClick={() => playClone(view.clone)} />}>
+            {armed && playback && playback.topicId === topicId ? (
+              <CloneAttackDemo key={playback.run} incident={playback.incident} topicId={topicId} onClose={() => setPlayback(undefined)} />
+            ) : (
+              <LinkChart objects={view.graph.objects} links={view.graph.links} selectedId={selected && agentKey(selected.agentId)} onSelect={selectKey} height="100%" layout="concentric" />
+            )}
           </Panel>
         </div>
 
@@ -159,6 +188,7 @@ export function WatchCommand() {
       </Workspace>
       <PhotonGenesisModal open={modal === "photon"} onClose={() => setModal(undefined)} />
       <SpawnAgentModal open={modal === "spawn"} onClose={() => setModal(undefined)} />
+      {modal === "reinitialize" && <ReinitializeFirmModal onClose={() => setModal(undefined)} onConfirm={reinitialize} />}
     </>
   );
 }

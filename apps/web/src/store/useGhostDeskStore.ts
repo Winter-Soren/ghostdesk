@@ -1,9 +1,10 @@
 // The terminal's single source of truth: the WsEvent projection plus transport and UI selection.
 // Components render only from here; nothing in the UI holds its own list of workers.
 import type { PhotonSeed, TxRef, WsEvent } from "@ghostdesk/shared";
+import type { Address } from "viem";
 import { create } from "zustand";
-import { applyEvent, emptyProjection, type Projection } from "@/lib/projection";
-import type { EnsRecords, SpawnSpec } from "@/lib/sandbox/engine";
+import { applyEvent, emptyProjection, type Projection } from "../lib/projection";
+import type { EnsRecords, SpawnSpec } from "../lib/sandbox/engine";
 
 export type Transport = "CONNECTING" | "DAEMON" | "SANDBOX";
 
@@ -21,13 +22,18 @@ export interface FleetProgress {
   label: string;
 }
 
+export interface ResetTarget {
+  account: Address;
+  topicId: string;
+}
+
 /** Firm controls: the sandbox engine, or ceo-daemon's control API in live mode. */
 export interface Commands {
   /** The sandbox boots from the browser-extracted seed; the daemon takes the raw frames and extracts its own. */
   genesis(frames: Uint8Array, seed: PhotonSeed, leafExpiry: number, onProgress?: (p: FleetProgress) => void): Promise<SpawnResult[]>;
   spawn(spec: SpawnSpec): Promise<SpawnResult>;
   injectWhale(): Promise<void>;
-  cloneAttack(): Promise<{ agentId: number; leafIndex: number; signatureValid: boolean }>;
+  reinitialize?(target: ResetTarget): Promise<void>;
 }
 
 interface GhostDeskState extends Projection {
@@ -41,19 +47,20 @@ interface GhostDeskState extends Projection {
   error?: string | undefined;
   /** The HCS topic the daemon reports on /health; deployments.json's is only the default a scratch run drops. */
   ledgerTopicId?: string | undefined;
+  canReinitialize: boolean;
   dispatch(event: WsEvent): void;
   connected(transport: Transport, commands?: Commands): void;
   setEnsRecords(agentId: number, records: EnsRecords): void;
-  setLedgerTopic(topicId: string): void;
+  setLedgerTopic(topicId: string, canReinitialize?: boolean): void;
   select(agentId: number | undefined): void;
   rejectEvent(): void;
   fail(error: string | undefined): void;
   reset(): void;
 }
 
-const initial = () => ({ ...emptyProjection(), transport: "CONNECTING" as Transport, ensRecords: {}, rejectedEvents: 0 });
+const initial = () => ({ ...emptyProjection(), transport: "CONNECTING" as Transport, ensRecords: {}, rejectedEvents: 0, canReinitialize: false });
 
-export const useGhostDeskStore = create<GhostDeskState>()((set) => ({
+export const useGhostDeskStore = create<GhostDeskState>()((set, _get, api) => ({
   ...initial(),
   dispatch: (event) =>
     set((s) => {
@@ -63,9 +70,9 @@ export const useGhostDeskStore = create<GhostDeskState>()((set) => ({
     }),
   connected: (transport, commands) => set({ transport, commands }),
   setEnsRecords: (agentId, records) => set((s) => ({ ensRecords: { ...s.ensRecords, [agentId]: records } })),
-  setLedgerTopic: (ledgerTopicId) => set({ ledgerTopicId }),
+  setLedgerTopic: (ledgerTopicId, canReinitialize = false) => set({ ledgerTopicId, canReinitialize }),
   select: (selectedAgentId) => set({ selectedAgentId }),
   rejectEvent: () => set((s) => ({ rejectedEvents: s.rejectedEvents + 1 })),
   fail: (error) => set({ error }),
-  reset: () => set({ ...initial(), commands: undefined, selectedAgentId: undefined, error: undefined, ledgerTopicId: undefined }),
+  reset: () => set(api.getInitialState(), true),
 }));

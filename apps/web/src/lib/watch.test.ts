@@ -1,7 +1,7 @@
 import { DAEMON, X402_ROUTES, type HcsLedgerMessage, type WsEvent } from "@ghostdesk/shared";
 import { describe, expect, it } from "vitest";
 import { applyEvent, emptyProjection, type Projection } from "./projection";
-import { agentLog, behaviour, directives, graph, latestCase, policyChecks, records, standing, summaries, timeline } from "./watch";
+import { agentLog, behaviour, cloneIncident, directives, graph, latestCase, policyChecks, records, standing, summaries, timeline } from "./watch";
 
 const genome = (label: string, role: "BACKRUN" | "LENDER") => ({
   version: 1, role, label, generation: 0, parentAgentId: null,
@@ -68,6 +68,18 @@ describe("watch command view model", () => {
     expect(kase.evidence.at(-1)).toMatchObject({ hit: true });
     expect(kase.evidence.filter((e) => e.hit)).toHaveLength(1);
     expect(latestCase(emptyProjection())).toBeUndefined();
+  });
+
+  it("plays a Testnet freeze and shows retirement and replacement only after the daemon reports them", () => {
+    expect(cloneIncident(emptyProjection())).toBeUndefined();
+    expect(cloneIncident(story)).toEqual({ agentId: 2, leafIndex: 5, worker: "backrun-g0", ensName: "backrun-g0.ghostdesk.eth", freezeTx: TX, retired: false });
+    const successor = applyEvent(story, { type: "AGENT_SPAWNED", agentId: 3, ensName: "backrun-g1.ghostdesk.eth", genome: { ...genome("backrun-g1", "BACKRUN"), generation: 1, parentAgentId: 2 }, vaultRoot: TX });
+    const sweep = hcs({ ts: T0 + 5 * EPOCH, agentId: 2, type: "GUILLOTINE", sweptUsdc: "100", reason: "CLONE_FROZEN", hederaTx: "0.0.1@9.5" });
+    const partial = applyEvent(successor, sweep);
+    expect(cloneIncident(partial)).toMatchObject({ retired: false });
+    expect(cloneIncident(partial)?.successor).toBeUndefined();
+    const complete = applyEvent(partial, { type: "GUILLOTINE", agentId: 2, reason: "CLONE_FROZEN" });
+    expect(cloneIncident(complete)).toMatchObject({ retired: true, successor: "backrun-g1", sweepTx: "0.0.1@9.5" });
   });
 
   it("marks the freeze as a violation in its epoch and a flag on the timeline, measured from the ledger's clock", () => {

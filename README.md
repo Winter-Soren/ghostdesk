@@ -340,9 +340,11 @@ pnpm --filter web dev           # http://localhost:3000
 ```
 
 When *ceo-daemon* answers on *NEXT_PUBLIC_CEO_WS_URL* (default *ws://localhost:4000/ws*), the console goes live (the header says *Live daemon*):
-- Photon Genesis, Spawn agent, Whale shock and Clone attack call the daemon's control API.
+- Photon Genesis, Spawn agent and Whale shock call the daemon's control API.
 - The HCS ledger panel replays the daemon's topic from the Hedera Mirror Node, each row linked to HashScan or the EVM explorer.
 - The header counts the firewall's blocked hallucinations and shows the IL reserve once the hook reports it. Clicking an agent anywhere selects it in every panel.
+
+After Photon Genesis, **Clone attack** animates the worker, clone, vault freeze, ENS revocation, and replacement on the Link Analysis canvas. For a recorded freeze, **Replay Testnet case** checks the Base Sepolia receipt against the deployed vault, worker, and leaf before playing the incident. The replay links the freeze receipt, Hedera ledger, and available recovery evidence. In the WASM sandbox, **Whale shock** collapses the entropy meter and records the resulting market activity in the simulated ledger.
 
 With no daemon, it runs the wasm sandbox and marks its numbers SIM. *pnpm --filter web build* makes the production build, and *pnpm --filter web start* serves it.
 
@@ -389,6 +391,8 @@ pnpm --filter @ghostdesk/ens-fleet ens:setup            # once per ENS_CHAIN_ID:
 System-2 (*/api/x402/llm*) uses *LLM_PROVIDER*: *nvidia*, *anthropic*, *openai*, *openrouter* (each with its own *LLM_KEY_\**; only the chosen one is read), *x402* (paid from the CEO EVM wallet, no key), or empty for off. The comments in *.env.example* list each provider's default models. To swap, edit the line and restart the daemon; its boot log names the provider in use.
 
 *HEDERA_NETWORK=testnet* with the testnet mirror and facilitator URLs is the safe default for rehearsals. Runtime state (encrypted worker keys, genomes, credit history, loans) lives in SQLite at *GHOSTDESK_DB_PATH* (default *data/state.db*, gitignored); the daemon creates it on first boot.
+
+On a live Hedera Testnet daemon with a persistent database and Sepolia ENS, **Reinitialize firm** opens a modal that shows the expected CEO wallet, the connected wallet, and the current HCS topic. Use **Connect MetaMask**, select the CEO account, then choose **Confirm and sign**. The daemon creates a new database and HCS topic, then reconnects the console for Photon Genesis. The previous run's database and ledger are retained. Base Sepolia pools and the provider spend budget carry forward. Keep the configured database and its run files together when backing up the daemon.
 
 The daemon's control API: *POST /api/genesis/register-root* (*{ samples: \<base64 camera frames\> }*, once per firm), *POST /api/agents/spawn* (an *AgentGenome*), *POST /api/chaos/whale-swap*, *POST /api/chaos/clone-attack* (*{ agentId? }*), and *GET /.well-known/agent.json* (the A2A card with the live fleet). It is unauthenticated for the testnet demo; the fleet cap, one genesis per firm and a one-epoch cooldown on each chaos route bound it. The whale swap moves the QPU market, dumps *CHAOS.WHALE_DUMP_ROUTE_TOKEN6* route tokens into the entry pool on Base Sepolia (its *dumpTx*), then runs the RFQ. Worker backruns trade the *evm.pools* route: each dump opens a price gap. Before buying anything, a worker prices the round trip over both pools' liquidity and spends only up to the profit peak. Once the gap is closed it idles (*NO_GAP*) instead of reverting with *NoBackrunProfit*.
 

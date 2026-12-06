@@ -2,8 +2,9 @@
 // card. Every body is parsed at the boundary; a refused request names why with its status code.
 // shortcut: unauthenticated by design (judges click these on testnet); spend is bounded by the fleet cap, genesis
 // runs once per firm, and each chaos route cools down for an epoch. Add an operator signature before mainnet.
-import { agentCard, AgentGenome, CHAOS, DAEMON, ROLE_TRAITS, WORKER, requireContract } from "@ghostdesk/shared";
+import { agentCard, AgentGenome, CHAOS, DAEMON, HederaEntityId, Hex, ROLE_TRAITS, WORKER, deployments, requireContract } from "@ghostdesk/shared";
 import express, { Router, type Request, type Response } from "express";
+import { verifyMessage } from "viem";
 import { z } from "zod";
 import type { createDesk } from "./desk";
 import type { BackrunRoute } from "./evm";
@@ -23,11 +24,16 @@ export interface ControlDeps {
   route: BackrunRoute | null;
   card: { url: string; hederaNetwork: "mainnet" | "testnet"; hcsTopicId: string };
   nowMs(): number;
+  /** Prepare a durable new testnet run, then return the callback that drains this one. */
+  prepareReset?(): Promise<() => void>;
 }
 
 /** Two seconds of camera frames, base64. */
 const GenesisBody = z.object({ samples: z.string().min(1).regex(/^[A-Za-z0-9+/]+=*$/, "expected base64") });
 const CloneBody = z.object({ agentId: z.number().int().positive().optional() });
+const ResetBody = z.object({ topicId: HederaEntityId, expiresAt: z.number().int().positive(), signature: Hex });
+const RESET_CHALLENGE_TTL_SEC = 120;
+const REINITIALIZE = "/api/firm/reinitialize";
 /** A clone holding a leaked seed signs a new intent on a leaf the real worker already burned. */
 const CLONE_INTENT_DATA = "0xc1";
 
@@ -46,16 +52,48 @@ export function createControlRouter(d: ControlDeps): Router {
     if (last !== undefined && d.nowMs() - last < DAEMON.EPOCH_MS) throw new Refused(429, `${route} cools down for one epoch`);
     lastMs.set(route, d.nowMs());
   };
-  const handle = (fn: (req: Request) => Promise<unknown>) => async (req: Request, res: Response) => {
+  const handle = (fn: (req: Request) => Promise<unknown>, status = 200) => async (req: Request, res: Response) => {
     try {
       // Outcomes carry usdc6 bigints; JSON has no bigint, so they go out as decimal strings.
-      res.type("json").send(JSON.stringify(await fn(req), (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)));
+      res.status(status).type("json").send(JSON.stringify(await fn(req), (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)));
     } catch (e) {
       const err = e as Error;
       const status = e instanceof Refused ? e.status : e instanceof z.ZodError ? 400 : e instanceof GenesisError || e instanceof FleetFullError || e instanceof CeoUnderfundedError ? 409 : 500;
       res.status(status).json({ error: err.message });
     }
   };
+
+  const prepareReset = d.prepareReset;
+  if (prepareReset && d.card.hederaNetwork === "testnet") {
+    const topicId = d.card.hcsTopicId;
+    const challenge = (expiresAt: number) => `Reinitialize Ghost Desk on Hedera Testnet\n\nActive HCS topic ${topicId}\nBase chain ${deployments.evm.chainId}\nExpires at ${new Date(expiresAt * 1_000).toISOString()}`;
+    const nowSec = () => Math.floor(d.nowMs() / 1_000);
+    let switching = false;
+    router.get(REINITIALIZE, (_req, res) => {
+      const expiresAt = nowSec() + RESET_CHALLENGE_TTL_SEC;
+      res.set("Cache-Control", "no-store").json({ topicId, expiresAt, message: challenge(expiresAt), operator: d.spawn.ceo });
+    });
+    router.post(REINITIALIZE, handle(async (req) => {
+      const body = ResetBody.parse(req.body);
+      const now = nowSec();
+      if (body.topicId !== topicId || body.expiresAt <= now || body.expiresAt > now + RESET_CHALLENGE_TTL_SEC) {
+        throw new Refused(409, "This reset challenge is no longer current. Request a new one.");
+      }
+      const authorized = await verifyMessage({ address: d.spawn.ceo, message: challenge(body.expiresAt), signature: body.signature }).catch(() => false);
+      if (!authorized) throw new Refused(403, "A signature from the CEO wallet is required.");
+      if (switching) throw new Refused(409, "The firm is already restarting.");
+      switching = true;
+      try {
+        const activate = await prepareReset();
+        setImmediate(activate);
+        return { accepted: true };
+      } catch (error) {
+        switching = false;
+        console.error({ at: "prepareFirmReset", code: "RESET_PREPARATION_FAILED", name: (error as Error).name });
+        throw new Refused(503, "Could not prepare the new testnet ledger. The current firm is still active.");
+      }
+    }, 202));
+  }
 
   router.post("/api/genesis/register-root", handle(async (req) => {
     const { samples } = GenesisBody.parse(req.body);

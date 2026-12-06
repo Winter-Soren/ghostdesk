@@ -58,6 +58,7 @@ export interface TapeRow {
   entropy?: number;
   hederaTx?: string;
   evmTx?: Hex;
+  leafIndex?: number;
   note?: string;
 }
 
@@ -247,7 +248,7 @@ function applyLedger<P extends Projection>(p: P, m: HcsLedgerMessage): P {
         { ts: m.ts, kind: "MITOSIS_BIRTH", agentId: m.agentId, toAgentId: m.childAgentId, note: m.childGenome.label },
       );
     case "CLONE_FROZEN":
-      return pushRow(p, { ts: m.ts, kind: "CLONE_FROZEN", agentId: m.agentId, evmTx: m.evmTx, note: `leaf ${m.leafIndex} replayed` });
+      return pushRow(p, { ts: m.ts, kind: "CLONE_FROZEN", agentId: m.agentId, evmTx: m.evmTx, leafIndex: m.leafIndex, note: `leaf ${m.leafIndex} replayed` });
     case "BUDGET_MODE":
       return pushRow(p, { ts: m.ts, kind: "BUDGET_MODE", note: `${m.mode} at $${m.spentUsd.toFixed(2)}` });
     // PHOTON_GENESIS on the WsEvent stream already makes the genesis row.
