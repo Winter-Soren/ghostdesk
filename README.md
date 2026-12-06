@@ -346,6 +346,8 @@ When *ceo-daemon* answers on *NEXT_PUBLIC_CEO_WS_URL* (default *ws://localhost:4
 
 With no daemon, it runs the wasm sandbox and marks its numbers SIM. *pnpm --filter web build* makes the production build, and *pnpm --filter web start* serves it.
 
+The landing page, which explains the five layers and links each claim to its test or explorer, is at *http://localhost:3000/landing*.
+
 ### 4. Rust and contracts (only if you touch them)
 
 ```bash
