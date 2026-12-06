@@ -159,6 +159,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.7 | Rehearsal fix: the clearing desk asks `eth_getLogs` for at most 200 blocks, the public Base Sepolia RPC's limit (2000 failed every poll, so no payout ever ran) | Web2+3 | M4.9 | ✅ |
 | M5.8 | Rehearsal fix ([decision 016](docs/decisions/016-operating-wallet-and-probation.md)): survival mode follows the Hedera operating wallet, and fitness waits for a full window, so struggling workers can borrow and default | Web2 | M4.11 | ✅ |
 | M5.9 | On-chain whale shock: `/api/chaos/whale-swap` dumps route tokens into the entry pool through the recorded swap router, reopening the backrun gap | Web3 | M2.19, M4.12 | ✅ |
+| M5.10 | Audit fix: `/entropy-collapse` attests the market's S(ρ), not the rank-1 post-collapse state (always S = 0, which pinned the hook at 10,000 pips). *Every basis attests the market's wad; a whale shock raises the attested fee.* | Web2 | M3.16 | ✅ |
 
 ---
 
