@@ -11,9 +11,9 @@ const CLONE_TX = `0x${"33".repeat(32)}` as const;
 const HEDERA_TX = "0.0.5005@1765000000.000000001";
 
 const base = (agentId: number) => ({ v: 1 as const, ts: 1_765_000_000, agentId });
-const spawn = (agentId: number, label: string, generation = 0): HcsLedgerMessage => ({
+const spawn = (agentId: number, label: string, generation = 0, parent = 1): HcsLedgerMessage => ({
   ...base(agentId), type: "SPAWN", ensName: `${label}.ghostdesk.eth`, hederaAccount: `0.0.${7000 + agentId}`,
-  genome: { ...demoGenome({ label, role: "BACKRUN", riskAppetite: 0.5 }), label, generation, parentAgentId: generation > 0 ? 1 : null },
+  genome: { ...demoGenome({ label, role: "BACKRUN", riskAppetite: 0.5 }), label, generation, parentAgentId: generation > 0 ? parent : null },
 });
 const payout: HcsLedgerMessage = { ...base(1), type: "PERFORMANCE_PAYOUT", amountUsdc: "4200", evmTx: EVM_TX, hederaTx: HEDERA_TX };
 const defaulted: HcsLedgerMessage = { ...base(4), type: "LOAN_DEFAULTED", lenderAgentId: 2, scheduleId: "0.0.9001", outstandingUsdc: "20500" };
@@ -160,6 +160,28 @@ describe("runDemo", () => {
     const f = fakeDaemon({ epochMs: 0 });
     const e = await failure(runDemo(f.deps));
     expect(e.message).toMatch(/^backrun: no PERFORMANCE_PAYOUT on the ledger, and the daemon finished only 0 of 15 epochs/);
+  });
+
+  it("ignores another firm's daemon on the same topic", async () => {
+    // A teammate's rehearsal cuts and respawns its own agent; this firm's clone victim is never cut.
+    const f = fakeDaemon({
+      routes: {
+        "/api/chaos/clone-attack": () => {
+          [frozen, { ...cut, agentId: 47 }, spawn(48, "rehearsal-lender-g28", 28, 47)].forEach(f.append);
+          return { status: 200, json: { kind: "CLONE_FROZEN", tx: CLONE_TX, agentId: 1, leafIndex: 0 } };
+        },
+      },
+    });
+    const e = await failure(runDemo(f.deps));
+    expect(e.message).toBe(`guillotine: no GUILLOTINE on the ledger within ${WAIT_EPOCHS.GUILLOTINE} epochs`);
+  });
+
+  it("requires a new firm's genesis to carry the vault root its call returned", async () => {
+    const f = fakeDaemon({
+      history: [{ ...base(0), type: "GENESIS", vaultRoot: `0x${"cd".repeat(32)}`, minEntropyBits: 7.9 }],
+      routes: { "/api/genesis/register-root": () => ({ status: 200, json: { vaultRoot: ROOT } }) },
+    });
+    expect((await failure(runDemo(f.deps))).step).toBe("genesis");
   });
 
   it("rejects a payout whose evm tx carries no MevRebated backrun", async () => {

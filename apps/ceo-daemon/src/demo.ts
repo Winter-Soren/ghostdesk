@@ -71,6 +71,7 @@ export interface StepResult {
 type Of<T extends HcsLedgerMessage["type"]> = Extract<HcsLedgerMessage, { type: T }>;
 
 /** The control API's answers, parsed at the boundary: only the fields the demo reads. */
+const GenesisReply = z.object({ vaultRoot: z.string() });
 const SpawnReply = z.object({ agentId: z.number().int().positive() });
 const WhaleReply = z.object({ stress: z.number(), dumpTx: z.string().nullable() });
 const CloneReply = z.object({ kind: z.literal("CLONE_FROZEN"), agentId: z.number().int().positive() });
@@ -82,6 +83,13 @@ export async function runDemo(d: DemoDeps, onStep: (r: StepResult) => void = () 
   const done = (r: StepResult) => (results.push(r), onStep(r));
   // Evidence from before this run (an earlier rehearsal) never counts, except genesis, which a firm does once.
   const baseline = (await d.ledger()).reduce((max, e) => Math.max(max, e.sequenceNumber), 0);
+  // The topic may carry another firm's daemon (a teammate's rehearsal on the same keys): only this firm's agents
+  // count, meaning the opening fleet and every child spawned from one of them.
+  const firm = new Set<number>();
+  const adoptChildren = (entries: readonly LedgerEntry[]) => {
+    for (const { message: m } of entries) if (m.type === "SPAWN" && m.genome.parentAgentId !== null && firm.has(m.genome.parentAgentId)) firm.add(m.agentId);
+  };
+  const ours = (m: { agentId: number }) => firm.has(m.agentId);
 
   async function waitFor<T extends HcsLedgerMessage["type"]>(
     step: string,
@@ -93,7 +101,9 @@ export async function runDemo(d: DemoDeps, onStep: (r: StepResult) => void = () 
     const lastEpoch = d.epochsSeen() + epochs;
     const wallDeadline = d.nowMs() + epochs * WALL_CAP_EPOCHS_PER_EPOCH * DAEMON.EPOCH_MS;
     for (;;) {
-      const hit = (await d.ledger()).find((e) => (!fresh || e.sequenceNumber > baseline) && e.message.type === type && match(e.message as Of<T>));
+      const entries = await d.ledger();
+      adoptChildren(entries);
+      const hit = entries.find((e) => (!fresh || e.sequenceNumber > baseline) && e.message.type === type && match(e.message as Of<T>));
       if (hit) return hit.message as Of<T>;
       if (d.epochsSeen() >= lastEpoch) throw new DemoStepError(step, `no ${type} on the ledger within ${epochs} epochs`);
       if (d.nowMs() >= wallDeadline) throw new DemoStepError(step, `no ${type} on the ledger, and the daemon finished only ${epochs - (lastEpoch - d.epochsSeen())} of ${epochs} epochs in ${Math.round((epochs * WALL_CAP_EPOCHS_PER_EPOCH * DAEMON.EPOCH_MS) / 60_000)} min`);
@@ -120,7 +130,10 @@ export async function runDemo(d: DemoDeps, onStep: (r: StepResult) => void = () 
   const g = await d.control("/api/genesis/register-root", { samples });
   const reused = g.status === 409 && errorOf(g.json).includes("already has a master seed");
   if (g.status !== 200 && !reused) throw new DemoStepError("genesis", `register-root answered ${g.status}: ${errorOf(g.json)}`);
-  const genesis = await waitFor("genesis", "GENESIS", WAIT_EPOCHS.LEDGER, undefined, false);
+  // A reused firm's genesis cannot be told apart on the ledger; a new one must carry the root this call returned.
+  const sealedRoot = reused ? null : GenesisReply.safeParse(g.json).data?.vaultRoot;
+  if (sealedRoot === undefined) throw new DemoStepError("genesis", `register-root answered without a vault root: ${JSON.stringify(g.json)}`);
+  const genesis = await waitFor("genesis", "GENESIS", WAIT_EPOCHS.LEDGER, (m) => sealedRoot === null || m.vaultRoot === sealedRoot, false);
   done({ step: "genesis", detail: `${reused ? "firm already seeded" : "master seed sealed"}, CEO vault root ${genesis.vaultRoot}, ${genesis.minEntropyBits.toFixed(1)} bits min-entropy` });
 
   // 2. The opening fleet. Spawning is idempotent by label, so a rerun reuses the live agents.
@@ -131,6 +144,7 @@ export async function runDemo(d: DemoDeps, onStep: (r: StepResult) => void = () 
     if (r.status !== 200 || !parsed.success) throw new DemoStepError("fleet", `spawning ${member.label} answered ${r.status}: ${errorOf(r.json)}`);
     const { agentId } = parsed.data;
     fleet.set(member.label, agentId);
+    firm.add(agentId);
     await waitFor("fleet", "SPAWN", WAIT_EPOCHS.LEDGER, (m) => m.agentId === agentId, false);
   }
   done({ step: "fleet", detail: [...fleet].map(([label, id]) => `${label}=#${id}`).join(" ") });
@@ -141,14 +155,14 @@ export async function runDemo(d: DemoDeps, onStep: (r: StepResult) => void = () 
   done({ step: "whale shock", detail: `market stress ${whale.stress}, route tokens dumped into the entry pool`, evmTx: whale.dumpTx });
 
   // 4–5. A worker closes the gap; the hook's MevRebated is paid out on Hedera by the clearing desk.
-  const payout = await waitFor("backrun", "PERFORMANCE_PAYOUT", WAIT_EPOCHS.BACKRUN);
+  const payout = await waitFor("backrun", "PERFORMANCE_PAYOUT", WAIT_EPOCHS.BACKRUN, ours);
   const receipt = await d.relayReceipt(payout.evmTx as Hex);
   if (receipt.kind !== "EXECUTED" || !receipt.rebate) throw new DemoStepError("backrun", `${payout.evmTx} has no executed backrun with a MevRebated event`);
   done({ step: "backrun", detail: `agent #${payout.agentId} backran through its WOTS+ vault, profit ${receipt.rebate.profitUsdc6} usdc6, agent share ${receipt.rebate.agentShareUsdc6} usdc6`, evmTx: payout.evmTx });
   done({ step: "cross-chain payout", detail: `${payout.amountUsdc} usdc6 HTS payout to agent #${payout.agentId} for the Base Sepolia rebate`, hederaTx: payout.hederaTx });
 
   // 6. A struggling sibling borrows from a Prime lender, cannot repay at maturity, and the loss spreads to the lender.
-  const defaulted = await waitFor("default + contagion", "LOAN_DEFAULTED", WAIT_EPOCHS.DEFAULT);
+  const defaulted = await waitFor("default + contagion", "LOAN_DEFAULTED", WAIT_EPOCHS.DEFAULT, ours);
   const spread = await waitFor("default + contagion", "CONTAGION", WAIT_EPOCHS.LEDGER, (m) => m.agentId === defaulted.agentId);
   done({
     step: "default + contagion",
@@ -161,9 +175,9 @@ export async function runDemo(d: DemoDeps, onStep: (r: StepResult) => void = () 
   done({ step: "clone freeze", detail: `agent #${victim}'s vault froze on a replayed leaf ${frozen.leafIndex}`, evmTx: frozen.evmTx });
 
   // 8–9. The epoch loop guillotines (a defaulter or the frozen clone victim) and respawns a mutated child.
-  const cut = await waitFor("guillotine", "GUILLOTINE", WAIT_EPOCHS.GUILLOTINE);
+  const cut = await waitFor("guillotine", "GUILLOTINE", WAIT_EPOCHS.GUILLOTINE, ours);
   done({ step: "guillotine", detail: `agent #${cut.agentId} cut (${cut.reason}), ${cut.sweptUsdc} usdc6 swept back to the CEO`, hederaTx: cut.hederaTx });
-  const child = await waitFor("respawn", "SPAWN", WAIT_EPOCHS.GUILLOTINE, (m) => m.genome.generation > 0);
+  const child = await waitFor("respawn", "SPAWN", WAIT_EPOCHS.GUILLOTINE, (m) => ours(m) && m.genome.generation > 0);
   done({ step: "respawn", detail: `${child.ensName} (#${child.agentId}, generation ${child.genome.generation}, parent #${child.genome.parentAgentId})` });
   return results;
 }
