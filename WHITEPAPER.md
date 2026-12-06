@@ -346,7 +346,7 @@ classDiagram
 There is exactly one *WorkerRuntime*. Its behaviour is a function of an *AgentGenome* whose role is one of BACKRUN, LENDER, SIGNAL_SELLER, CALM_MM, COHERENCE_SNIPER and HIGH_BETA. Role traits are data (*ROLE_TRAITS* in *constants.ts*): whether the role trades, whether it trades only in calm markets, and the minimum coherence gap it needs. Adding a strategy is a data change, not a new class. A child genome is the best parent's parameters plus seeded Gaussian noise, clipped to range, as in Equation (1).
 
 ```math
-\theta_{\text{child}} \;=\; \operatorname{clip}\big(\theta_{\text{best}} + \mathcal{N}(0,\, 0.05^2)\big) \tag{1}
+\theta_{\text{child}} \;=\; \operatorname{clip}\big(\theta_{\text{best}} + \mathcal{N}(0,\, 0.05^2)\big) \qquad\qquad (1)
 ```
 
 ### 4.5 Single source of truth and cross-language parity
@@ -523,11 +523,11 @@ flowchart LR
 Under steady light, the number of photo-electrons a pixel collects is Poisson-distributed, so its variance equals its mean (a Fano factor of 1). The pipeline reports the measured Fano factor as a sanity signal, but **it never credits entropy from the physical model**. It credits only what the NIST SP 800-90B Most-Common-Value (MCV) estimator certifies from the observed samples. If the most common sample value has observed frequency p̂ over *n* samples, the estimator takes the 99% upper confidence bound p̂ᵤ of Equation (2) and credits *h* bits per sample by Equation (3).
 
 ```math
-\hat p_u \;=\; \min\!\Big(1,\ \hat p + 2.576\sqrt{\frac{\hat p\,(1-\hat p)}{n-1}}\Big) \tag{2}
+\hat p_u \;=\; \min\!\Big(1,\ \hat p + 2.576\sqrt{\frac{\hat p\,(1-\hat p)}{n-1}}\Big) \qquad\qquad (2)
 ```
 
 ```math
-h \;=\; -\log_2 \hat p_u \quad \text{bits per sample} \tag{3}
+h \;=\; -\log_2 \hat p_u \quad \text{bits per sample} \qquad\qquad (3)
 ```
 
 The continuous health tests (SP 800-90B §4.4.1 Repetition Count and §4.4.2 Adaptive Proportion over 512-sample windows, false-positive rate 2⁻²⁰) reject a stuck pixel or a biased sensor before any bit is extracted.
@@ -539,19 +539,19 @@ The continuous health tests (SP 800-90B §4.4.1 Repetition Count and §4.4.2 Ada
 *Statement.* Let *X* and *Y* be independent random bytes. Then the XOR of the two has at least as much min-entropy as either one, as Equation (4) states.
 
 ```math
-H_\infty(X \oplus Y) \;\ge\; \max\big(H_\infty(X),\, H_\infty(Y)\big) \tag{4}
+H_\infty(X \oplus Y) \;\ge\; \max\big(H_\infty(X),\, H_\infty(Y)\big) \qquad\qquad (4)
 ```
 
 *Proof.* For any target byte *z*, sum over the values of *Y*. Each term is at most the largest probability of *X*, and the probabilities of *Y* add to 1, which gives Equation (5). Taking −log₂ of the largest left-hand side proves the bound for *X*. The same argument with the roles swapped proves it for *Y*. ∎
 
 ```math
-\Pr[X \oplus Y = z] \;=\; \sum_y \Pr[Y = y]\,\Pr[X = z \oplus y] \;\le\; \max_x \Pr[X = x] \tag{5}
+\Pr[X \oplus Y = z] \;=\; \sum_y \Pr[Y = y]\,\Pr[X = z \oplus y] \;\le\; \max_x \Pr[X = x] \qquad\qquad (5)
 ```
 
 So a block byte that folds at least one independent sample carries at least *h* bits, and the 256-byte block carries at least the amount in Equation (6). That is the quantity *extract_seed* checks against its 384-bit floor.
 
 ```math
-k \;\ge\; 256\,h \;\ge\; 384 \ \text{bits} \tag{6}
+k \;\ge\; 256\,h \;\ge\; 384 \ \text{bits} \qquad\qquad (6)
 ```
 
 #### Lemma 6.2: Toeplitz hashing is 2-universal
@@ -559,13 +559,13 @@ k \;\ge\; 256\,h \;\ge\; 384 \ \text{bits} \tag{6}
 *Statement.* Let *T_s* be the *m* × *n* binary Toeplitz matrix whose *m* + *n* − 1 diagonals are the bits of a seed *s*. For a uniformly random seed and any two different inputs, the outputs collide with exactly the probability in Equation (7).
 
 ```math
-\Pr_s\big[T_s\,x = T_s\,x'\big] \;=\; 2^{-m} \qquad (x \neq x') \tag{7}
+\Pr_s\big[T_s\,x = T_s\,x'\big] \;=\; 2^{-m} \qquad (x \neq x') \qquad\qquad (7)
 ```
 
 *Proof.* The map is linear over GF(2), so it is enough to show that a fixed nonzero difference *d* maps to zero with probability 2⁻ᵐ. Let *j* be the last position where *d* is 1. Then row *i* of the product splits as in Equation (8): one "pivot" diagonal, plus a term *f*ᵢ that uses only diagonals of higher index.
 
 ```math
-\big(T_s\,d\big)_i \;=\; t_{i-j} \;+\; f_i\big(t_{k} : k > i - j\big) \tag{8}
+\big(T_s\,d\big)_i \;=\; t_{i-j} \;+\; f_i\big(t_{k} : k > i - j\big) \qquad\qquad (8)
 ```
 
 The *m* pivot diagonals are all different. Fix every non-pivot diagonal and solve the rows from the last one upwards: each row's *f*ᵢ uses only non-pivots and the pivots of rows already solved. So the pivots map one-to-one onto the output, the output is uniform, and it is zero with probability 2⁻ᵐ. ∎
@@ -575,11 +575,11 @@ The *m* pivot diagonals are all different. Fix every non-pivot diagonal and solv
 *Statement.* Let *X* be the folded 2048-bit block. Let *E* be any side information the adversary holds, classical or quantum, such that *X* keeps min-entropy at least *k* given *E*. For a uniformly random Toeplitz seed *S*, the 256-bit seed *K* = *T_S X* is close to uniform in the sense of Equation (9). At the enforced floor *k* ≥ 384 this gives Equation (10).
 
 ```math
-\tfrac12\,\big\lVert \rho_{KSE} - \tfrac{\mathbb{I}}{2^{256}}\otimes\rho_{SE} \big\rVert_1 \;\le\; \tfrac12\sqrt{2^{\,256-k}} \tag{9}
+\tfrac12\,\big\lVert \rho_{KSE} - \tfrac{\mathbb{I}}{2^{256}}\otimes\rho_{SE} \big\rVert_1 \;\le\; \tfrac12\sqrt{2^{\,256-k}} \qquad\qquad (9)
 ```
 
 ```math
-k \ge 384 \;\Longrightarrow\; \tfrac12\sqrt{2^{\,256-k}} \;\le\; \tfrac12\cdot 2^{-64} \;=\; 2^{-65} \tag{10}
+k \ge 384 \;\Longrightarrow\; \tfrac12\sqrt{2^{\,256-k}} \;\le\; \tfrac12\cdot 2^{-64} \;=\; 2^{-65} \qquad\qquad (10)
 ```
 
 *Proof.* Lemma 6.2 gives 2-universality. The quantum leftover hash lemma (Renner 2005; Tomamichel, Schaffner, Smith and Renner 2011) bounds the trace distance of any 2-universal extractor's output from uniform by Equation (9), given conditional min-entropy *k*. Substituting *m* = 256 and *k* ≥ 384 gives Equation (10). ∎
@@ -587,7 +587,7 @@ k \ge 384 \;\Longrightarrow\; \tfrac12\sqrt{2^{\,256-k}} \;\le\; \tfrac12\cdot 2
 *Remark (public seed).* The implementation expands the Toeplitz seed from the public tag GHOSTDESK_TOEPLITZ_V1, so that every platform (native, wasm, test vectors) derives the same one. The theorem then holds on average over seeds. By Markov's inequality, for all but a fraction δ of seeds the distance is at most the value in Equation (11), for any source chosen independently of the tag. A sensor's photon statistics cannot depend on a string fixed in source code, so this assumption is physically natural. The lab CMOS fallback is a public, reproducible sample, labelled **demo-only, never for real funds**.
 
 ```math
-\text{distance} \;\le\; \frac{2^{-65}}{\delta} \tag{11}
+\text{distance} \;\le\; \frac{2^{-65}}{\delta} \qquad\qquad (11)
 ```
 
 #### Mechanized checks for §6
@@ -614,27 +614,27 @@ The scheme uses 32-byte hashes, Winternitz parameter 16, 64 message digits, 3 ch
 | Signed message | Binds chain, vault, agent, leaf, target, amounts, deadline and call data | Equation (17) |
 
 ```math
-\mathit{leafSeed}_j = \mathrm{keccak}\big(\mathit{masterSeed}\,\Vert\,\mathtt{u32}(a)\,\Vert\,\mathtt{u16}(j)\big), \qquad sk_{j,c} = \mathrm{keccak}\big(\mathit{leafSeed}_j\,\Vert\,\mathtt{u8}(c)\big) \tag{12}
+\mathit{leafSeed}_j = \mathrm{keccak}\big(\mathit{masterSeed}\,\Vert\,\mathtt{u32}(a)\,\Vert\,\mathtt{u16}(j)\big), \qquad sk_{j,c} = \mathrm{keccak}\big(\mathit{leafSeed}_j\,\Vert\,\mathtt{u8}(c)\big) \qquad\qquad (12)
 ```
 
 ```math
-F(x;\,a, j, c, t) \;=\; \mathrm{keccak}\big(x\,\Vert\,\mathtt{u32}(a)\,\Vert\,\mathtt{u16}(j)\,\Vert\,\mathtt{u8}(c)\,\Vert\,\mathtt{u8}(t)\big) \tag{13}
+F(x;\,a, j, c, t) \;=\; \mathrm{keccak}\big(x\,\Vert\,\mathtt{u32}(a)\,\Vert\,\mathtt{u16}(j)\,\Vert\,\mathtt{u8}(c)\,\Vert\,\mathtt{u8}(t)\big) \qquad\qquad (13)
 ```
 
 ```math
-pk_{j,c} = F^{15}(sk_{j,c}), \qquad \mathit{wotsPkHash}_j = \mathrm{keccak}\big(pk_{j,0}\,\Vert\,\cdots\,\Vert\,pk_{j,66}\big) \tag{14}
+pk_{j,c} = F^{15}(sk_{j,c}), \qquad \mathit{wotsPkHash}_j = \mathrm{keccak}\big(pk_{j,0}\,\Vert\,\cdots\,\Vert\,pk_{j,66}\big) \qquad\qquad (14)
 ```
 
 ```math
-L_j = \mathrm{keccak}\big(\mathrm{abi.encode}(\mathit{wotsPkHash}_j,\ a,\ j,\ \mathit{maxSpendUsdc}_j,\ \mathit{allowedTarget}_j,\ \mathit{expiry}_j)\big) \tag{15}
+L_j = \mathrm{keccak}\big(\mathrm{abi.encode}(\mathit{wotsPkHash}_j,\ a,\ j,\ \mathit{maxSpendUsdc}_j,\ \mathit{allowedTarget}_j,\ \mathit{expiry}_j)\big) \qquad\qquad (15)
 ```
 
 ```math
-\mathrm{parent}(u, v) \;=\; \mathrm{keccak}\big(\min(u,v)\,\Vert\,\max(u,v)\big) \tag{16}
+\mathrm{parent}(u, v) \;=\; \mathrm{keccak}\big(\min(u,v)\,\Vert\,\max(u,v)\big) \qquad\qquad (16)
 ```
 
 ```math
-m = \mathrm{keccak}\big(\mathrm{abi.encode}(\mathit{chainid},\ \mathit{vault},\ a,\ j,\ \mathit{target},\ \mathit{spend},\ \mathit{minProfit},\ \mathit{deadline},\ \mathrm{keccak}(\mathit{data}))\big) \tag{17}
+m = \mathrm{keccak}\big(\mathrm{abi.encode}(\mathit{chainid},\ \mathit{vault},\ a,\ j,\ \mathit{target},\ \mathit{spend},\ \mathit{minProfit},\ \mathit{deadline},\ \mathrm{keccak}(\mathit{data}))\big) \qquad\qquad (17)
 ```
 
 Here *a* is the agent id, *j* the leaf index, *c* the chain index and *t* the step. Because Equation (17) includes the chain id and the vault address, a signature cannot be replayed on another chain or vault. Because Equation (15) includes the spend cap, the only callable target and an expiry, a signature authorizes **one bounded action on one committed contract**.
@@ -668,7 +668,7 @@ stateDiagram-v2
 *Statement.* Write a 256-bit message *m* as 64 base-16 digits *b*₁(*m*), …, *b*₆₄(*m*), and append the checksum of Equation (18), written as 3 base-16 digits. For any other message *m*′, at least one of the 67 digits of *m*′ is strictly smaller than the matching digit of *m*.
 
 ```math
-C(m) \;=\; \sum_{i=1}^{64}\big(15 - b_i(m)\big) \;\le\; 64 \cdot 15 \;=\; 960 \;<\; 16^3 \tag{18}
+C(m) \;=\; \sum_{i=1}^{64}\big(15 - b_i(m)\big) \;\le\; 64 \cdot 15 \;=\; 960 \;<\; 16^3 \qquad\qquad (18)
 ```
 
 *Proof.* If some message digit of *m*′ is smaller, we are done. Otherwise every message digit of *m*′ is at least as large as that of *m*, and since the messages differ, at least one is larger. Then Equation (18) makes the checksum of *m*′ smaller than that of *m*. Two different 3-digit numbers first differ at a digit where the smaller one is smaller. The bound in Equation (18) shows that 3 digits always suffice. ∎
@@ -680,7 +680,7 @@ The lemma is why one WOTS+ signature does not let anyone sign a different messag
 *Statement.* Treat the chain step *F* as a random oracle that a quantum adversary may query in superposition. Suppose an adversary sees at most one signature per leaf and outputs a valid signature on a new message for some leaf. Then it must either invert *F* at a point it was never shown (Lemma 7.0), or find a *second preimage* of a leaf or Merkle node that the honest CEO generated. Both are generic searches over a 256-bit output, so the cost is the one in Equation (19). Shor's algorithm gives no speedup, because the scheme has no algebraic group structure to exploit.
 
 ```math
-\text{quantum queries to forge} \;=\; \Omega\big(2^{128}\big) \tag{19}
+\text{quantum queries to forge} \;=\; \Omega\big(2^{128}\big) \qquad\qquad (19)
 ```
 
 *Proof sketch.* This is the standard WOTS+ reduction (Hülsing 2013) for a tweakable hash. The tweak in Equation (13) makes every chain position a separate oracle instance, which removes multi-target speedups across leaves and agents. A forgery on a new message under a leaf already used needs, by Lemma 7.0, a chain where the forger's digit is lower than the signed one, which means inverting *F* at a point that was never given. A forgery on an unused leaf needs a full inversion, or a second preimage of a node in the tree. The tree is built by the honest CEO from photon-derived secrets, so the adversary never chooses what is hashed and cannot use collision search (where the BHT algorithm would give 2^(256/3)). Every case reduces to a generic preimage search, which Grover's lower bound puts at Equation (19). ∎
@@ -708,21 +708,21 @@ An honest worker never signs two different messages with one leaf. The desk mark
 *Statement.* Let *B* be the vault's USDC balance. Assume the committed targets are the deployed hook (immutable code) and USDC is a standard ERC-20. Then for any sequence of transactions by parties without the owner key, *B* never decreases, and the per-agent books always add up to it, as in Equation (20).
 
 ```math
-\sum_i \mathit{agentUsdcBalance}[i] \;=\; B \tag{20}
+\sum_i \mathit{agentUsdcBalance}[i] \;=\; B \qquad\qquad (20)
 ```
 
 *Proof.* Only two functions move USDC out of the vault: *executeWithWots* and *guillotine*. The *deposit* function only moves USDC in, and *guillotine* can be called only by the owner. *executeWithWots* is non-reentrant. It records the balance before the call, approves the committed target for *spend*, calls it, revokes the approval, and computes the amount returned by Equation (21). It then requires Equation (22), or the whole transaction reverts. Together the two give Equation (23), so the balance can only grow.
 
 ```math
-\mathit{returned} \;=\; \mathit{after} - \mathit{before} + \mathit{spend} \tag{21}
+\mathit{returned} \;=\; \mathit{after} - \mathit{before} + \mathit{spend} \qquad\qquad (21)
 ```
 
 ```math
-\mathit{returned} \;\ge\; \mathit{spend} + \mathit{minProfit} \tag{22}
+\mathit{returned} \;\ge\; \mathit{spend} + \mathit{minProfit} \qquad\qquad (22)
 ```
 
 ```math
-\mathit{after} - \mathit{before} \;\ge\; \mathit{minProfit} \;\ge\; 0 \tag{23}
+\mathit{after} - \mathit{before} \;\ge\; \mathit{minProfit} \;\ge\; 0 \qquad\qquad (23)
 ```
 
 Equation (20) holds by induction. *deposit* adds the same amount to both sides. *executeWithWots* subtracts *spend* and adds *returned* on both sides. *guillotine* zeroes the agent's entry and transfers exactly that amount out. ∎
@@ -775,19 +775,19 @@ sequenceDiagram
 Four books are tracked: ETH/USDC on Uniswap v4, WBTC/USDC, HBAR/USDC on HTS, and a toxic-flow regime. From each book's imbalance ιᵢ, and the lead-lag couplings κᵢⱼ (between 0 and 2.5) with phases θᵢⱼ, the engine builds the Hermitian matrix of Equation (24). With a liquidity temperature *b* > 0, the market state ρ, its von Neumann entropy S(ρ) and the Shannon entropy of its diagonal follow from Equations (25) to (27).
 
 ```math
-H_{ii} = -\ln\big(|\iota_i| + 0.01\big), \qquad H_{ij} = \kappa_{ij}\,e^{\mathrm{i}\theta_{ij}}, \qquad H_{ji} = \overline{H_{ij}} \quad (i < j) \tag{24}
+H_{ii} = -\ln\big(|\iota_i| + 0.01\big), \qquad H_{ij} = \kappa_{ij}\,e^{\mathrm{i}\theta_{ij}}, \qquad H_{ji} = \overline{H_{ij}} \quad (i < j) \qquad\qquad (24)
 ```
 
 ```math
-\rho \;=\; \frac{e^{H/b}}{\operatorname{Tr} e^{H/b}} \tag{25}
+\rho \;=\; \frac{e^{H/b}}{\operatorname{Tr} e^{H/b}} \qquad\qquad (25)
 ```
 
 ```math
-S(\rho) \;=\; -\operatorname{Tr}\big(\rho\ln\rho\big) \tag{26}
+S(\rho) \;=\; -\operatorname{Tr}\big(\rho\ln\rho\big) \qquad\qquad (26)
 ```
 
 ```math
-H_{\mathrm{Sh}}(\rho) \;=\; -\sum_{i=1}^{4} \rho_{ii}\ln\rho_{ii} \tag{27}
+H_{\mathrm{Sh}}(\rho) \;=\; -\sum_{i=1}^{4} \rho_{ii}\ln\rho_{ii} \qquad\qquad (27)
 ```
 
 The implementation diagonalizes *H* and shifts the spectrum by its extreme eigenvalue before exponentiating, so the exponential never overflows. The result is made exactly Hermitian again to remove rounding residue.
@@ -797,19 +797,19 @@ The implementation diagonalizes *H* and shifts the spectrum by its extreme eigen
 *Statement.* ρ is Hermitian, positive definite and has trace 1, and its entropy lies in the range of Equation (28).
 
 ```math
-0 \;<\; S(\rho) \;\le\; \ln 4 \tag{28}
+0 \;<\; S(\rho) \;\le\; \ln 4 \qquad\qquad (28)
 ```
 
 *Proof.* Writing *H* = *U*Λ*U*†, ρ has the same eigenvectors and the eigenvalues of Equation (29). These are all positive and add to 1, so ρ is Hermitian, positive definite and has trace 1.
 
 ```math
-p_k \;=\; \frac{e^{\lambda_k/b}}{\sum_{l} e^{\lambda_l/b}} \;>\; 0, \qquad \sum_k p_k = 1 \tag{29}
+p_k \;=\; \frac{e^{\lambda_k/b}}{\sum_{l} e^{\lambda_l/b}} \;>\; 0, \qquad \sum_k p_k = 1 \qquad\qquad (29)
 ```
 
 S(ρ) is then the Shannon entropy of a distribution on 4 points with full support, so it is positive. Jensen's inequality for the concave logarithm gives the upper bound in Equation (30). ∎
 
 ```math
-S(\rho) \;=\; \sum_k p_k \ln\frac{1}{p_k} \;\le\; \ln \sum_k p_k \cdot \frac{1}{p_k} \;=\; \ln 4 \tag{30}
+S(\rho) \;=\; \sum_k p_k \ln\frac{1}{p_k} \;\le\; \ln \sum_k p_k \cdot \frac{1}{p_k} \;=\; \ln 4 \qquad\qquad (30)
 ```
 
 ### 8.2 The coherence gap: why entropy sees herding before prices do
@@ -821,27 +821,27 @@ Let Δ(ρ) be the **dephased** state: ρ with its off-diagonal entries set to ze
 *Statement.* The von Neumann entropy splits as in Equation (31), where *D* is the quantum relative entropy of Equation (32). The gap *D* is never negative, and it is zero exactly when ρ equals Δ(ρ), that is, when there is no off-diagonal coherence.
 
 ```math
-S(\rho) \;=\; H_{\mathrm{Sh}}(\rho) \;-\; D\big(\rho\,\Vert\,\Delta(\rho)\big) \tag{31}
+S(\rho) \;=\; H_{\mathrm{Sh}}(\rho) \;-\; D\big(\rho\,\Vert\,\Delta(\rho)\big) \qquad\qquad (31)
 ```
 
 ```math
-D(\rho\,\Vert\,\sigma) \;=\; \operatorname{Tr}\,\rho\,\big(\ln\rho - \ln\sigma\big) \;\ge\; 0 \tag{32}
+D(\rho\,\Vert\,\sigma) \;=\; \operatorname{Tr}\,\rho\,\big(\ln\rho - \ln\sigma\big) \;\ge\; 0 \qquad\qquad (32)
 ```
 
 *Proof (identity).* The logarithm of a diagonal matrix is diagonal, so the cross term reduces to Equation (33). Substituting it into Equation (32) with σ = Δ(ρ) gives Equation (31).
 
 ```math
-\operatorname{Tr}\big(\rho\,\ln\Delta(\rho)\big) \;=\; \sum_i \rho_{ii}\ln\rho_{ii} \;=\; -H_{\mathrm{Sh}}(\rho) \tag{33}
+\operatorname{Tr}\big(\rho\,\ln\Delta(\rho)\big) \;=\; \sum_i \rho_{ii}\ln\rho_{ii} \;=\; -H_{\mathrm{Sh}}(\rho) \qquad\qquad (33)
 ```
 
 *Proof (Klein's inequality).* Write ρ with eigenvalues *r*ᵢ and eigenvectors *a*ᵢ, and σ with eigenvalues *s*ⱼ and eigenvectors *b*ⱼ. Here σ = Δ(ρ) has full rank, because each diagonal entry of ρ is positive by Proposition 8.1. The squared overlaps *P*ᵢⱼ = |⟨*a*ᵢ|*b*ⱼ⟩|² form a doubly stochastic matrix. The elementary inequality of Equation (34), which is ln *x* ≤ *x* − 1 at *x* = *s*/*r*, then gives Equation (35).
 
 ```math
-r\ln\frac{r}{s} \;\ge\; r - s, \quad \text{with equality iff } r = s \tag{34}
+r\ln\frac{r}{s} \;\ge\; r - s, \quad \text{with equality iff } r = s \qquad\qquad (34)
 ```
 
 ```math
-D(\rho\,\Vert\,\sigma) \;=\; \sum_{i,j} P_{ij}\, r_i\ln\frac{r_i}{s_j} \;\ge\; \sum_{i,j} P_{ij}\,(r_i - s_j) \;=\; 1 - 1 \;=\; 0 \tag{35}
+D(\rho\,\Vert\,\sigma) \;=\; \sum_{i,j} P_{ij}\, r_i\ln\frac{r_i}{s_j} \;\ge\; \sum_{i,j} P_{ij}\,(r_i - s_j) \;=\; 1 - 1 \;=\; 0 \qquad\qquad (35)
 ```
 
 Terms with *r*ᵢ = 0 contribute 0 on the left and −*s*ⱼ on the right, which is strict whenever *P*ᵢⱼ > 0. So equality in Equation (35) forces *r*ᵢ = *s*ⱼ wherever *P*ᵢⱼ > 0. Then ρ maps each *b*ⱼ to *s*ⱼ times itself, so ρ and σ share eigenvectors and eigenvalues, and ρ = σ. ∎
@@ -851,7 +851,7 @@ Terms with *r*ᵢ = 0 contribute 0 on the left and −*s*ⱼ on the right, which
 *Statement.* No function of the diagonal (prices, volumes, marginal flow) can tell apart states that S separates. In particular, the fully mixed state and a pure "herd" state have the same diagonal and the same Shannon entropy, but opposite von Neumann entropies, as Equation (36) shows.
 
 ```math
-\Delta\!\left(\tfrac{\mathbb{I}}{4}\right) \;=\; \Delta\!\left(|\psi\rangle\langle\psi|\right), \qquad S\!\left(\tfrac{\mathbb{I}}{4}\right) = \ln 4, \qquad S\!\left(|\psi\rangle\langle\psi|\right) = 0, \qquad |\psi\rangle = \tfrac12(1,1,1,1)^{\top} \tag{36}
+\Delta\!\left(\tfrac{\mathbb{I}}{4}\right) \;=\; \Delta\!\left(|\psi\rangle\langle\psi|\right), \qquad S\!\left(\tfrac{\mathbb{I}}{4}\right) = \ln 4, \qquad S\!\left(|\psi\rangle\langle\psi|\right) = 0, \qquad |\psi\rangle = \tfrac12(1,1,1,1)^{\top} \qquad\qquad (36)
 ```
 
 *Proof.* Every entry of |ψ⟩⟨ψ| equals ¼, so its diagonal is uniform, like that of 𝕀/4. As a rank-one projector its eigenvalues are 1, 0, 0 and 0, so its entropy is 0. ∎
@@ -867,7 +867,7 @@ This is the formal content of "pre-crash detection". When agents synchronize, ph
 For a projector *P*, the Lüders update of Equation (37) is the state after a measurement returns the outcome *P*.
 
 ```math
-\mathcal{L}_P(\rho) \;=\; \frac{P\rho P}{\operatorname{Tr}(P\rho P)} \tag{37}
+\mathcal{L}_P(\rho) \;=\; \frac{P\rho P}{\operatorname{Tr}(P\rho P)} \qquad\qquad (37)
 ```
 
 #### Proposition 8.4: Order dependence
@@ -875,13 +875,13 @@ For a projector *P*, the Lüders update of Equation (37) is the state after a me
 *Statement.* If two projectors *P* and *Q* do not commute, the order in which they are measured matters in general, as in Equation (38).
 
 ```math
-\mathcal{L}_Q\big(\mathcal{L}_P(\rho)\big) \;\neq\; \mathcal{L}_P\big(\mathcal{L}_Q(\rho)\big) \tag{38}
+\mathcal{L}_Q\big(\mathcal{L}_P(\rho)\big) \;\neq\; \mathcal{L}_P\big(\mathcal{L}_Q(\rho)\big) \qquad\qquad (38)
 ```
 
 *Proof.* Embed a qubit in the first two levels. Take *P* = |0⟩⟨0|, *Q* = |+⟩⟨+| with |+⟩ = (|0⟩ + |1⟩)/√2, and ρ = ½(|0⟩⟨0| + |1⟩⟨1|). The two orders give the different states of Equation (39). ∎
 
 ```math
-\mathcal{L}_Q\big(\mathcal{L}_P(\rho)\big) = |+\rangle\langle +|, \qquad \mathcal{L}_P\big(\mathcal{L}_Q(\rho)\big) = |0\rangle\langle 0| \tag{39}
+\mathcal{L}_Q\big(\mathcal{L}_P(\rho)\big) = |+\rangle\langle +|, \qquad \mathcal{L}_P\big(\mathcal{L}_Q(\rho)\big) = |0\rangle\langle 0| \qquad\qquad (39)
 ```
 
 The model therefore captures reflexivity: the order in which agents observe and act on flow changes the state the next agent sees, which a scalar AMM state cannot express.
@@ -891,7 +891,7 @@ The model therefore captures reflexivity: the order in which agents observe and 
 A paid entropy-collapse or signal query is a Lüders update with a basis projector Πₖ = |*k*⟩⟨*k*|. The buyer pays for *information*, measured as the entropy change of Equation (40).
 
 ```math
-\Delta S \;=\; \big|\,S(\rho) - S\big(\mathcal{L}_{\Pi_k}(\rho)\big)\big| \tag{40}
+\Delta S \;=\; \big|\,S(\rho) - S\big(\mathcal{L}_{\Pi_k}(\rho)\big)\big| \qquad\qquad (40)
 ```
 
 #### Theorem 8.5: Idempotence: repeated queries reveal nothing
@@ -899,13 +899,13 @@ A paid entropy-collapse or signal query is a Lüders update with a basis project
 *Statement.* For any projector *P* (meaning *P*² = *P* = *P*†) with nonzero outcome probability, measuring twice gives the same state as measuring once, as Equation (41) states. So the second identical query has ΔS = 0.
 
 ```math
-\mathcal{L}_P\big(\mathcal{L}_P(\rho)\big) \;=\; \mathcal{L}_P(\rho) \tag{41}
+\mathcal{L}_P\big(\mathcal{L}_P(\rho)\big) \;=\; \mathcal{L}_P(\rho) \qquad\qquad (41)
 ```
 
 *Proof.* Let ρ′ be the updated state and *p* the outcome probability. Because *P*² = *P*, Equation (42) holds. ρ′ already has trace 1, so the normalization in Equation (37) leaves it unchanged. ∎
 
 ```math
-P\rho' P \;=\; \frac{P^2\rho P^2}{p} \;=\; \frac{P\rho P}{p} \;=\; \rho' \tag{42}
+P\rho' P \;=\; \frac{P^2\rho P^2}{p} \;=\; \frac{P\rho P}{p} \;=\; \rho' \qquad\qquad (42)
 ```
 
 #### Corollary 8.6: Automatic refund of stale queries
@@ -925,13 +925,13 @@ A seller who resells the same collapsed answer is caught by arithmetic, not by p
 A matrix product state with bond dimension 4 scores toxicity from two feature sites. The market site is φ₁ = (1, swap size, pool imbalance) and the quantum site is φ₂ = (1, S/ln 4, D/ln 4). With a 3 × 4 matrix *A* and a 4 × 3 matrix *B* (24 parameters in total), the score is Equation (43), where σ is the logistic function.
 
 ```math
-y \;=\; \phi_1^{\top} A\, B\, \phi_2, \qquad \mathrm{toxicity} \;=\; \operatorname{round}\big(100\,\sigma(y)\big) \in \{0, \dots, 100\} \tag{43}
+y \;=\; \phi_1^{\top} A\, B\, \phi_2, \qquad \mathrm{toxicity} \;=\; \operatorname{round}\big(100\,\sigma(y)\big) \in \{0, \dots, 100\} \qquad\qquad (43)
 ```
 
 A toxicity of 75 or more means HALT_AND_REBATE_95 (bid aggression at most 0.15). A toxicity of 45 or more means HEDGE_ONLY (at most 0.5). Anything lower means ALLOW_AGGRESSIVE. The commitment of Equation (44) binds the exact policy and inputs. The qpuSigner records it in the ERC-8004 *ValidationRegistry*, and swaps reference it from their *hookData*.
 
 ```math
-\mathit{mpsCommitmentHash} \;=\; \mathrm{keccak}\big(\mathrm{abi.encode}(\mathtt{int256[24]}\ \theta,\ \mathtt{uint256[4]}\ \mathit{featuresWad},\ \mathtt{uint256}\ \mathit{toxicity})\big) \tag{44}
+\mathit{mpsCommitmentHash} \;=\; \mathrm{keccak}\big(\mathrm{abi.encode}(\mathtt{int256[24]}\ \theta,\ \mathtt{uint256[4]}\ \mathit{featuresWad},\ \mathtt{uint256}\ \mathit{toxicity})\big) \qquad\qquad (44)
 ```
 
 #### Proposition 8.7: MPS commitment binding
@@ -949,7 +949,7 @@ A toxicity of 75 or more means HALT_AND_REBATE_95 (bid aggression at most 0.15).
 Every value that reaches Solidity is a wad integer (10¹⁸ = 1). The entropy is first rounded to 10⁻¹², so that native and wasm math libraries cannot disagree in the last bit. It is then clamped to the constant of Equation (45). Everything downstream is integer arithmetic with an explicit truncation order.
 
 ```math
-\Lambda \;=\; \big\lfloor \ln 4 \cdot 10^{18} \big\rfloor \;=\; 1\,386\,294\,361\,119\,890\,618 \tag{45}
+\Lambda \;=\; \big\lfloor \ln 4 \cdot 10^{18} \big\rfloor \;=\; 1\,386\,294\,361\,119\,890\,618 \qquad\qquad (45)
 ```
 
 ---
@@ -990,19 +990,19 @@ sequenceDiagram
 Let *w* be the attested entropy in wad, and Λ the constant of Equation (45). The hook first computes the collapse ratio *c* of Equation (46), which is 0 for a fully mixed market and 10¹⁸ for a fully collapsed one. It then derives the swap fee *f* in pips, the LP rebate *r* in basis points, and the half fee paid by verified Prime agents, by Equations (47) to (49). Figure 13 plots *f* and *r* against the collapse ratio.
 
 ```math
-c \;=\; 10^{18} - \Big\lfloor \frac{\min(w, \Lambda)\cdot 10^{18}}{\Lambda} \Big\rfloor \tag{46}
+c \;=\; 10^{18} - \Big\lfloor \frac{\min(w, \Lambda)\cdot 10^{18}}{\Lambda} \Big\rfloor \qquad\qquad (46)
 ```
 
 ```math
-f \;=\; 500 + \Big\lfloor \frac{9500\, c}{10^{18}} \Big\rfloor \ \text{pips} \tag{47}
+f \;=\; 500 + \Big\lfloor \frac{9500\, c}{10^{18}} \Big\rfloor \ \text{pips} \qquad\qquad (47)
 ```
 
 ```math
-r \;=\; 8000 + \Big\lfloor \frac{1500\, c}{10^{18}} \Big\rfloor \ \text{bps} \tag{48}
+r \;=\; 8000 + \Big\lfloor \frac{1500\, c}{10^{18}} \Big\rfloor \ \text{bps} \qquad\qquad (48)
 ```
 
 ```math
-f_{\text{prime}} \;=\; \lfloor f / 2 \rfloor \tag{49}
+f_{\text{prime}} \;=\; \lfloor f / 2 \rfloor \qquad\qquad (49)
 ```
 
 ```mermaid
@@ -1025,11 +1025,11 @@ xychart-beta
 3. the fee and the rebate never decrease as entropy falls.
 
 ```math
-0 \le c \le 10^{18}, \qquad 500 \le f \le 10\,000, \qquad 8000 \le r \le 9500 \tag{50}
+0 \le c \le 10^{18}, \qquad 500 \le f \le 10\,000, \qquad 8000 \le r \le 9500 \qquad\qquad (50)
 ```
 
 ```math
-w \ge \Lambda \;\Rightarrow\; (f, r) = (500,\ 8000), \qquad w = 0 \;\Rightarrow\; (f, r) = (10\,000,\ 9500) \tag{51}
+w \ge \Lambda \;\Rightarrow\; (f, r) = (500,\ 8000), \qquad w = 0 \;\Rightarrow\; (f, r) = (10\,000,\ 9500) \qquad\qquad (51)
 ```
 
 *Proof.* (1) Clamping *w* at Λ keeps the floored term of Equation (46) between 0 and 10¹⁸, so *c* is too. The floored terms of Equations (47) and (48) then lie between 0 and 9500, and between 0 and 1500. (2) *w* ≥ Λ makes the floored term exactly 10¹⁸, so *c* = 0. *w* = 0 makes it 0, so *c* = 10¹⁸. (3) As *w* grows, the clamped value and its floored ratio can only grow, so *c* can only shrink. *f* and *r* are non-decreasing in *c*, so they never increase with *w*. ∎
@@ -1052,11 +1052,11 @@ Rust (*hook_fees*) and Solidity (*dynamicFeePips*, *computeRebateBps*) do the sa
 *Statement.* On a dynamic-fee pool, the impermanent-loss reserve takes the share of each swap fee given by Equation (52): 5% of the surge above the base fee, never of the base fee itself. It takes nothing on static-fee pools, where the fee override does not apply. Conservation holds, as Equation (53) states. A top-up is paid only to positions last changed *before* the current attestation epoch, so adding and removing liquidity in one transaction claims nothing.
 
 ```math
-f_{\mathrm{IL}} \;=\; \Big\lfloor \frac{(f - 500)\cdot 500}{10^4} \Big\rfloor \;\le\; 0.05\,(f - 500) \ \text{pips} \tag{52}
+f_{\mathrm{IL}} \;=\; \Big\lfloor \frac{(f - 500)\cdot 500}{10^4} \Big\rfloor \;\le\; 0.05\,(f - 500) \ \text{pips} \qquad\qquad (52)
 ```
 
 ```math
-\text{accrued} \;=\; \text{paid out} \;+\; \text{balance} \tag{53}
+\text{accrued} \;=\; \text{paid out} \;+\; \text{balance} \qquad\qquad (53)
 ```
 
 *Proof.* Equation (52) is the code's surge computation. Every accrual and every payout updates the stored reserve by the same amount it moves, which gives Equation (53). The epoch stamp written in *beforeAddLiquidity* is compared in *afterRemoveLiquidity*. ∎
@@ -1072,33 +1072,33 @@ f_{\mathrm{IL}} \;=\; \Big\lfloor \frac{(f - 500)\cdot 500}{10^4} \Big\rfloor \;
 *Statement.* A constant-product pool holds reserves *x* and *y*, so its price *p* = *y*/*x* is below an outside price *P*, and gas costs *G* ≥ 0. Buying Δ*x* units of *x* costs the amount in Equation (54) and earns the profit in Equation (55). The unique best trade and its profit are given by Equation (56).
 
 ```math
-\Delta y(\Delta x) \;=\; \frac{xy}{x - \Delta x} - y \tag{54}
+\Delta y(\Delta x) \;=\; \frac{xy}{x - \Delta x} - y \qquad\qquad (54)
 ```
 
 ```math
-\Pi(\Delta x) \;=\; P\,\Delta x - \Delta y(\Delta x) - G \tag{55}
+\Pi(\Delta x) \;=\; P\,\Delta x - \Delta y(\Delta x) - G \qquad\qquad (55)
 ```
 
 ```math
-\Delta x^{*} = x - \sqrt{xy/P}, \qquad \Delta y^{*} = \sqrt{xyP} - y, \qquad \Pi^{*} = \big(\sqrt{xP} - \sqrt{y}\big)^2 - G \tag{56}
+\Delta x^{*} = x - \sqrt{xy/P}, \qquad \Delta y^{*} = \sqrt{xyP} - y, \qquad \Pi^{*} = \big(\sqrt{xP} - \sqrt{y}\big)^2 - G \qquad\qquad (56)
 ```
 
 Inside one Uniswap v4 tick range with liquidity *L*, the virtual reserves are *x* = *L*/√*p* and *y* = *L*√*p*. Writing *d* for the gap between the square roots of the two prices, Equation (56) becomes Equation (57).
 
 ```math
-\Delta y^{*} = L\,d, \qquad \Delta x^{*} = \frac{L\,d}{\sqrt{p}\,\sqrt{P}}, \qquad \Pi_{\text{gross}} = \frac{L\,d^2}{\sqrt{p}}, \qquad d = \big|\sqrt{P} - \sqrt{p}\big| \tag{57}
+\Delta y^{*} = L\,d, \qquad \Delta x^{*} = \frac{L\,d}{\sqrt{p}\,\sqrt{P}}, \qquad \Pi_{\text{gross}} = \frac{L\,d^2}{\sqrt{p}}, \qquad d = \big|\sqrt{P} - \sqrt{p}\big| \qquad\qquad (57)
 ```
 
 *Proof.* Differentiating Equation (55) gives Equation (58). The second derivative is negative on the whole range, so the profit has exactly one peak, where the first derivative is zero.
 
 ```math
-\Pi'(\Delta x) \;=\; P - \frac{xy}{(x - \Delta x)^2}, \qquad \Pi''(\Delta x) \;=\; -\frac{2xy}{(x - \Delta x)^3} \;<\; 0 \tag{58}
+\Pi'(\Delta x) \;=\; P - \frac{xy}{(x - \Delta x)^2}, \qquad \Pi''(\Delta x) \;=\; -\frac{2xy}{(x - \Delta x)^3} \;<\; 0 \qquad\qquad (58)
 ```
 
 Setting the first derivative to zero gives (*x* − Δ*x*\*)² = *xy*/*P*, which is the first part of Equation (56). Substituting it into Equation (54) gives Δ*y*\*, and into Equation (55) gives Equation (59).
 
 ```math
-\Pi^{*} + G \;=\; Px - \sqrt{xyP} - \sqrt{xyP} + y \;=\; \big(\sqrt{xP} - \sqrt{y}\big)^2 \tag{59}
+\Pi^{*} + G \;=\; Px - \sqrt{xyP} - \sqrt{xyP} + y \;=\; \big(\sqrt{xP} - \sqrt{y}\big)^2 \qquad\qquad (59)
 ```
 
 Substituting *x* = *L*/√*p* and *y* = *L*√*p* into Equation (56) gives Equation (57) term by term. The case *p* > *P* is symmetric, with the swap direction reversed. ∎
@@ -1115,11 +1115,11 @@ The implementation (*backrun_plan* in Rust, *backrunPlan* in Solidity) evaluates
 4. the vault ends with at least *spend* + *minProfit*, or the transaction reverts (Theorem 7.4).
 
 ```math
-\text{LPs} \;=\; \Big\lfloor \frac{\pi\, r}{10^4} \Big\rfloor \;\ge\; \lfloor 0.8\,\pi \rfloor \tag{60}
+\text{LPs} \;=\; \Big\lfloor \frac{\pi\, r}{10^4} \Big\rfloor \;\ge\; \lfloor 0.8\,\pi \rfloor \qquad\qquad (60)
 ```
 
 ```math
-\text{agent} \;=\; \pi - \Big\lfloor \frac{\pi\, r}{10^4} \Big\rfloor \;\ge\; \pi - 0.95\,\pi \;>\; 0, \quad\text{so}\quad \text{agent} \;\ge\; \lceil 0.05\,\pi \rceil \;\ge\; 1 \tag{61}
+\text{agent} \;=\; \pi - \Big\lfloor \frac{\pi\, r}{10^4} \Big\rfloor \;\ge\; \pi - 0.95\,\pi \;>\; 0, \quad\text{so}\quad \text{agent} \;\ge\; \lceil 0.05\,\pi \rceil \;\ge\; 1 \qquad\qquad (61)
 ```
 
 *Proof.* (1) is the explicit check in *unlockCallback*. The EVM reverts every state change, including the leaf burn in the vault. (2) follows from *r* ≥ 8000. (3) follows from *r* ≤ 9500: the agent's share is an integer greater than 0.05π, so it is at least ⌈0.05π⌉, which is at least 1 because π ≥ 1. (4) is the vault's *InsufficientReturn* check. ∎
@@ -1177,7 +1177,7 @@ sequenceDiagram
 Stage 1 is the AI proposal. A deterministic System-1 rule model on the MPS bands decides most ticks, and escalates to a paid System-2 LLM only when its confidence is below 0.65 and the ROI gate allows it. Stage 1 **never touches keys**. Stage 2 is a deterministic policy firewall. It admits a *TradeProposal* only if the ROI gate of Equation (62) holds, the bid fits the committed MPS band, the agent's ENS status is ACTIVE, and the spend fits the leaf cap. Here *p*_win is the calibrated chance of success, E[ΔΠ] the expected profit, and the costs are the LLM, risk-query and gas costs. A proposal that fails is logged as HALLUCINATION_BLOCKED and never signed.
 
 ```math
-p_{\text{win}}\cdot\mathbb{E}[\Delta\Pi] \;>\; 1.5\,\big(c_{\text{llm}} + c_{\text{qpu}} + c_{\text{gas}}\big) \tag{62}
+p_{\text{win}}\cdot\mathbb{E}[\Delta\Pi] \;>\; 1.5\,\big(c_{\text{llm}} + c_{\text{qpu}} + c_{\text{gas}}\big) \qquad\qquad (62)
 ```
 
 #### Proposition 10.1: Hallucination containment
@@ -1191,7 +1191,7 @@ p_{\text{win}}\cdot\mathbb{E}[\Delta\Pi] \;>\; 1.5\,\big(c_{\text{llm}} + c_{\te
 The bureau scores five factors, each between 0 and 1: profit *P*, utilization *U*, age *A*, MPS adherence *M* and risk *R*. The score is Equation (63), and Table 7 maps scores to tiers.
 
 ```math
-\text{score} \;=\; \operatorname{clamp}\!\Big(\operatorname{round}\big(300 + 550\,(0.35P + 0.30U + 0.15A + 0.10M + 0.10R)\big),\ 300,\ 850\Big) \tag{63}
+\text{score} \;=\; \operatorname{clamp}\!\Big(\operatorname{round}\big(300 + 550\,(0.35P + 0.30U + 0.15A + 0.10M + 0.10R)\big),\ 300,\ 850\Big) \qquad\qquad (63)
 ```
 
 <p align="center"><em><b>Table 7.</b> Credit tiers, revolving lines, APRs and privileges.</em></p>
@@ -1215,11 +1215,11 @@ The bureau scores five factors, each between 0 and 1: profit *P*, utilization *U
 5. Without a passed 500 ms proof-of-competence challenge, the published score stops one point below any Prime tier (AA or AAA) the agent does not already hold.
 
 ```math
-\text{score}_{\text{MPS violation}} \;\le\; 720 - 1 \;=\; 719 \tag{64}
+\text{score}_{\text{MPS violation}} \;\le\; 720 - 1 \;=\; 719 \qquad\qquad (64)
 ```
 
 ```math
-\text{default:}\ \ \min(120,\ \text{score} - 300), \qquad \text{stale signal:}\ \ \min(25,\ \text{score} - 300) \tag{65}
+\text{default:}\ \ \min(120,\ \text{score} - 300), \qquad \text{stale signal:}\ \ \min(25,\ \text{score} - 300) \qquad\qquad (65)
 ```
 
 *Proof.* (1) The weights in Equation (63) are non-negative and add to 1, so the weighted sum lies between 0 and 1 and the score between 300 and 850 even before the clamp. Zod parsing rejects factors out of range. (2) Each weight is non-negative, and rounding and clamping preserve order. (3) The cap is one below the next tier's minimum. (4) Both penalties stop at the 300 floor. (5) *gateUpgrade* caps the new score one below the lowest locked Prime minimum when the challenge has not been passed. ∎
@@ -1229,7 +1229,7 @@ The bureau scores five factors, each between 0 and 1: profit *P*, utilization *U
 Sibling loans charge simple interest by Equation (66) and are repaid by a Hedera scheduled transaction at maturity. If the mirror node still shows the schedule unexecuted 120 s after it expires, the loan has defaulted.
 
 ```math
-\text{interest} \;=\; \Big\lfloor \frac{\text{outstanding}\cdot\text{aprBps}\cdot t}{10^4 \cdot 31\,536\,000} \Big\rfloor \tag{66}
+\text{interest} \;=\; \Big\lfloor \frac{\text{outstanding}\cdot\text{aprBps}\cdot t}{10^4 \cdot 31\,536\,000} \Big\rfloor \qquad\qquad (66)
 ```
 
 #### Theorem 10.3: Bounded contagion
@@ -1237,11 +1237,11 @@ Sibling loans charge simple interest by Equation (66) and are repaid by a Hedera
 *Statement.* When a borrower defaults owing an amount to a lender, the lender's exposure share σ is given by Equation (67), with σ = 1 if the lender's line is zero. The lender's score falls by the dip in Equation (68) (never below 300), and its spreads tighten by the amount in the same equation. Both grow with exposure and are capped.
 
 ```math
-\sigma \;=\; \min\!\Big(1,\ \frac{\text{owed}}{\text{lender's line}}\Big) \tag{67}
+\sigma \;=\; \min\!\Big(1,\ \frac{\text{owed}}{\text{lender's line}}\Big) \qquad\qquad (67)
 ```
 
 ```math
-\text{score dip} \;=\; \operatorname{round}(60\,\sigma) \;\le\; 60 \ \text{points}, \qquad \text{spread tightening} \;=\; \operatorname{round}(500\,\sigma) \;\le\; 500 \ \text{bps} \tag{68}
+\text{score dip} \;=\; \operatorname{round}(60\,\sigma) \;\le\; 60 \ \text{points}, \qquad \text{spread tightening} \;=\; \operatorname{round}(500\,\sigma) \;\le\; 500 \ \text{bps} \qquad\qquad (68)
 ```
 
 *Proof.* Immediate from *contagion()*, because σ lies between 0 and 1. ∎
@@ -1272,7 +1272,7 @@ stateDiagram-v2
 Fitness is computed over the last 10 epochs by Equation (69). Here μ and σ are the mean and standard deviation of per-epoch returns as shares of the seed *W*₀, and DD is the worst drawdown in the window. The 0.01 floor stops a single x402 fee from looking like risk. Fitness is undefined until a full window exists, which acts as probation. The guillotine fires on tier D, on drawdown above 15% of seed, or on fitness below −0.25, checked in that order.
 
 ```math
-F \;=\; \frac{\mu}{\sigma + 0.01} \;-\; 0.5\,\mathrm{DD} \tag{69}
+F \;=\; \frac{\mu}{\sigma + 0.01} \;-\; 0.5\,\mathrm{DD} \qquad\qquad (69)
 ```
 
 #### Proposition 10.4: Mitosis is self-funded and bounded
@@ -1280,7 +1280,7 @@ F \;=\; \frac{\mu}{\sigma + 0.01} \;-\; 0.5\,\mathrm{DD} \tag{69}
 *Statement.* An agent divides only when Equation (70) holds. The child's seed *W*₀ comes out of the parent's balance, which stays at least *W*₀. The parent earns a 10% royalty on the child's performance payouts. Live workers never exceed 6.
 
 ```math
-\text{tier} = \text{AAA}, \qquad \text{balance} \;\ge\; 2\,W_0, \qquad \text{live workers} \;<\; 6 \tag{70}
+\text{tier} = \text{AAA}, \qquad \text{balance} \;\ge\; 2\,W_0, \qquad \text{live workers} \;<\; 6 \qquad\qquad (70)
 ```
 
 *Proof.* *mitosis()* returns no split unless all three conditions hold. After the split the parent holds at least 2*W*₀ − *W*₀ = *W*₀. Spawning checks the same worker cap. ∎
@@ -1295,15 +1295,15 @@ F \;=\; \frac{\mu}{\sigma + 0.01} \;-\; 0.5\,\mathrm{DD} \tag{69}
 4. *(Drawdown at termination.)* If a worker can spend at most δ in one epoch, its drawdown when the guillotine fires is bounded by Equation (73).
 
 ```math
-\operatorname{round}\big(10^6\, g_{\text{gas}}\big) + \operatorname{round}\big(10^6\, g_{\text{llm}}\big) \;\ge\; 6\,500\,000 \tag{71}
+\operatorname{round}\big(10^6\, g_{\text{gas}}\big) + \operatorname{round}\big(10^6\, g_{\text{llm}}\big) \;\ge\; 6\,500\,000 \qquad\qquad (71)
 ```
 
 ```math
-\text{payouts per worker} \;\le\; 64 \times 0.05 \;=\; 3.20 \ \text{USDC} \tag{72}
+\text{payouts per worker} \;\le\; 64 \times 0.05 \;=\; 3.20 \ \text{USDC} \qquad\qquad (72)
 ```
 
 ```math
-\mathrm{DD}_{\text{at guillotine}} \;\le\; 0.15\,W_0 + \delta \tag{73}
+\mathrm{DD}_{\text{at guillotine}} \;\le\; 0.15\,W_0 + \delta \qquad\qquad (73)
 ```
 
 *Proof.* (1) Equation (71) is *budgetMode*. Comparing whole micro-dollars makes the trip exact at 6.50 USD with no floating-point drift. (2) The clearing desk pays the smaller of the agent's share and the cap per event (*performancePayout*). Events map one-to-one to transaction hash and log index (Theorem 12.1), and the 64-bit leaf bitmap bounds the number of successful executions per vault. (3) Every transfer from the CEO to a worker is either the seed or a payout. (4) Drawdown is checked at every epoch boundary. The first boundary after drawdown passes 15% of seed triggers the guillotine, and between two boundaries the worker spends at most δ. ∎
@@ -1340,7 +1340,7 @@ Each worker is an ERC-8004 identity (an ERC-721 agent id) on Base Sepolia and an
 *Statement.* A guillotined or frozen agent is refused by every peer (lender, gateway) within the time in Equation (74) of the revocation being included on chain, where τ_rpc is one RPC round trip.
 
 ```math
-t_{\text{refused}} \;\le\; 5\ \text{s} \;+\; \tau_{\text{rpc}} \tag{74}
+t_{\text{refused}} \;\le\; 5\ \text{s} \;+\; \tau_{\text{rpc}} \qquad\qquad (74)
 ```
 
 *Proof.* ENSv2 records carry no TTL, so the peer firewall caches *agent-status* and *credit-score* for at most 5 s before reading them again. ∎
@@ -1386,7 +1386,7 @@ sequenceDiagram
 *Statement.* Identify each *MevRebated* log by the key in Equation (75). Through arbitrary crashes, restarts and duplicate deliveries: (1) at most one Hedera transfer ever executes for a key (safety); and (2) if the daemon eventually runs long enough without crashing, a transfer for the key executes (liveness).
 
 ```math
-k \;=\; \big(\mathit{txHash},\ \mathit{logIndex}\big) \tag{75}
+k \;=\; \big(\mathit{txHash},\ \mathit{logIndex}\big) \qquad\qquad (75)
 ```
 
 *Proof.* (1) *submitOnce* saves the Hedera transaction id under the payout key *before* the first submission. A retry resubmits the *same* id, which the network refuses as a duplicate, and then asks the mirror node how it ended. An id is replaced only after it expired without reaching consensus, and such an id can never execute later. Separately, *clearRebate* skips any key already marked cleared. So for each key at most one transaction id can ever reach consensus. (2) The block cursor advances only after every event in its range is handled. A crash replays the range, giving at-least-once delivery, and (1) turns the replay into a no-op for keys already paid. The 200-block window matches the public RPC's *eth_getLogs* limit, so no poll fails by design. ∎
@@ -1504,15 +1504,15 @@ Every commit runs cargo fmt, cargo clippy with warnings as errors, cargo test, f
 The vault's three safety properties are stated for symbolic proof with no bound on the inputs. Equation (76) says only the owner can lower the vault's balance. Equation (77) says each leaf executes at most once. Equation (78) says the guillotine leaves a frozen, fully burned, empty vault.
 
 ```math
-\textbf{(P1)}\quad \forall\,\text{tx}:\ \ \mathit{balance}' \ge \mathit{balance} \ \ \lor\ \ \mathit{sender} = \mathit{owner} \tag{76}
+\textbf{(P1)}\quad \forall\,\text{tx}:\ \ \mathit{balance}' \ge \mathit{balance} \ \ \lor\ \ \mathit{sender} = \mathit{owner} \qquad\qquad (76)
 ```
 
 ```math
-\textbf{(P2)}\quad \forall\, a, j:\ \ \#\{\text{successful executions of leaf } j \text{ of agent } a\} \le 1 \tag{77}
+\textbf{(P2)}\quad \forall\, a, j:\ \ \#\{\text{successful executions of leaf } j \text{ of agent } a\} \le 1 \qquad\qquad (77)
 ```
 
 ```math
-\textbf{(P3)}\quad \mathit{guillotine}(a) \;\Longrightarrow\; \mathit{agentUsdcBalance}[a]' = 0 \ \land\ \mathit{frozen}' \ \land\ \mathit{burnedLeaves}' = 2^{64} - 1 \tag{78}
+\textbf{(P3)}\quad \mathit{guillotine}(a) \;\Longrightarrow\; \mathit{agentUsdcBalance}[a]' = 0 \ \land\ \mathit{frozen}' \ \land\ \mathit{burnedLeaves}' = 2^{64} - 1 \qquad\qquad (78)
 ```
 
 These are exactly Theorems 7.4, 7.3 and Corollary 7.5. Foundry invariant tests already enforce them under random call sequences. Discharging them with Halmos (task R1) upgrades the evidence from "holds on every explored sequence" to "holds on every sequence".
