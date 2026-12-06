@@ -182,6 +182,7 @@ M0 shared ─▶ M1 quantum-core ─▶ M2 contracts ─▶ M3 hedera + metaboli
 | M5.29 | Watch Command reinitializes the shared testnet firm after a CEO wallet signature. A new database and HCS topic replace the active run, the prior run is retained, and connected consoles return to Photon Genesis. *Verified locally; hosted rollout pending.* | Web2+3 | M5.24 | 🟨 |
 | M5.30 | Local QA for the launcher, landing page, and Watch Command. The launcher survives browser auto-open failure, Copy gives feedback, the graph follows the current ledger topic, and the console supports pointer sorting and narrow screens. *Verified with the local Testnet daemon and browser WASM sandbox.* | Web2 | M5.29 | ✅ |
 | M5.31 | Watch Command's Clone attack button runs a repeatable simulation with its own worker, a vault freeze, and a replacement. *Verified from an empty roster in both daemon and sandbox mode.* | Web2 | M5.30 | ✅ |
+| M5.32 | Shared Testnet reset modal shows the expected CEO wallet, connected wallet, and current HCS topic. It checks the selected account and topic before signing. Clone attack and Whale shock are available after Photon Genesis. *Verified with the local reset fixture and WASM sandbox.* | Web2 | M5.29, M5.31 | ✅ |
 
 ---
 

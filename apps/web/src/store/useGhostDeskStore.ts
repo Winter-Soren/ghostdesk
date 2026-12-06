@@ -1,6 +1,7 @@
 // The terminal's single source of truth: the WsEvent projection plus transport and UI selection.
 // Components render only from here; nothing in the UI holds its own list of workers.
 import type { PhotonSeed, TxRef, WsEvent } from "@ghostdesk/shared";
+import type { Address } from "viem";
 import { create } from "zustand";
 import { applyEvent, emptyProjection, type Projection } from "../lib/projection";
 import type { EnsRecords, SpawnSpec } from "../lib/sandbox/engine";
@@ -21,13 +22,18 @@ export interface FleetProgress {
   label: string;
 }
 
+export interface ResetTarget {
+  account: Address;
+  topicId: string;
+}
+
 /** Firm controls: the sandbox engine, or ceo-daemon's control API in live mode. */
 export interface Commands {
   /** The sandbox boots from the browser-extracted seed; the daemon takes the raw frames and extracts its own. */
   genesis(frames: Uint8Array, seed: PhotonSeed, leafExpiry: number, onProgress?: (p: FleetProgress) => void): Promise<SpawnResult[]>;
   spawn(spec: SpawnSpec): Promise<SpawnResult>;
   injectWhale(): Promise<void>;
-  reinitialize?(): Promise<void>;
+  reinitialize?(target: ResetTarget): Promise<void>;
 }
 
 interface GhostDeskState extends Projection {

@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { CloneAttackDemo } from "@/components/modals/CloneAttackDemo";
 import { PhotonGenesisModal } from "@/components/modals/PhotonGenesisModal";
+import { ReinitializeFirmModal } from "@/components/modals/ReinitializeFirmModal";
 import { SpawnAgentModal } from "@/components/modals/SpawnAgentModal";
 import { AgentList, CaseFile, CommandHeader, DirectiveFeed, GradeTag, Panel, PolicyChecklist, PropertyList, ReasoningFeed, StatusTag, Workspace } from "@/components/gd";
 import type { PolicyCheck } from "@/components/gd/PolicyChecklist";
@@ -19,7 +20,7 @@ import { verifyMpsAdherence } from "@/lib/wasmBridge";
 import {
   agentKey, agentLog, behaviour, describe, directives, graph, latestCase, nameOf, policyChecks, radarFactors, records, roleName, standing, summaries, timeline, TIMELINE_MIN,
 } from "@/lib/watch";
-import { useGhostDeskStore } from "@/store/useGhostDeskStore";
+import { useGhostDeskStore, type ResetTarget } from "@/store/useGhostDeskStore";
 
 // Canvas libraries need `window`: load them in the browser only, at a fixed height so nothing jumps.
 const LinkChart = dynamic(() => import("@/components/gd/LinkChart").then((m) => m.LinkChart), { ssr: false });
@@ -39,7 +40,7 @@ const Empty = ({ children }: { children: string }) => <p className="gd-empty">{c
 
 export function WatchCommand() {
   const p = useGhostDeskStore();
-  const [modal, setModal] = useState<"photon" | "spawn" | "clone" | undefined>();
+  const [modal, setModal] = useState<"photon" | "spawn" | "clone" | "reinitialize" | undefined>();
   const [resettingTopic, setResettingTopic] = useState<string>();
   useEffect(startGhostDesk, []);
 
@@ -54,16 +55,18 @@ export function WatchCommand() {
   const resetting = resettingTopic !== undefined && (p.ledgerTopicId === undefined || p.ledgerTopicId === resettingTopic);
   const armed = p.commands !== undefined && p.genesis !== undefined && !resetting;
   const run = (task: (() => Promise<unknown>) | undefined) => () => void task?.().catch((e: unknown) => p.fail(e instanceof Error ? e.message : String(e)));
-
-  const reinitialize = () => {
+  const reinitialize = async (target: ResetTarget) => {
     const restart = p.commands?.reinitialize;
-    if (!p.ledgerTopicId || !restart || !window.confirm("Start a fresh shared testnet firm? The previous database and Hedera ledger will be kept.")) return;
-    setResettingTopic(p.ledgerTopicId);
+    if (!restart || p.ledgerTopicId !== target.topicId) throw new Error("The firm changed. Reopen this modal to review the current run.");
+    setResettingTopic(target.topicId);
     p.fail(undefined);
-    void restart().catch((error: unknown) => {
+    try {
+      await restart(target);
+      setModal(undefined);
+    } catch (error) {
       setResettingTopic(undefined);
-      p.fail(error instanceof Error ? error.message : String(error));
-    });
+      throw error;
+    }
   };
 
   const view = useMemo(() => ({
@@ -93,8 +96,8 @@ export function WatchCommand() {
               <Button intent="primary" text="Photon Genesis" onClick={() => setModal("photon")} disabled={!p.commands || resetting} />
               <Button text="Spawn agent" onClick={() => setModal("spawn")} disabled={!armed || active >= BUDGET.MAX_CONCURRENT_WORKERS} />
               <Button intent="warning" text="Whale shock" onClick={run(p.commands?.injectWhale)} disabled={!armed} />
-              <Button intent="warning" text="Clone attack" onClick={() => setModal("clone")} disabled={resetting} />
-              {p.canReinitialize && <Button intent="danger" outlined text={resetting ? "Restarting firm…" : "Reinitialize firm"} loading={resetting} onClick={reinitialize} />}
+              <Button intent="warning" text="Clone attack" onClick={() => setModal("clone")} disabled={!armed} />
+              {p.canReinitialize && <Button intent="danger" outlined text={resetting ? "Restarting firm…" : "Reinitialize firm"} loading={resetting} onClick={() => setModal("reinitialize")} />}
             </>}
           />
           {p.error && (
@@ -175,6 +178,7 @@ export function WatchCommand() {
       <PhotonGenesisModal open={modal === "photon"} onClose={() => setModal(undefined)} />
       <SpawnAgentModal open={modal === "spawn"} onClose={() => setModal(undefined)} />
       {modal === "clone" && <CloneAttackDemo onClose={() => setModal(undefined)} />}
+      {modal === "reinitialize" && <ReinitializeFirmModal onClose={() => setModal(undefined)} onConfirm={reinitialize} />}
     </>
   );
 }

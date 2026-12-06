@@ -14,7 +14,7 @@ describe("live reinitialization", () => {
     const message = "Reinitialize the testnet firm";
     const posted: unknown[] = [];
     vi.stubGlobal("window", { ethereum: { request: async ({ method, params }: { method: string; params?: unknown[] }) => {
-      if (method === "eth_requestAccounts") return [operator];
+      if (method === "eth_accounts") return [operator];
       if (method === "personal_sign" && params?.[0] === stringToHex(message) && params?.[1] === operator) return signature;
       throw new Error(`unexpected wallet request ${method}`);
     } } });
@@ -26,10 +26,24 @@ describe("live reinitialization", () => {
     });
 
     expect(daemonCommands.reinitialize).toBeTypeOf("function");
-    await daemonCommands.reinitialize?.();
+    await daemonCommands.reinitialize?.({ account: operator, topicId: "0.0.500" });
     expect(posted).toEqual([{ topicId: "0.0.500", expiresAt: 1_120, signature }]);
   });
 
+  it("refuses to sign when the selected wallet or reviewed firm changes", async () => {
+    const operator = `0x${"11".repeat(20)}` as const;
+    const other = `0x${"22".repeat(20)}` as const;
+    const request = vi.fn(async (_request: { method: string }) => [other, operator]);
+    vi.stubGlobal("window", { ethereum: { request } });
+    const fetch = vi.fn(async () => Response.json({ operator, message: "Reset", topicId: "0.0.500", expiresAt: 1_120 }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(daemonCommands.reinitialize?.({ account: operator, topicId: "0.0.499" })).rejects.toThrow(/firm changed/i);
+    expect(request).not.toHaveBeenCalled();
+    await expect(daemonCommands.reinitialize?.({ account: operator, topicId: "0.0.500" })).rejects.toThrow(/select the CEO wallet/i);
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual(["eth_accounts"]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("live genesis", () => {
