@@ -1,4 +1,7 @@
 import type { AddressInfo } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Secret } from "@ghostdesk/hedera-economy";
 import { deployments, type WsEvent } from "@ghostdesk/shared";
 import { Router } from "express";
@@ -72,6 +75,40 @@ describe("sealed worker keys (AES-256-GCM)", () => {
     await store.put("k", "b");
     expect(await store.get("k")).toBe("b");
   });
+
+  it("opens a fresh firm, preserves the previous database, and remembers the new firm across startup", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ghostdesk-test-"));
+    const path = join(dir, "state.db");
+    const original = new Store(path, key);
+    try {
+      await original.put("hcs:topic", "0.0.500");
+      await original.put("genesis/leafExpiry", "1000");
+      expect(await original.activeFirm()).toBe(original);
+      const next = original.newFirm();
+      try {
+        expect(await next.store.get("genesis/leafExpiry")).toBeNull();
+        expect(await next.store.get("hcs:topic")).toBeNull();
+        await next.store.put("hcs:topic", "0.0.501");
+        await original.activateFirm(next.id);
+      } finally {
+        next.store.close();
+      }
+      const restored = new Store(path, key);
+      const active = await restored.activeFirm();
+      try {
+        expect(await restored.get("hcs:topic")).toBe("0.0.500");
+        expect(await restored.get("genesis/leafExpiry")).toBe("1000");
+        expect(await active.get("hcs:topic")).toBe("0.0.501");
+        expect(await active.get("genesis/leafExpiry")).toBeNull();
+      } finally {
+        active.close();
+        restored.close();
+      }
+    } finally {
+      original.close();
+      rmSync(dir, { recursive: true });
+    }
+  });
 });
 
 describe("server: gateway mount, /health and the WsEvent stream", () => {
@@ -101,6 +138,21 @@ describe("server: gateway mount, /health and the WsEvent stream", () => {
       expect(got.map((e) => e.type === "BUDGET_MODE" && e.spentUsd)).toEqual([0.25, 1]);
     } finally {
       await new Promise((r) => server.close(r));
+    }
+  });
+
+  it("closes connected watches with a service-restart code before stopping HTTP", async () => {
+    const server = createDaemonServer({ bus: new WsBus(), routers: [], health: () => ({}), corsOrigin: "*" });
+    await new Promise<void>((r) => server.listen(0, r));
+    const ws = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}${WS_PATH}`);
+    try {
+      await new Promise<void>((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+      const closed = new Promise<number>((resolve) => ws.once("close", resolve));
+      server.closeEventStream();
+      expect(await closed).toBe(1012);
+    } finally {
+      ws.terminate();
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 });

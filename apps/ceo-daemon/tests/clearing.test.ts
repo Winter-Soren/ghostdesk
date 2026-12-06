@@ -46,6 +46,15 @@ describe("clearing desk", () => {
     expect(await d.store.get(`cleared:${tx(3)}:3`)).toBeNull();
   });
 
+  it("skips archived-firm rebates so the fresh run can clear its own", async () => {
+    const { r, d, rebate, payouts } = await desk();
+    r.evm.head = 100n;
+    r.evm.logs.push({ block: 100n, rebate: { ...rebate(7, 10_000n), agentId: 99 } });
+    r.evm.logs.push({ block: 100n, rebate: rebate(8, 10_000n) });
+    expect(await pollRebates({ ...d, isolatedRun: true })).toBe(1);
+    expect(payouts()).toEqual([expect.objectContaining({ evmTx: tx(8) })]);
+  });
+
   it("starts at head, catches later rebates, spans at most MAX_LOG_RANGE blocks, and keeps the cursor on failure", async () => {
     expect(MAX_LOG_RANGE).toBeLessThanOrEqual(200n); // the public Base Sepolia RPC's getLogs limit
     const { r, d, rebate, payouts } = await desk();

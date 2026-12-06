@@ -1,11 +1,13 @@
 // SQLite state at GHOSTDESK_DB_PATH (gitignored): the journal every idempotent step keys on, and worker Hedera keys
 // sealed with AES-256-GCM. node:sqlite is synchronous; the async methods match the library ports.
-import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Secret, type Journal, type WorkerAccount, type WorkerAccountStore } from "@ghostdesk/hedera-economy";
 import { AgentGenome, AgentStatus } from "@ghostdesk/shared";
 import type { Hex } from "viem";
+import { z } from "zod";
 import { seal, unseal } from "./sealed";
 
 const SCHEMA = `
@@ -128,7 +130,7 @@ export class Store implements Journal {
   readonly db: DatabaseSync;
 
   /** `path` ":memory:" for tests. */
-  constructor(path: string, private readonly key: Buffer) {
+  constructor(private readonly path: string, private readonly key: Buffer) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL");
@@ -142,6 +144,30 @@ export class Store implements Journal {
 
   async put(key: string, value: string): Promise<void> {
     this.db.prepare("INSERT INTO journal (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+  }
+
+  /** The configured database also remembers the active workspace after a restart. */
+  async activeFirm(): Promise<Store> {
+    const id = await this.get("firm/active");
+    if (id === null) return this;
+    const path = this.firmPath(id);
+    if (!existsSync(path)) throw new Error("firm: active run database is missing");
+    return new Store(path, this.key);
+  }
+
+  newFirm(): { id: string; store: Store } {
+    const id = randomUUID();
+    return { id, store: new Store(this.firmPath(id), this.key) };
+  }
+
+  async activateFirm(id: string): Promise<void> {
+    if (!existsSync(this.firmPath(id))) throw new Error("firm: cannot activate a missing run database");
+    await this.put("firm/active", id);
+  }
+
+  private firmPath(id: string): string {
+    if (this.path === ":memory:") throw new Error("firm: new runs require a persistent state database");
+    return `${this.path}.run-${z.uuid().parse(id)}.db`;
   }
 
   /** The worker-account table as hedera-economy's WorkerAccountStore; the key is sealed on write, unsealed on read. */

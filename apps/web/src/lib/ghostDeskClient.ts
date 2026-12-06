@@ -42,9 +42,10 @@ function followMirror(): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   void (async () => {
-    const health = (await (await fetch(`${CEO_API_URL}/health`, { signal: AbortSignal.timeout(LIVE.MIRROR_TIMEOUT_MS) })).json()) as { topicId?: string; network?: string };
+    const health = (await (await fetch(`${CEO_API_URL}/health`, { cache: "no-store", signal: AbortSignal.timeout(LIVE.MIRROR_TIMEOUT_MS) })).json()) as { topicId?: string; network?: string; canReinitialize?: boolean };
+    if (stopped) return;
     if (!health.topicId || !health.network) throw new Error("ceo-daemon /health names no HCS topic");
-    store().setLedgerTopic(health.topicId);
+    store().setLedgerTopic(health.topicId, health.canReinitialize === true);
     const mirror = `https://${health.network}.mirrornode.hedera.com`;
     let last = 0;
     const poll = async () => {
@@ -53,23 +54,24 @@ function followMirror(): () => void {
         const res = await fetch(mirrorMessagesUrl(mirror, health.topicId as string, last, LIVE.MIRROR_PAGE), { signal: AbortSignal.timeout(LIVE.MIRROR_TIMEOUT_MS) });
         if (!res.ok) throw new Error(`mirror node answered ${res.status}`);
         const page = decodeMirrorPage(await res.json(), last);
+        if (stopped) return;
         last = page.last;
         page.events.forEach((e) => store().dispatch(e));
         for (let i = 0; i < page.rejected; i++) store().rejectEvent();
       } catch (error) {
         console.error({ at: "ghostDeskClient", code: "MIRROR_POLL_FAILED", error: message(error) });
       }
-      timer = setTimeout(poll, LIVE.MIRROR_POLL_MS);
+      if (!stopped) timer = setTimeout(poll, LIVE.MIRROR_POLL_MS);
     };
     await poll();
-  })().catch((error: unknown) => store().fail(`HCS tape unavailable: ${message(error)}`));
+  })().catch((error: unknown) => { if (!stopped) store().fail(`HCS tape unavailable: ${message(error)}`); });
   return () => {
     stopped = true;
     clearTimeout(timer);
   };
 }
 
-function attachDaemon(socket: WebSocket): () => void {
+function attachDaemon(socket: WebSocket, reconnect: () => void): () => void {
   store().connected("DAEMON", daemonCommands);
   socket.onmessage = (frame) => {
     let parsed: ReturnType<typeof WsEvent.safeParse>;
@@ -86,10 +88,14 @@ function attachDaemon(socket: WebSocket): () => void {
       store().rejectEvent();
     }
   };
-  socket.onclose = () => store().fail("ceo-daemon closed the event stream; reload to reconnect or fall back to the sandbox");
   const stopMirror = followMirror();
+  socket.onclose = () => {
+    stopMirror();
+    reconnect();
+  };
   return () => {
     stopMirror();
+    socket.onclose = null;
     socket.close();
   };
 }
@@ -130,17 +136,30 @@ async function startSandbox(isStopped: () => boolean): Promise<() => void> {
 export function startGhostDesk(): () => void {
   let stopped = false;
   let cleanup: (() => void) | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const connect = async (deadline?: number) => {
+    const socket = await probeDaemon(CEO_WS_URL, SANDBOX.DAEMON_PROBE_MS);
+    if (stopped) return socket?.close();
+    if (socket) {
+      cleanup = attachDaemon(socket, () => {
+        store().reset();
+        void connect(Date.now() + LIVE.CONTROL_TIMEOUT_MS);
+      });
+      return;
+    }
+    if (deadline !== undefined) {
+      if (Date.now() < deadline) retry = setTimeout(() => void connect(deadline), SANDBOX.DAEMON_PROBE_MS);
+      else store().fail("Could not reconnect to the live daemon. Reload the console to try again.");
+      return;
+    }
+    cleanup = await startSandbox(() => stopped);
+    if (stopped) cleanup();
+  };
   store().reset();
-  void probeDaemon(CEO_WS_URL, SANDBOX.DAEMON_PROBE_MS)
-    .then(async (socket) => {
-      if (stopped) return socket?.close();
-      if (socket) cleanup = attachDaemon(socket);
-      else cleanup = await startSandbox(() => stopped);
-      if (stopped) cleanup();
-    })
-    .catch((error: unknown) => store().fail(`could not start the quantum core: ${message(error)}`));
+  void connect().catch((error: unknown) => { if (!stopped) store().fail(`could not start the quantum core: ${message(error)}`); });
   return () => {
     stopped = true;
+    clearTimeout(retry);
     cleanup?.();
   };
 }
