@@ -5,6 +5,7 @@
 [![Uniswap v4](https://img.shields.io/badge/DeFi-Uniswap%20v4%20Hook-FF007A?style=for-the-badge)](#architecture)
 [![ENSv2](https://img.shields.io/badge/Identity-ENSv2%20%2B%20ERC--8004-5298FF?style=for-the-badge)](#architecture)
 [![Hedera x402](https://img.shields.io/badge/Payments-Hedera%20x402%20%2B%20HCS-222222?style=for-the-badge)](#architecture)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 [![White paper](https://img.shields.io/badge/Read-White%20Paper-111111?style=for-the-badge)](WHITEPAPER.md)
 
 > 📄 **[Read the white paper →](WHITEPAPER.md)**: architecture, threat model, 29 theorems, lemmas, propositions and corollaries with full proofs, and the test that checks each one.
@@ -135,7 +136,7 @@ C(m) \;=\; \sum_{i=1}^{64}\big(15 - b_i(m)\big) \;\le\; 960 \;<\; 16^3 \qquad\qq
 **Statement.** The market state is the density matrix of Equation (9), built from the market Hamiltonian *H* and a liquidity temperature *b*. Its diagonal Δ(ρ) is all a price-only observer can see. Equation (10) splits the von Neumann entropy into the Shannon entropy of the diagonal minus a coherence gap *D*. The gap is never negative, and it is zero only when ρ has no off-diagonal terms. So whenever flow is synchronized, S(ρ) is strictly below the Shannon entropy, even if every price marginal is unchanged.
 
 ```math
-\rho \;=\; \frac{e^{H/b}}{\operatorname{Tr} e^{H/b}} \qquad\qquad (9)
+\rho \;=\; \frac{e^{H/b}}{\mathrm{Tr} e^{H/b}} \qquad\qquad (9)
 ```
 
 ```math
@@ -163,7 +164,7 @@ Equality forces *r*ᵢ = *s*ⱼ wherever the bases overlap. Then every eigenvect
 **Statement.** A paid query measures the market with a projector *P*, which updates the state by the Lüders rule in Equation (13). Asking the same question twice changes nothing, as Equation (14) says, so a repeated or resold answer carries zero new entropy. The x402 gateway refunds any query whose entropy change is below 10⁻⁹ and takes 25 credit points from the seller.
 
 ```math
-\mathcal{L}_P(\rho) \;=\; \frac{P\rho P}{\operatorname{Tr}(P\rho P)} \qquad\qquad (13)
+\mathcal{L}_P(\rho) \;=\; \frac{P\rho P}{\mathrm{Tr}(P\rho P)} \qquad\qquad (13)
 ```
 
 ```math
@@ -229,7 +230,7 @@ Setting the derivative to zero gives (*x* − Δ*x*)² = *xy*/*P*, and substitut
 **Statement.** The score combines five factors between 0 and 1 (profit *P*, utilization *U*, age *A*, MPS adherence *M* and risk *R*) by Equation (23). It always lies between 300 and 850, and it never falls when any factor rises. An agent that broke its committed MPS risk band is capped by Equation (24), which is tier B, however profitable it is. A default costs 120 points. When a borrower defaults, its lender loses points and tightens its spreads in proportion to its exposure share σ, as in Equation (25).
 
 ```math
-\text{score} \;=\; \operatorname{clamp}\!\Big(\operatorname{round}\big(300 + 550\,(0.35P + 0.30U + 0.15A + 0.10M + 0.10R)\big),\ 300,\ 850\Big) \qquad\qquad (23)
+\text{score} \;=\; \mathrm{clamp}\!\Big(\mathrm{round}\big(300 + 550\,(0.35P + 0.30U + 0.15A + 0.10M + 0.10R)\big),\ 300,\ 850\Big) \qquad\qquad (23)
 ```
 
 ```math
@@ -237,7 +238,7 @@ Setting the derivative to zero gives (*x* − Δ*x*)² = *xy*/*P*, and substitut
 ```
 
 ```math
-\sigma = \min\!\Big(1, \frac{\text{owed}}{\text{line}}\Big), \qquad \text{score dip} = \operatorname{round}(60\,\sigma)\ \text{points}, \qquad \text{spread tightening} = \operatorname{round}(500\,\sigma)\ \text{bps} \qquad\qquad (25)
+\sigma = \min\!\Big(1, \frac{\text{owed}}{\text{line}}\Big), \qquad \text{score dip} = \mathrm{round}(60\,\sigma)\ \text{points}, \qquad \text{spread tightening} = \mathrm{round}(500\,\sigma)\ \text{bps} \qquad\qquad (25)
 ```
 
 **Proof.** The weights in Equation (23) are non-negative and sum to 1, so the weighted sum lies between 0 and 1 and the score between 300 and 850. Every step (weighting, rounding, clamping) preserves order, so the score is monotone. The cap in Equation (24) sits one point below the minimum of tier AA. Equation (25) is linear in σ, and σ is at most 1. ∎
@@ -249,7 +250,7 @@ Setting the derivative to zero gives (*x* − Δ*x*)² = *xy*/*P*, and substitut
 **Statement.** (a) The daemon switches to Eco/Demo mode exactly when external gas plus LLM spend reaches \$6.50, as in Equation (26), and at most 6 workers are live at once. (b) Each payout is at most \$0.05 and needs a burned leaf, so Equation (27) bounds what the CEO pays one worker over its lifetime. (c) Through crashes and duplicate event delivery, each rebate event on Base Sepolia produces at most one Hedera transfer, and eventually exactly one.
 
 ```math
-\operatorname{round}\big(10^6\, g_{\text{gas}}\big) + \operatorname{round}\big(10^6\, g_{\text{llm}}\big) \;\ge\; 6\,500\,000 \;\Longrightarrow\; \text{Eco/Demo mode} \qquad\qquad (26)
+\mathrm{round}\big(10^6\, g_{\text{gas}}\big) + \mathrm{round}\big(10^6\, g_{\text{llm}}\big) \;\ge\; 6\,500\,000 \;\Longrightarrow\; \text{Eco/Demo mode} \qquad\qquad (26)
 ```
 
 ```math
@@ -377,4 +378,4 @@ The daemon's control API: *POST /api/genesis/register-root* (*{ samples: \<base6
 
 ## License
 
-MIT
+Released under the [MIT License](LICENSE).
