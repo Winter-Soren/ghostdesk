@@ -18,6 +18,8 @@ export class FakeEvm implements EvmPort {
   identities = new Map<number, string | null>();
   roots = new Map<number, Hex>();
   balances = new Map<number, bigint>();
+  /** Plenty by default; a test lowers it to run the CEO dry. */
+  ceoUsdc = 10n ** 12n;
   calls: string[] = [];
   /** Base Sepolia's route prices right after a whale dump, over its pools' liquidity (read 2026-12-06): an open gap. */
   quote: RouteQuote = {
@@ -49,6 +51,9 @@ export class FakeEvm implements EvmPort {
   async deposit(agentId: number, amount: bigint) {
     this.balances.set(agentId, (this.balances.get(agentId) ?? 0n) + amount);
     return this.next("deposit");
+  }
+  async ceoUsdc6() {
+    return this.ceoUsdc;
   }
   async vaultBalanceUsdc6(agentId: number) {
     return this.balances.get(agentId) ?? 0n;

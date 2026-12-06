@@ -4,7 +4,7 @@
 // The identity comes first (not after the root): WOTS+ leaves are bound to the agentId the registry assigns.
 import { agentRecords, provisionSubname, registrationUri, type EnsPort } from "@ghostdesk/ens-fleet";
 import { provisionWorkerAccount, type LedgerContext } from "@ghostdesk/hedera-economy";
-import { CREDIT, deployments, requireContract, SPAWN, WOTS, type AgentGenome, type IQuantumCore, type LeafPolicy } from "@ghostdesk/shared";
+import { CREDIT, deployments, FAUCET, requireContract, SPAWN, WOTS, type AgentGenome, type IQuantumCore, type LeafPolicy } from "@ghostdesk/shared";
 import type { Address, Hex } from "viem";
 import type { WsBus } from "./bus";
 import type { EvmPort } from "./evm";
@@ -39,6 +39,15 @@ export class GenesisError extends Error {
   readonly code = "GENESIS";
 }
 
+/** The CEO cannot stake a new worker's vault; the message tells the operator where to send funds. */
+export class CeoUnderfundedError extends Error {
+  readonly code = "CEO_UNDERFUNDED";
+  constructor(ceo: Address, haveUsdc6: bigint, needUsdc6: bigint) {
+    const usdc = (v: bigint) => (Number(v) / 1e6).toFixed(2);
+    super(`the firm is out of funds: the CEO holds ${usdc(haveUsdc6)} USDC and a new worker needs ${usdc(needUsdc6)}. Send Base Sepolia USDC to ${ceo} (faucet: ${FAUCET.BASE_SEPOLIA_USDC_URL})`);
+  }
+}
+
 /** The sealed master seed and leaf expiry; throws until genesis has run. */
 export async function masterSeed(store: Store): Promise<{ seed: Hex; leafExpiry: number }> {
   const seed = await store.getSealed(SEED_KEY);
@@ -69,6 +78,11 @@ export async function spawnAgent(d: SpawnDeps, genome: AgentGenome): Promise<Age
   if (known?.status === "ACTIVE") return known;
   if (!known && !d.hasRoom()) throw new FleetFullError(`spawn: no room for ${label}`);
   const { seed, leafExpiry } = await masterSeed(d.store);
+  // Before the identity and the Hedera account are paid for: a spawn the CEO cannot fund must leave nothing behind.
+  if (!(await d.store.get(`spawn/${label}/deposit`))) {
+    const have = await d.evm.ceoUsdc6();
+    if (have < SPAWN.VAULT_SEED_USDC6) throw new CeoUnderfundedError(d.ceo, have, SPAWN.VAULT_SEED_USDC6);
+  }
   const ensName = `${label}.${d.parent}`;
   const a2a = `${d.publicUrl}/.well-known/agent.json`;
 

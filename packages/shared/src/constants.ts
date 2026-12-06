@@ -338,6 +338,12 @@ export const SPAWN = {
   LEAF_EXPIRY_SEC: 30 * 24 * 3600,
 } as const;
 
+/** Where to get testnet funds when the CEO runs dry. */
+export const FAUCET = {
+  /** Circle's faucet: Base Sepolia USDC. */
+  BASE_SEPOLIA_USDC_URL: "https://faucet.circle.com",
+} as const;
+
 /** Worker economics for Stage-1 proposals. */
 export const WORKER = {
   /** Expected backrun profit as a share of spend, before the LP rebate: the ROI gate's E[ΔΠ]. */
