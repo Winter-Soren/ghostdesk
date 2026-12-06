@@ -72,4 +72,5 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for p in dist/quantum-core dist/contracts; do npm publish "$p"; done
+          # ./ keeps npm from reading "dist/x" as a github owner/repo shorthand.
+          for p in ./dist/quantum-core ./dist/contracts; do npm publish "$p"; done

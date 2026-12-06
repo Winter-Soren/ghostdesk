@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx --env-file=../../.env src/main.ts",
+    "demo": "tsx --env-file=../../.env src/demo-cli.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },
