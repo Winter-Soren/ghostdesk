@@ -5,6 +5,7 @@ import { HcsLedgerMessage, MockQuantumCore, type WotsRelayRequest, type WsEvent 
 import type { Hex } from "viem";
 import { WsBus } from "../src/bus";
 import type { EvmPort, MevRebate } from "../src/evm";
+import type { RouteQuote } from "../src/gap";
 import type { RelayOutcome } from "../src/relayer";
 import { stateDbKey } from "../src/sealed";
 import type { SpawnDeps } from "../src/spawn";
@@ -18,6 +19,8 @@ export class FakeEvm implements EvmPort {
   roots = new Map<number, Hex>();
   balances = new Map<number, bigint>();
   calls: string[] = [];
+  /** Base Sepolia's route right after a whale dump (read 2026-12-06): an open gap. */
+  quote: RouteQuote = { entrySqrtPriceX96: 97_714_337_776_704_302_148_772_271_184n, exitSqrtPriceX96: 88_702_438_266_751_378_874_568_520_685n, primeFeePips: 250 };
   private tx = 0;
 
   next(what: string): Hex {
@@ -76,6 +79,9 @@ export class FakeEvm implements EvmPort {
   ranges: [bigint, bigint][] = [];
   async headBlock() {
     return this.head;
+  }
+  async routeQuote() {
+    return this.quote;
   }
   async mevRebates(from: bigint, to: bigint) {
     this.ranges.push([from, to]);
