@@ -64,7 +64,7 @@ To change any of these, change the owner's implementation and its vector or test
 
 ## 3. Zero-hardcoding invariants (CI and reviewers reject violations)
 
-1. **Three secrets, no more:** *CEO_EVM_PRIVATE_KEY*, *CEO_HEDERA_ACCOUNT_ID*, *CEO_HEDERA_PRIVATE_KEY*. Nothing may require a fourth secret.
+1. **Three secrets, no more:** *CEO_EVM_PRIVATE_KEY*, *CEO_HEDERA_ACCOUNT_ID*, *CEO_HEDERA_PRIVATE_KEY*. Nothing may require a fourth secret. The one optional exception is *LLM_API_KEY*, which is used only when *LLM_PROVIDER* names a keyed LLM provider ([decision 017](docs/decisions/017-llm-providers.md)).
 2. **One parametric worker.** There is a single *WorkerRuntime*, driven by an *AgentGenome* JSON whose *role* is one of *BACKRUN*, *LENDER*, *SIGNAL_SELLER*, *CALM_MM*, *COHERENCE_SNIPER*, *HIGH_BETA*. No per-strategy worker classes and no static agent arrays.
 3. **Worker keys are minted at runtime.** Hedera wallets come from *AccountCreateTransaction* (*setECDSAKeyWithAlias*, *setMaxAutomaticTokenAssociations(5)*). EVM authority is a 64-leaf WOTS+ sub-vault derived from the 2-second Photon Genesis seed. Keys never go in env vars, logs, HCS messages or the browser.
 4. **Encrypted persistence.** Worker Hedera keys (AES-256-GCM), *agentId*, *ensName*, *genome*, *creditHistory* and the WOTS+ *nextLeafIndex* live in SQLite at *data/state.db* (gitignored).
