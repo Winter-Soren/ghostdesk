@@ -1,7 +1,8 @@
 // Dual-mode transport: stream WsEvents from ceo-daemon when it answers, otherwise run the
 // firm in the browser on the real wasm core. Either way the store sees the same events.
-import { AgentGenome, DAEMON, SPAWN, WsEvent } from "@ghostdesk/shared";
+import { WsEvent } from "@ghostdesk/shared";
 import { useGhostDeskStore, type Commands } from "@/store/useGhostDeskStore";
+import { daemonCommands } from "./daemonCommands";
 import { CEO_API_URL, CEO_WS_URL } from "./env";
 import { decodeMirrorPage, mirrorMessagesUrl } from "./mirrorTape";
 import { LIVE, SANDBOX } from "./params";
@@ -35,40 +36,6 @@ function probeDaemon(url: string, timeoutMs: number): Promise<WebSocket | undefi
     };
   });
 }
-
-/** POSTs to ceo-daemon's control API; a refusal throws with the daemon's own reason. */
-async function control<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${CEO_API_URL}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(LIVE.CONTROL_TIMEOUT_MS),
-  });
-  const json = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(`ceo-daemon ${path}: ${json.error ?? res.status}`);
-  return json as T;
-}
-
-const daemonCommands: Commands = {
-  genesis: async (frames) => {
-    let binary = "";
-    for (const byte of frames) binary += String.fromCharCode(byte);
-    await control("/api/genesis/register-root", { samples: btoa(binary) });
-  },
-  // The daemon seeds every worker the same (SPAWN.*); the modal's seed amount only sizes sandbox workers.
-  spawn: async (spec) => {
-    const genome = AgentGenome.parse({
-      version: 1, role: spec.role, label: spec.label, generation: 0, parentAgentId: null,
-      params: { riskAppetite: spec.riskAppetite, toxicityThreshold: spec.toxicityThreshold, maxSlippageBps: spec.maxSlippageBps, maxSpendUsdcPerLeaf: SPAWN.VAULT_SEED_USDC6.toString(), heartbeatMs: DAEMON.EPOCH_MS },
-    });
-    return (await control<{ agentId: number }>("/api/agents/spawn", genome)).agentId;
-  },
-  injectWhale: async () => {
-    await control("/api/chaos/whale-swap", {});
-  },
-  // The vault froze it after verifying the WOTS+ signature on chain: a clone's signature is valid by construction.
-  cloneAttack: async () => ({ ...(await control<{ agentId: number; leafIndex: number }>("/api/chaos/clone-attack", {})), signatureValid: true }),
-};
 
 /** Replays the daemon's HCS topic from the Mirror Node onto the tape, then follows it. Returns a stop function. */
 function followMirror(): () => void {

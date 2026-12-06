@@ -13,6 +13,14 @@
   --color-warn: var(--status-review);
   --color-danger: var(--status-terminated);
   --color-loan: var(--flow-loan);
+  /* The modals use zinc utilities; map them onto the theme tokens so they follow night/day. */
+  --color-zinc-100: var(--ink);
+  --color-zinc-200: var(--ink);
+  --color-zinc-300: var(--ink-2);
+  --color-zinc-400: var(--ink-2);
+  --color-zinc-500: var(--ink-3);
+  --color-zinc-600: var(--ink-3);
+  --color-zinc-800: var(--border);
 }
 
 @layer base {
