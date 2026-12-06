@@ -47,7 +47,10 @@ async function captureFrames(video: HTMLVideoElement, onFrame: (n: number) => vo
     };
     await waitForLight(grab, { now: Date.now, sleep });
     const out = new Uint8Array(PHOTON.LAB_FRAMES * PHOTON.FRAME_PIXELS);
+    // A dim scene drops the camera below our sampling rate; reading the same frame twice would fake a stuck pixel.
+    const nextFrame = () => new Promise<void>((resolve) => video.requestVideoFrameCallback(() => resolve()));
     for (let f = 0; f < PHOTON.LAB_FRAMES; f++) {
+      await nextFrame();
       out.set(grab(), f * PHOTON.FRAME_PIXELS);
       onFrame(f + 1);
       await sleep(FRAME_INTERVAL_MS);

@@ -155,16 +155,33 @@ fn adaptive_proportion_cutoff(h: f64) -> usize {
     1 + k
 }
 
-/// SP 800-90B §4.4.1 Repetition Count and §4.4.2 Adaptive Proportion tests over the raw
-/// samples in sensor order, with cutoffs from the MCV estimate `h`.
-fn health_tests(samples: &[u8], h: f64) -> Result<(), PhotonError> {
-    let cutoff = repetition_cutoff(h);
-    let mut run = 1;
-    for pair in samples.windows(2) {
-        run = if pair[0] == pair[1] { run + 1 } else { 1 };
+/// §4.4.1 Repetition Count over one noise-source output sequence.
+fn repetition_count(seq: impl Iterator<Item = u8>, cutoff: usize) -> Result<(), PhotonError> {
+    let (mut prev, mut run) = (None, 0);
+    for s in seq {
+        run = if prev == Some(s) { run + 1 } else { 1 };
+        prev = Some(s);
         if run >= cutoff {
             return Err(PhotonError::RepetitionCount { run, cutoff });
         }
+    }
+    Ok(())
+}
+
+/// SP 800-90B §4.4.1 Repetition Count and §4.4.2 Adaptive Proportion tests, with cutoffs
+/// from the MCV estimate `h`. For whole frames the repetition test runs along each pixel's
+/// samples over time: that pixel's photon count is the noise source. Neighbouring pixels
+/// share values in any real camera (demosaicing and denoising interpolate them), so a run
+/// along a row is the image pipeline, not a stuck sensor.
+fn health_tests(samples: &[u8], h: f64) -> Result<(), PhotonError> {
+    let cutoff = repetition_cutoff(h);
+    let frames = samples.len() / FRAME_PIXELS;
+    if frames >= 2 && samples.len().is_multiple_of(FRAME_PIXELS) {
+        for px in 0..FRAME_PIXELS {
+            repetition_count(samples[px..].iter().step_by(FRAME_PIXELS).copied(), cutoff)?;
+        }
+    } else {
+        repetition_count(samples.iter().copied(), cutoff)?;
     }
     let cutoff = adaptive_proportion_cutoff(h);
     for window in samples.as_chunks::<APT_WINDOW>().0 {
@@ -432,9 +449,10 @@ mod tests {
         let h = mcv_min_entropy(&byte_counts(&frames));
         assert_eq!(health_tests(&frames, h), Ok(()));
 
+        // One pixel stuck at 77 across `cutoff` frames.
         let mut stuck = frames.clone();
         let cutoff = repetition_cutoff(h);
-        stuck[5_000..5_000 + cutoff].fill(77);
+        (0..cutoff).for_each(|f| stuck[f * FRAME_PIXELS + 300] = 77);
         assert!(matches!(
             extract_seed(&stuck),
             Err(PhotonError::RepetitionCount { .. })
@@ -450,6 +468,27 @@ mod tests {
         assert!(matches!(
             extract_seed(&biased),
             Err(PhotonError::AdaptiveProportion { .. })
+        ));
+    }
+
+    #[test]
+    fn equal_neighbours_in_a_frame_are_not_a_stuck_pixel() {
+        // A camera's denoiser flattens runs of equal pixels along a row; over time each
+        // pixel still varies, so the repetition test must pass where row order would fail.
+        let mut smoothed = lab_cmos_frames();
+        let cutoff = repetition_cutoff(mcv_min_entropy(&byte_counts(&smoothed)));
+        for frame in smoothed.chunks_mut(FRAME_PIXELS) {
+            let v = frame[0];
+            frame[..cutoff].fill(v);
+        }
+        assert_eq!(extract_seed(&smoothed).err(), None);
+        // A single frame has no time axis, so it keeps the sensor-order test: a flat row fails.
+        let mut one = smoothed[..FRAME_PIXELS].to_vec();
+        let v = one[0];
+        one[..32].fill(v);
+        assert!(matches!(
+            extract_seed(&one),
+            Err(PhotonError::RepetitionCount { .. }) | Err(PhotonError::InsufficientEntropy { .. })
         ));
     }
 
