@@ -312,3 +312,12 @@ export const DeploymentsConfig = z.object({
   ens: z.object({ sepolia: EnsDeployment, mainnet: EnsDeployment.nullable() }),
 });
 export type DeploymentsConfig = z.infer<typeof DeploymentsConfig>;
+
+/** One on-chain step of a spawn, for the console to link: an EVM tx, an ENS (Sepolia) tx, or a Hedera tx id or account. */
+export const TxRef = z.object({
+  step: z.string().min(1),
+  chain: z.enum(["EVM", "ENS", "HEDERA"]),
+  kind: z.enum(["tx", "account"]),
+  ref: z.string().min(1),
+});
+export type TxRef = z.infer<typeof TxRef>;

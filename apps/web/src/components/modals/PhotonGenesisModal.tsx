@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { keccak256 } from "viem";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { Pending, TxReceipt } from "@/components/ui/TxReceipt";
 import { Pill } from "@/components/ui/Pill";
 import { waitForLight } from "@/lib/cameraWarmup";
 import { short } from "@/lib/format";
 import { SANDBOX } from "@/lib/params";
 import { LEAF_EXPIRY_SEC } from "@/lib/sandbox/engine";
 import { deriveWorkerVault, extractPhotonSeed, generateLabCmosFallbackFrames } from "@/lib/wasmBridge";
-import { useGhostDeskStore } from "@/store/useGhostDeskStore";
+import { useGhostDeskStore, type FleetProgress, type SpawnResult } from "@/store/useGhostDeskStore";
 
 const SIDE = Math.sqrt(PHOTON.FRAME_PIXELS); // 32×32 centre crop, unscaled so shot noise survives
 const FRAME_INTERVAL_MS = (PHOTON.GENESIS_SECONDS * 1000) / PHOTON.LAB_FRAMES;
@@ -99,6 +100,8 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
   const fail = useGhostDeskStore((s) => s.fail);
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [booting, setBooting] = useState(false);
+  const [progress, setProgress] = useState<FleetProgress>();
+  const [hired, setHired] = useState<SpawnResult[]>([]);
   const video = useRef<HTMLVideoElement>(null);
   // Real wasm readings of the lab sample fill the stat boxes until a capture replaces them; they never enable Initialize.
   const liveBusy = useRef(false);
@@ -137,12 +140,15 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
     if (!commands) return;
     setBooting(true);
     try {
-      await commands.genesis(result.frames, result.seed, result.leafExpiry);
-      onClose();
+      const fleet = await commands.genesis(result.frames, result.seed, result.leafExpiry, setProgress);
+      // The sandbox is not on chain, so it has no receipt to show.
+      if (fleet.length === 0) onClose();
+      else setHired(fleet);
     } catch (e) {
       fail(message(e));
     } finally {
       setBooting(false);
+      setProgress(undefined);
     }
   };
   const skipToDemo = async () => {
@@ -157,6 +163,23 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
   const r = stage.kind === "ready" ? stage.result : undefined;
   const shown = r ?? preview;
   const saturated = shown && (shown.seed.meanBrightness < PHOTON.MIN_MEAN_BRIGHTNESS || shown.seed.meanBrightness > PHOTON.MAX_MEAN_BRIGHTNESS);
+
+  if (hired.length > 0) {
+    const close = () => {
+      setHired([]);
+      onClose();
+    };
+    return (
+      <Modal open={open} onClose={close} title="Firm initialised · opening fleet on chain">
+        <div className="space-y-3">
+          <TxReceipt hired={hired} />
+          <div className="flex justify-end border-t border-zinc-800 pt-3">
+            <Button tone="profit" onClick={close}>Done</Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal open={open} onClose={onClose} title="Photon Genesis · CMOS shot noise → Toeplitz → WOTS+">
@@ -221,6 +244,11 @@ export function PhotonGenesisModal({ open, onClose }: { open: boolean; onClose: 
         </div>
       </div>
 
+      {booting && (
+        <div className="mt-4">
+          <Pending text={progress ? `Hiring ${progress.label} (${progress.done + 1} of ${progress.total}): identity, vault, deposit, ENS name and Hedera account. About a minute each on testnet.` : "Registering the CEO's WOTS+ root…"} />
+        </div>
+      )}
       <footer className="mt-4 flex items-center gap-3 border-t border-zinc-800 pt-3">
         {booted ? (
           <span className="text-xs text-zinc-500">The firm is already running. Reload the page to run genesis again.</span>

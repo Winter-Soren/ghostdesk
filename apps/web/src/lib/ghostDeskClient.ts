@@ -44,6 +44,7 @@ function followMirror(): () => void {
   void (async () => {
     const health = (await (await fetch(`${CEO_API_URL}/health`, { signal: AbortSignal.timeout(LIVE.MIRROR_TIMEOUT_MS) })).json()) as { topicId?: string; network?: string };
     if (!health.topicId || !health.network) throw new Error("ceo-daemon /health names no HCS topic");
+    store().setLedgerTopic(health.topicId);
     const mirror = `https://${health.network}.mirrornode.hedera.com`;
     let last = 0;
     const poll = async () => {
@@ -109,8 +110,8 @@ async function startSandbox(isStopped: () => boolean): Promise<() => void> {
     return run;
   };
   const commands: Commands = {
-    genesis: (_frames, seed, leafExpiry) => serial(() => engine.genesis(seed, leafExpiry)),
-    spawn: (spec) => serial(() => engine.spawn(spec)),
+    genesis: (_frames, seed, leafExpiry) => serial(async () => (await engine.genesis(seed, leafExpiry), [])),
+    spawn: (spec) => serial(async () => ({ label: spec.label, agentId: await engine.spawn(spec), txs: [] })),
     injectWhale: () => serial(() => engine.injectWhale()),
     cloneAttack: () => serial(() => engine.cloneAttack()),
   };

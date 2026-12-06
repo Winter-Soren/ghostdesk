@@ -11,7 +11,7 @@ import type { PolicyCheck } from "@/components/gd/PolicyChecklist";
 import { hederaDeployment } from "@/lib/env";
 import { startGhostDesk } from "@/lib/ghostDeskClient";
 import { splitLinks } from "@/lib/linkify";
-import { ensAppUrl, ensFleetResolverUrl, evmAddressUrl, evmExplorerName, evmTxUrl, hashscanAccountUrl, hashscanTxUrl } from "@/lib/explorers";
+import { ensAppUrl, ensFleetResolverUrl, evmAddressUrl, hashscanTopicUrl, evmExplorerName, evmTxUrl, hashscanAccountUrl, hashscanTxUrl } from "@/lib/explorers";
 import { clock, short, usd } from "@/lib/format";
 import type { AgentView, TapeRow } from "@/lib/projection";
 import { verifyMpsAdherence } from "@/lib/wasmBridge";
@@ -42,6 +42,7 @@ export function WatchCommand() {
   useEffect(startGhostDesk, []);
 
   const live = p.transport === "DAEMON";
+  const topicId = p.ledgerTopicId ?? hederaDeployment.hcsTopicId;
   const agents = Object.values(p.agents);
   const selected = p.selectedAgentId === undefined ? undefined : p.agents[p.selectedAgentId];
   const selectKey = (key: string) => key.startsWith("a") && p.select(Number(key.slice(1)));
@@ -52,7 +53,7 @@ export function WatchCommand() {
   const run = (task: (() => Promise<unknown>) | undefined) => () => void task?.().catch((e: unknown) => p.fail(e instanceof Error ? e.message : String(e)));
 
   const view = useMemo(() => ({
-    summaries: summaries(p), records: records(p), graph: graph(p, hederaDeployment.hcsTopicId), timeline: timeline(p),
+    summaries: summaries(p), records: records(p), graph: graph(p, topicId), timeline: timeline(p),
     directives: directives(p), behaviour: behaviour(p), kase: latestCase(p),
   }), [p.agents, p.tape, p.loans, p.tethers, p.tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -151,7 +152,7 @@ export function WatchCommand() {
         </div>
 
         <div style={area("ledger")}>
-          <Panel title="HCS ledger" subtitle={`${hederaDeployment.hcsTopicId ? `topic ${hederaDeployment.hcsTopicId}` : "topic pending"} · ${p.tape.length} rows${live ? "" : " · SIM"}`} padded={false} fill>
+          <Panel title="HCS ledger" subtitle={`${topicId ? `topic ${topicId}` : "topic pending"} · ${p.tape.length} rows${live ? "" : " · SIM"}`} actions={live && topicId ? <Link href={hashscanTopicUrl(topicId)}>HashScan</Link> : undefined} padded={false} fill>
             {p.tape.length ? <Ledger rows={p.tape} live={live} /> : <Empty>No ledger messages yet.</Empty>}
           </Panel>
         </div>
@@ -189,6 +190,7 @@ function Link({ href, children }: { href: string | undefined; children: string }
 function Properties({ agent, live }: { agent: AgentView; live: boolean }) {
   const records = useGhostDeskStore((s) => s.ensRecords[agent.agentId]);
   const registry = deployments.evm.contracts.ERC8004Registries;
+  const vaultContract = deployments.evm.contracts.QAgentMerkleVault;
   const c = agent.credit;
   return (
     <PropertyList groups={[
@@ -206,7 +208,7 @@ function Properties({ agent, live }: { agent: AgentView; live: boolean }) {
         ["Survival", c?.survivalMode.toLowerCase().replace("_", " ") ?? "—"],
       ] },
       { title: "Vault", rows: [
-        ["Balance", usd(agent.balance6)],
+        ["Balance", live && vaultContract ? <Link href={evmAddressUrl(vaultContract)}>{usd(agent.balance6)}</Link> : usd(agent.balance6)],
         ["WOTS+ leaves", `${WOTS.LEAVES - agent.leavesBurned} of ${WOTS.LEAVES} unburned`],
         ["pq-wots-root", records ? (live ? <Link href={ensFleetResolverUrl}>{short(records["pq-wots-root"], 8)}</Link> : short(records["pq-wots-root"], 8)) : "—"],
         ...(agent.sweptUsdc6 === undefined ? [] : [["Swept to CEO", usd(agent.sweptUsdc6)] as [string, string]]),
