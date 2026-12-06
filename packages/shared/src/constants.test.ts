@@ -3,6 +3,9 @@ import vector from "../entropy-test-vector.json" with { type: "json" };
 import {
   BUDGET,
   CREDIT,
+  DAEMON,
+  LOAN,
+  SPAWN,
   CREDIT_TIERS,
   GHOST_GAS,
   METABOLIC,
@@ -156,5 +159,15 @@ describe("x402 constants", () => {
     expect(p.SIGNAL_AUSTERITY).toBeLessThanOrEqual(p.SIGNAL_MAX);
     expect(p.ENTROPY_COLLAPSE).toBe(5_000n);
     expect(p.POCP_CHALLENGE).toBe(5_000n);
+  });
+});
+
+describe("sibling loans", () => {
+  it("outlast a struggling worker's runway, so one that keeps paying x402 fees defaults (testnet rehearsal: 5 epochs, always repaid)", () => {
+    const termEpochs = BigInt(LOAN.TERM_SEC * 1000 / DAEMON.EPOCH_MS);
+    const feesPerEpoch = X402_PRICE_USDC6.HEARTBEAT + X402_PRICE_USDC6.ENTROPY_COLLAPSE;
+    // A borrower is below half its seed (Austerity) and is lent at most half a lender's seed-sized wallet.
+    const mostItCanHold = SPAWN.HEDERA_SEED_USDC6 / 2n + SPAWN.HEDERA_SEED_USDC6 / 2n;
+    expect(termEpochs * feesPerEpoch).toBeGreaterThan(mostItCanHold);
   });
 });
