@@ -15,7 +15,8 @@
 ## Table of contents
 
 1. [Overview](#overview)
-2. [Guarantees](#guarantees)
+2. [Screenshots](#screenshots)
+3. [Guarantees](#guarantees)
    1. [Photon Genesis keys are statistically indistinguishable from uniform](#1-photon-genesis-keys-are-statistically-indistinguishable-from-uniform)
    2. [A cloned worker freezes its vault, and nobody but the owner can drain it](#2-a-cloned-worker-freezes-its-vault-and-nobody-but-the-owner-can-drain-it)
    3. [Signatures are post-quantum](#3-signatures-are-post-quantum)
@@ -25,12 +26,12 @@
    7. [The optimal backrun has a closed form, and its split is loss-free](#7-the-optimal-backrun-has-a-closed-form-and-its-split-is-loss-free)
    8. [Credit is bounded, monotone and cannot be gamed past tier B](#8-credit-is-bounded-monotone-and-cannot-be-gamed-past-tier-b)
    9. [Real-money spend is capped, and every cross-chain payout happens exactly once](#9-real-money-spend-is-capped-and-every-cross-chain-payout-happens-exactly-once)
-3. [Architecture](#architecture)
+4. [Architecture](#architecture)
    1. [Known limits](#known-limits)
-4. [Live Deployments](#live-deployments)
-5. [Quickstart](#quickstart)
-6. [License](#license)
-7. [White paper](WHITEPAPER.md)
+5. [Live Deployments](#live-deployments)
+6. [Quickstart](#quickstart)
+7. [License](#license)
+8. [White paper](WHITEPAPER.md)
 
 ---
 
@@ -64,6 +65,36 @@ flowchart LR
     F -->|"mutated genome"| H
     L --> P
 ```
+
+---
+
+## Screenshots
+
+The Watch Command captures come from the local WASM sandbox. Balances and ledger entries are simulated. [Run the console locally](#3-run-the-watch-command-console).
+
+### Watch Command
+
+Four workers on duty, with the selected worker's x402 payments, backrun activity and policy checks.
+
+![Watch Command with four workers, a payment graph, and the backrun worker's policy dossier](docs/screenshots/watch-command.jpg)
+
+### Whale shock and clone freeze
+
+The whale shock drives the threat meter to Pre-crash. A separate simulated clone replay freezes a vault, opens a case and brings a successor into the fleet.
+
+![Pre-crash threat meter, suspended worker, successor, credit write-offs and the clone freeze case](docs/screenshots/incident-response.jpg)
+
+### Photon Genesis
+
+The lab sample shows the frame histogram, entropy measurements and derived WOTS+ vault root before the firm starts.
+
+![Photon Genesis dialog with the lab histogram, Fano factor, min-entropy, and WOTS+ vault root](docs/screenshots/photon-genesis.jpg)
+
+### Landing page
+
+The isometric animation follows the firm's workers through a round of payments and decisions.
+
+![Ghost Desk landing page with the CEO and worker vaults on an isometric board](docs/screenshots/landing.jpg)
 
 ---
 
