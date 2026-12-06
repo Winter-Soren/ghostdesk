@@ -1,6 +1,6 @@
 // System-2: one decision per call from the configured LLM provider (decisions 012 and 017). Either an
 // OpenAI-compatible upstream that charges over x402, paid from the CEO EVM wallet with no key, or a keyed provider
-// (NVIDIA build, Anthropic, OpenAI, OpenRouter) billed to one optional LLM_API_KEY.
+// (NVIDIA build, Anthropic, OpenAI, OpenRouter) billed to its own optional LLM_KEY_<PROVIDER>.
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { MpsAction, QUANTUM, SystemOneDecision } from "@ghostdesk/shared";
@@ -22,26 +22,32 @@ export type SystemTwoInput = z.infer<typeof SystemTwoInput>;
 export type SystemTwo = (tier: LlmTier, input: SystemTwoInput) => Promise<SystemOneDecision>;
 
 /**
- * Who sells System-2 (decision 017). `x402` pays per call from the CEO EVM wallet (decision 012, no key); the
- * others bill one optional LLM_API_KEY. Endpoints and model ids read from each provider on 2026-12-06.
+ * Who sells System-2 (decision 017). `x402` pays per call from the CEO EVM wallet (decision 012, no key); each
+ * other provider bills its own optional key, LLM_KEY_<PROVIDER>. Endpoints and model ids read on 2026-12-06.
  */
 export const LlmProvider = z.enum(["nvidia", "anthropic", "openai", "openrouter", "x402"]);
 export type LlmProvider = z.infer<typeof LlmProvider>;
 type KeyedProvider = Exclude<LlmProvider, "x402">;
 
-/** The OpenAI-compatible providers' chat endpoints, and how each wants its output capped and kept to JSON. */
-const CHAT: Record<Exclude<KeyedProvider, "anthropic">, { url: string; maxTokensField: string; jsonMode: boolean }> = {
-  nvidia: { url: "https://integrate.api.nvidia.com/v1/chat/completions", maxTokensField: "max_tokens", jsonMode: false },
-  openai: { url: "https://api.openai.com/v1/chat/completions", maxTokensField: "max_completion_tokens", jsonMode: true },
-  openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", maxTokensField: "max_tokens", jsonMode: false },
+/**
+ * The OpenAI-compatible providers' chat endpoints, how each caps output, and what each needs in the body. Reasoning
+ * models are told not to think: one JSON decision needs none, and a model that thinks spends its whole token cap
+ * before answering (nemotron-3.5-lightning returned `content: null` at 1,024 tokens, 2026-12-06).
+ */
+const CHAT: Record<Exclude<KeyedProvider, "anthropic">, { url: string; maxTokensField: string; body: Record<string, unknown> }> = {
+  nvidia: { url: "https://integrate.api.nvidia.com/v1/chat/completions", maxTokensField: "max_tokens", body: { chat_template_kwargs: { enable_thinking: false } } },
+  openai: { url: "https://api.openai.com/v1/chat/completions", maxTokensField: "max_completion_tokens", body: { response_format: { type: "json_object" } } },
+  openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", maxTokensField: "max_tokens", body: { reasoning: { enabled: false } } },
 };
 
 /** Each keyed provider's models for the two price tiers; LLM_MODEL_FAST / LLM_MODEL_FRONTIER override them. */
 export const DEFAULT_MODELS: Record<KeyedProvider, Record<LlmTier, string>> = {
-  nvidia: { FAST: "nvidia/nemotron-3.5-lightning-30b-a3b", FRONTIER: "nvidia/nemotron-3-ultra-550b-a55b" },
+  // Small mixture-of-experts models (3B and 12B active): quick, and light on the build.nvidia.com free credits.
+  nvidia: { FAST: "nvidia/nemotron-3.5-lightning-30b-a3b", FRONTIER: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
   anthropic: { FAST: "claude-haiku-5-5", FRONTIER: "claude-opus-5-5" },
   openai: { FAST: "gpt-5.6-luna", FRONTIER: "gpt-5.6-sol" },
-  openrouter: { FAST: "anthropic/claude-haiku-5.5", FRONTIER: "anthropic/claude-opus-5.5" },
+  // OpenRouter's free tier (rate-limited, no charge).
+  openrouter: { FAST: "nvidia/nemotron-3.5-lightning:free", FRONTIER: "nvidia/nemotron-3-ultra-550b-a55b:free" },
 };
 
 export type LlmConfig =
@@ -50,11 +56,16 @@ export type LlmConfig =
 
 const LlmEnv = z.object({
   LLM_PROVIDER: z.union([LlmProvider, z.literal("")]).optional(),
-  LLM_API_KEY: z.string().optional(),
+  LLM_KEY_NVIDIA: z.string().optional(),
+  LLM_KEY_ANTHROPIC: z.string().optional(),
+  LLM_KEY_OPENAI: z.string().optional(),
+  LLM_KEY_OPENROUTER: z.string().optional(),
   LLM_X402_URL: z.union([z.url(), z.literal("")]).optional(),
   LLM_MODEL_FAST: z.string().optional(),
   LLM_MODEL_FRONTIER: z.string().optional(),
 });
+
+const KEY_VAR = { nvidia: "LLM_KEY_NVIDIA", anthropic: "LLM_KEY_ANTHROPIC", openai: "LLM_KEY_OPENAI", openrouter: "LLM_KEY_OPENROUTER" } as const;
 
 /** System-2's provider from env, or null when LLM_PROVIDER is empty. Throws naming the variable, never its value. */
 export function loadLlmConfig(env: Record<string, string | undefined>): LlmConfig | null {
@@ -66,9 +77,12 @@ export function loadLlmConfig(env: Record<string, string | undefined>): LlmConfi
     if (!e.LLM_X402_URL || !e.LLM_MODEL_FAST || !e.LLM_MODEL_FRONTIER) throw new Error("llm config: LLM_PROVIDER=x402 needs LLM_X402_URL, LLM_MODEL_FAST and LLM_MODEL_FRONTIER");
     return { provider: "x402", url: e.LLM_X402_URL, models: { FAST: e.LLM_MODEL_FAST, FRONTIER: e.LLM_MODEL_FRONTIER } };
   }
-  if (!e.LLM_API_KEY) throw new Error(`llm config: LLM_PROVIDER=${e.LLM_PROVIDER} needs LLM_API_KEY`);
+  // Only the chosen provider's key is read, so keys for the others can sit in .env for a quick swap.
+  const keyVar = KEY_VAR[e.LLM_PROVIDER];
+  const apiKey = e[keyVar];
+  if (!apiKey) throw new Error(`llm config: LLM_PROVIDER=${e.LLM_PROVIDER} needs ${keyVar}`);
   const defaults = DEFAULT_MODELS[e.LLM_PROVIDER];
-  return { provider: e.LLM_PROVIDER, apiKey: e.LLM_API_KEY, models: { FAST: e.LLM_MODEL_FAST || defaults.FAST, FRONTIER: e.LLM_MODEL_FRONTIER || defaults.FRONTIER } };
+  return { provider: e.LLM_PROVIDER, apiKey, models: { FAST: e.LLM_MODEL_FAST || defaults.FAST, FRONTIER: e.LLM_MODEL_FRONTIER || defaults.FRONTIER } };
 }
 
 /** Room for one JSON decision, plus a reasoning model's thinking; still caps what a runaway answer can cost. */
@@ -102,7 +116,7 @@ interface ChatEndpoint {
   url: string;
   headers: Record<string, string>;
   maxTokensField: string;
-  jsonMode: boolean;
+  body: Record<string, unknown>;
 }
 
 function chatSystemTwo(c: ChatEndpoint, models: Record<LlmTier, string>, fetch: typeof globalThis.fetch, timeoutMs: number): SystemTwo {
@@ -114,7 +128,7 @@ function chatSystemTwo(c: ChatEndpoint, models: Record<LlmTier, string>, fetch: 
       body: JSON.stringify({
         model: models[tier],
         [c.maxTokensField]: MAX_TOKENS,
-        ...(c.jsonMode ? { response_format: { type: "json_object" } } : {}),
+        ...c.body,
         messages: [
           { role: "system", content: PROMPT },
           { role: "user", content: JSON.stringify(SystemTwoInput.parse(input)) },
@@ -153,7 +167,7 @@ function anthropicSystemTwo(apiKey: string, models: Record<LlmTier, string>, fet
 export function createSystemTwo(c: LlmConfig, fetch: typeof globalThis.fetch, timeoutMs: number): SystemTwo {
   switch (c.provider) {
     case "x402":
-      return chatSystemTwo({ url: c.url, headers: {}, maxTokensField: "max_tokens", jsonMode: true }, c.models, fetch, timeoutMs);
+      return chatSystemTwo({ url: c.url, headers: {}, maxTokensField: "max_tokens", body: { response_format: { type: "json_object" } } }, c.models, fetch, timeoutMs);
     case "anthropic":
       return anthropicSystemTwo(c.apiKey, c.models, fetch, timeoutMs);
     default:
