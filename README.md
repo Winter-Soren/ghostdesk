@@ -375,7 +375,7 @@ When *ceo-daemon* answers on *NEXT_PUBLIC_CEO_WS_URL* (default *ws://localhost:4
 - The HCS ledger panel replays the daemon's topic from the Hedera Mirror Node, each row linked to HashScan or the EVM explorer.
 - The header counts the firewall's blocked hallucinations and shows the IL reserve once the hook reports it. Clicking an agent anywhere selects it in every panel.
 
-After Photon Genesis, **Clone attack** opens a browser-local simulation in either mode. It hires a demo worker, shows its vault freeze, and hires a replacement. In the WASM sandbox, **Whale shock** collapses the entropy meter and records the resulting market activity in the simulated ledger.
+After Photon Genesis, **Clone attack** animates the worker, clone, vault freeze, ENS revocation, and replacement on the Link Analysis canvas. For a recorded freeze, **Replay Testnet case** checks the Base Sepolia receipt against the deployed vault, worker, and leaf before playing the incident. The replay links the freeze receipt, Hedera ledger, and available recovery evidence. In the WASM sandbox, **Whale shock** collapses the entropy meter and records the resulting market activity in the simulated ledger.
 
 With no daemon, it runs the wasm sandbox and marks its numbers SIM. *pnpm --filter web build* makes the production build, and *pnpm --filter web start* serves it.
 
