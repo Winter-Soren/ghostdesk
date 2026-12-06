@@ -22,7 +22,7 @@ const systemOne = (confidence: number, abstain = false): SystemOne => ({
   decide: async () => ({ decision: { action: "BACKRUN", confidence, sizeBps: 2_000 }, abstain }),
 });
 
-function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: bigint; operating?: bigint; status?: AgentStatus; systemTwo?: "BACKRUN" | "PASS" | null; gapOpen?: boolean } = {}) {
+function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: bigint; operating?: bigint; status?: AgentStatus; systemTwo?: "BACKRUN" | "PASS" | null; roomUsdc6?: bigint } = {}) {
   const log: HcsLedgerMessage[] = [];
   const executed: unknown[] = [];
   const calls = { heartbeats: 0, systemTwo: 0 };
@@ -43,7 +43,7 @@ function rig(role: AgentGenome["role"], opts: { confidence?: number; balance?: b
     },
     vaultBalanceUsdc6: async () => opts.balance ?? SEED,
     operatingBalanceUsdc6: async () => opts.operating ?? SEED,
-    backrunGapOpen: async () => opts.gapOpen ?? true,
+    backrunRoomUsdc6: async (max) => opts.roomUsdc6 ?? max,
     execute: async (p) => void executed.push(p),
     log: async (m) => void log.push(m),
     nowSec: () => now,
@@ -104,8 +104,13 @@ describe("WorkerRuntime: one runtime, behaviour from the genome", () => {
     expect(await spent.worker.tick(calm, marketAtStress(0))).toEqual({ kind: "IDLE", why: "NO_LEAVES" });
   });
 
+  it("never spends past the route's profitable room", async () => {
+    const out = await rig("BACKRUN", { roomUsdc6: 700_000n }).worker.tick(calm, marketAtStress(0));
+    expect(out.kind === "EXECUTED" && out.proposal.spendAmountUsdc).toBe("700000");
+  });
+
   it("a trader holds on a closed gap before buying System-2 or spending a leaf", async () => {
-    const closed = rig("BACKRUN", { confidence: 0.5, gapOpen: false });
+    const closed = rig("BACKRUN", { confidence: 0.5, roomUsdc6: 0n });
     expect(await closed.worker.tick(calm, marketAtStress(0))).toEqual({ kind: "IDLE", why: "NO_GAP" });
     expect([closed.calls.systemTwo, closed.executed.length, closed.worker.nextLeafIndex]).toEqual([0, 0, 0]);
   });

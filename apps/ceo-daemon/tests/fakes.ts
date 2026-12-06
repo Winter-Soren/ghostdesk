@@ -19,8 +19,11 @@ export class FakeEvm implements EvmPort {
   roots = new Map<number, Hex>();
   balances = new Map<number, bigint>();
   calls: string[] = [];
-  /** Base Sepolia's route right after a whale dump (read 2026-12-06): an open gap. */
-  quote: RouteQuote = { entrySqrtPriceX96: 97_714_337_776_704_302_148_772_271_184n, exitSqrtPriceX96: 88_702_438_266_751_378_874_568_520_685n, primeFeePips: 250 };
+  /** Base Sepolia's route prices right after a whale dump, over its pools' liquidity (read 2026-12-06): an open gap. */
+  quote: RouteQuote = {
+    entrySqrtPriceX96: 97_714_337_776_704_302_148_772_271_184n, exitSqrtPriceX96: 88_702_438_266_751_378_874_568_520_685n,
+    entryLiquidity: 15_433_845n, exitLiquidity: 23_150_767n, primeFeePips: 250,
+  };
   private tx = 0;
 
   next(what: string): Hex {
