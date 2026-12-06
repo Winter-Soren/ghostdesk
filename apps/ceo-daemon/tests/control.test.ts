@@ -52,7 +52,10 @@ describe("control API", () => {
     expect(await post("/api/agents/spawn", genome)).toMatchObject({ status: 409 });
     await post("/api/genesis/register-root", genesisBody);
     expect(await post("/api/agents/spawn", { ...genome, role: "WIZARD" })).toMatchObject({ status: 400 });
-    expect(await post("/api/agents/spawn", genome)).toMatchObject({ status: 200, json: { label: "backrun-g1", status: "ACTIVE" } });
+    expect(await post("/api/agents/spawn", genome)).toMatchObject({
+      status: 200,
+      json: { label: "backrun-g1", status: "ACTIVE", txs: expect.arrayContaining([expect.objectContaining({ step: "USDC deposit", chain: "EVM", kind: "tx" })]) },
+    });
     const card = (await (await fetch(`${base}/.well-known/agent.json`)).json()) as { fleet: unknown[]; url: string };
     expect(card.url).toBe("https://desk.example");
     expect(card.fleet).toEqual([expect.objectContaining({ ensName: "backrun-g1.ghostdesk.eth", role: "BACKRUN", status: "ACTIVE" })]);

@@ -1,7 +1,7 @@
 import { ENS_RECORDS as K, FAUCET, SPAWN, type AgentGenome } from "@ghostdesk/shared";
 import { describe, expect, it } from "vitest";
 import { FleetFullError } from "../src/fleet";
-import { CeoUnderfundedError, genesis, GenesisError, spawnAgent } from "../src/spawn";
+import { CeoUnderfundedError, genesis, GenesisError, spawnAgent, spawnReceipt } from "../src/spawn";
 import { rig } from "./fakes";
 
 const genome: AgentGenome = {
@@ -32,6 +32,25 @@ describe("spawn pipeline", () => {
     await expect(spawnAgent(r.deps, genome)).rejects.toThrow(GenesisError);
     r.fill();
     await expect(spawnAgent(r.deps, genome)).rejects.toThrow(FleetFullError);
+  });
+
+  it("records every paid step's transaction, in the order it happened, and replays them on a retry", async () => {
+    const r = rig();
+    await genesis(r.deps, await r.deps.quantum.labCmosFrames());
+    await spawnAgent(r.deps, genome);
+    const txs = await spawnReceipt(r.store, genome.label);
+    expect(txs.map((t) => `${t.chain}:${t.kind}:${t.step}`)).toEqual([
+      "EVM:tx:ERC-8004 identity",
+      "HEDERA:account:Hedera account",
+      "HEDERA:tx:Hedera USDC seed",
+      "EVM:tx:WOTS+ vault",
+      "EVM:tx:USDC deposit",
+      "ENS:tx:ENS subname",
+      "ENS:tx:ENS records",
+    ]);
+    expect(txs.every((t) => t.ref.length > 0)).toBe(true);
+    await spawnAgent(r.deps, genome);
+    expect(await spawnReceipt(r.store, genome.label)).toEqual(txs);
   });
 
   it("says the firm is out of funds, with the CEO address and a faucet, before paying for anything", async () => {

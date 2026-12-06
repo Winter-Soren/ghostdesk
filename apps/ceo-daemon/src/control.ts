@@ -11,7 +11,7 @@ import { FleetFullError } from "./fleet";
 import type { MarketDesk } from "./market";
 import { INTENT_TTL_SEC, relay, signRelay, type RelayDeps } from "./relayer";
 import { runRfq } from "./rfq";
-import { CeoUnderfundedError, genesis, GenesisError, leafPolicies, masterSeed, spawnAgent, type SpawnDeps } from "./spawn";
+import { CeoUnderfundedError, genesis, GenesisError, leafPolicies, masterSeed, spawnAgent, spawnReceipt, type SpawnDeps } from "./spawn";
 
 export interface ControlDeps {
   spawn: SpawnDeps;
@@ -61,7 +61,11 @@ export function createControlRouter(d: ControlDeps): Router {
     return genesis(d.spawn, new Uint8Array(Buffer.from(samples, "base64")));
   }));
 
-  router.post("/api/agents/spawn", handle(async (req) => spawnAgent(d.spawn, AgentGenome.parse(req.body))));
+  router.post("/api/agents/spawn", handle(async (req) => {
+    const genome = AgentGenome.parse(req.body);
+    const agent = await spawnAgent(d.spawn, genome);
+    return { ...agent, txs: await spawnReceipt(d.spawn.store, genome.label) };
+  }));
 
   router.post("/api/chaos/whale-swap", handle(async () => {
     coolDown("whale-swap");

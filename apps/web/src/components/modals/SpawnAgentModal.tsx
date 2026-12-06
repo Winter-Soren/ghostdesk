@@ -6,9 +6,10 @@ import { Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { Pending, TxReceipt } from "@/components/ui/TxReceipt";
 import { ensName } from "@/lib/format";
 import { SANDBOX, usdc6 } from "@/lib/params";
-import { useGhostDeskStore } from "@/store/useGhostDeskStore";
+import { useGhostDeskStore, type SpawnResult } from "@/store/useGhostDeskStore";
 
 const ROLE_HINT: Record<StrategyRole, string> = {
   BACKRUN: "v4 hook backruns when flow is clean",
@@ -45,6 +46,7 @@ export function SpawnAgentModal({ open, onClose }: { open: boolean; onClose: () 
   const [seedUsd, setSeedUsd] = useState(Number(SANDBOX.SEED_USDC6) / 1e6);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [hired, setHired] = useState<SpawnResult>();
   const labelId = useId();
   const labelOk = AgentGenome.shape.label.safeParse(label).success;
 
@@ -54,15 +56,35 @@ export function SpawnAgentModal({ open, onClose }: { open: boolean; onClose: () 
     setBusy(true);
     setError(undefined);
     try {
-      const agentId = await commands.spawn({ label, role, riskAppetite, toxicityThreshold, maxSlippageBps, seedUsdc6: usdc6(seedUsd) });
-      select(agentId);
-      onClose();
+      const result = await commands.spawn({ label, role, riskAppetite, toxicityThreshold, maxSlippageBps, seedUsdc6: usdc6(seedUsd) });
+      select(result.agentId);
+      // The sandbox is not on chain, so it has no receipt to show.
+      if (result.txs.length === 0) onClose();
+      else setHired(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
   };
+
+  const close = () => {
+    setHired(undefined);
+    onClose();
+  };
+
+  if (hired) {
+    return (
+      <Modal open={open} onClose={close} title={`Spawned ${ensName(hired.label)}`}>
+        <div className="space-y-3">
+          <TxReceipt hired={[hired]} />
+          <div className="flex justify-end border-t border-zinc-800 pt-3">
+            <Button tone="profit" onClick={close}>Done</Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal open={open} onClose={onClose} title="Spawn agent · parametric genome">
@@ -106,6 +128,7 @@ export function SpawnAgentModal({ open, onClose }: { open: boolean; onClose: () 
           <Slider label="Seed" hint="USDC from ceo" value={seedUsd} min={0.5} max={5} step={0.5} format={(v) => `$${v.toFixed(2)}`} onChange={setSeedUsd} />
         </div>
 
+        {busy && <Pending text={`Spawning ${ensName(label)}: identity, vault, deposit, ENS name and Hedera account, one transaction at a time. Testnet takes a minute or two; keep this window open.`} />}
         {error && (
           <p role="alert" className="rounded-sm border border-danger/40 bg-danger/10 p-2 text-xs text-danger">
             {error}
