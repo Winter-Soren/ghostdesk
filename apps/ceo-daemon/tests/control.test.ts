@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { createEnsFirewall } from "@ghostdesk/ens-fleet";
 import { CHAOS, DAEMON, requireContract, type AgentGenome, type WsEvent } from "@ghostdesk/shared";
+import { privateKeyToAccount } from "viem/accounts";
 import { afterEach, describe, expect, it } from "vitest";
 import { createControlRouter } from "../src/control";
 import { createDesk } from "../src/desk";
@@ -10,6 +11,7 @@ import { relay, signRelay } from "../src/relayer";
 import { createDaemonServer } from "../src/server";
 import { leafPolicies, masterSeed } from "../src/spawn";
 import { rig } from "./fakes";
+import { TEST_EVM_KEY } from "./fixtures";
 
 const genome: AgentGenome = {
   version: 1, role: "BACKRUN", label: "backrun-g1", generation: 1, parentAgentId: null,
@@ -18,7 +20,7 @@ const genome: AgentGenome = {
 const closers: (() => void)[] = [];
 afterEach(() => closers.splice(0).forEach((c) => c()));
 
-async function api(route: BackrunRoute | null = null) {
+async function api(route: BackrunRoute | null = null, prepareReset?: () => Promise<() => void>, hederaNetwork: "testnet" | "mainnet" = "testnet") {
   const r = rig();
   let nowMs = 1_000_000;
   const relayDeps = { evm: r.evm, ens: r.ens, store: r.store, ledger: r.deps.ledger, bus: r.deps.bus, parent: r.deps.parent, nowSec: r.deps.nowSec };
@@ -26,7 +28,8 @@ async function api(route: BackrunRoute | null = null) {
     quantum: r.deps.quantum, store: r.store, evm: r.evm, ens: createEnsFirewall(r.ens, r.deps.parent, () => 0), ledger: r.deps.ledger, route: null,
     payer: async () => async () => ({ status: 200, json: { agentId: 1, leaseUntil: 9_999 } }), nowSec: r.deps.nowSec,
   });
-  const router = createControlRouter({ spawn: r.deps, relay: relayDeps, market: new MarketDesk(), desk, route, card: { url: "https://desk.example", hederaNetwork: "testnet", hcsTopicId: "0.0.500" }, nowMs: () => nowMs });
+  const deps = { spawn: { ...r.deps, ceo: privateKeyToAccount(TEST_EVM_KEY).address }, relay: relayDeps, market: new MarketDesk(), desk, route, card: { url: "https://desk.example", hederaNetwork, hcsTopicId: "0.0.500" }, nowMs: () => nowMs, ...(prepareReset && { prepareReset }) };
+  const router = createControlRouter(deps);
   const server = createDaemonServer({ bus: r.deps.bus, routers: [router], health: () => ({}), corsOrigin: "*" });
   await new Promise<void>((ok) => server.listen(0, ok));
   closers.push(() => server.close());
@@ -40,6 +43,34 @@ async function api(route: BackrunRoute | null = null) {
 }
 
 describe("control API", () => {
+  it("requires the CEO to authorize a single reset of the current testnet ledger", async () => {
+    let restarts = 0;
+    const { base, post, advance } = await api(null, async () => () => { restarts++; });
+    const path = "/api/firm/reinitialize";
+    const response = await fetch(`${base}${path}`);
+    expect(response.status).toBe(200);
+    const { message, topicId, expiresAt } = (await response.json()) as { message: string; topicId: string; expiresAt: number };
+    const operator = privateKeyToAccount(TEST_EVM_KEY);
+    const stranger = privateKeyToAccount(`0x${"11".repeat(32)}`);
+    const body = { topicId, expiresAt, signature: await operator.signMessage({ message }) };
+    expect(await post(path)).toMatchObject({ status: 400 });
+    expect(await post(path, { ...body, topicId: "0.0.501" })).toMatchObject({ status: 409 });
+    expect(await post(path, { ...body, expiresAt: expiresAt - 1 })).toMatchObject({ status: 403 });
+    expect(await post(path, { ...body, signature: await stranger.signMessage({ message }) })).toMatchObject({ status: 403 });
+    advance((expiresAt + 1) * 1000);
+    expect(await post(path, body)).toMatchObject({ status: 409 });
+    advance(-(expiresAt + 1) * 1000);
+    expect(await post(path, body)).toMatchObject({ status: 202 });
+    expect(await post(path, body)).toMatchObject({ status: 409 });
+    expect(restarts).toBe(1);
+  });
+
+  it("does not expose the reset action on mainnet", async () => {
+    const { base } = await api(null, async () => () => { throw new Error("unexpected reset"); }, "mainnet");
+    expect((await fetch(`${base}/api/firm/reinitialize`)).status).toBe(404);
+    expect((await fetch(`${base}/api/firm/reinitialize`, { method: "POST" })).status).toBe(404);
+  });
+
   it("runs photon genesis once from base64 frames and refuses a malformed body", async () => {
     const { post, genesisBody } = await api();
     expect(await post("/api/genesis/register-root", { samples: "not base64!" })).toMatchObject({ status: 400 });

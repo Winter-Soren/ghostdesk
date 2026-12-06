@@ -1,10 +1,11 @@
 // HTTP + WS on one port: the mounted x402 gateway, the control API, /health, and the WsEvent stream on /ws.
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import express, { type Router } from "express";
 import { WebSocketServer } from "ws";
 import type { WsBus } from "./bus";
 
 export const WS_PATH = "/ws";
+const SERVICE_RESTART = 1012;
 
 export interface ServerDeps {
   bus: WsBus;
@@ -15,7 +16,7 @@ export interface ServerDeps {
   corsOrigin: string;
 }
 
-export function createDaemonServer(d: ServerDeps): Server {
+export function createDaemonServer(d: ServerDeps) {
   const app = express();
   app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", d.corsOrigin);
@@ -35,6 +36,13 @@ export function createDaemonServer(d: ServerDeps): Server {
     const unsubscribe = d.bus.subscribe((event) => socket.send(JSON.stringify(event)));
     socket.on("close", unsubscribe);
   });
-  server.on("close", () => wss.close());
-  return server;
+  let closing = false;
+  const closeEventStream = () => {
+    if (closing) return;
+    closing = true;
+    for (const socket of wss.clients) socket.close(SERVICE_RESTART, "Firm restarting");
+    wss.close();
+  };
+  server.on("close", closeEventStream);
+  return Object.assign(server, { closeEventStream });
 }

@@ -39,6 +39,7 @@ const Empty = ({ children }: { children: string }) => <p className="gd-empty">{c
 export function WatchCommand() {
   const p = useGhostDeskStore();
   const [modal, setModal] = useState<"photon" | "spawn" | undefined>();
+  const [resettingTopic, setResettingTopic] = useState<string>();
   useEffect(startGhostDesk, []);
 
   const live = p.transport === "DAEMON";
@@ -49,8 +50,20 @@ export function WatchCommand() {
   const counts = { ACTIVE: 0, REVIEW: 0, SUSPENDED: 0, TERMINATED: 0 };
   for (const a of agents) counts[standing(a)] += 1;
   const active = agents.filter((a) => a.status === "ACTIVE").length;
-  const armed = p.commands !== undefined && p.genesis !== undefined;
+  const resetting = resettingTopic !== undefined && (p.ledgerTopicId === undefined || p.ledgerTopicId === resettingTopic);
+  const armed = p.commands !== undefined && p.genesis !== undefined && !resetting;
   const run = (task: (() => Promise<unknown>) | undefined) => () => void task?.().catch((e: unknown) => p.fail(e instanceof Error ? e.message : String(e)));
+
+  const reinitialize = () => {
+    const restart = p.commands?.reinitialize;
+    if (!p.ledgerTopicId || !restart || !window.confirm("Start a fresh shared testnet firm? The previous database and Hedera ledger will be kept.")) return;
+    setResettingTopic(p.ledgerTopicId);
+    p.fail(undefined);
+    void restart().catch((error: unknown) => {
+      setResettingTopic(undefined);
+      p.fail(error instanceof Error ? error.message : String(error));
+    });
+  };
 
   const view = useMemo(() => ({
     summaries: summaries(p), records: records(p), graph: graph(p, topicId), timeline: timeline(p),
@@ -76,10 +89,11 @@ export function WatchCommand() {
               ...(p.ilReserve6 === undefined ? [] : [{ label: "IL reserve", value: usd(p.ilReserve6, { digits: 2 }) }]),
             ]}
             actions={<>
-              <Button intent="primary" text="Photon Genesis" onClick={() => setModal("photon")} disabled={!p.commands} />
+              <Button intent="primary" text="Photon Genesis" onClick={() => setModal("photon")} disabled={!p.commands || resetting} />
               <Button text="Spawn agent" onClick={() => setModal("spawn")} disabled={!armed || active >= BUDGET.MAX_CONCURRENT_WORKERS} />
               <Button intent="warning" text="Whale shock" onClick={run(p.commands?.injectWhale)} disabled={!armed} />
               <Button intent="warning" text="Clone attack" onClick={run(p.commands?.cloneAttack)} disabled={!armed || active === 0} />
+              {p.canReinitialize && <Button intent="danger" outlined text={resetting ? "Restarting firm…" : "Reinitialize firm"} loading={resetting} onClick={reinitialize} />}
             </>}
           />
           {p.error && (
