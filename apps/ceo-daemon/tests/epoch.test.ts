@@ -43,6 +43,13 @@ async function firm(...genomes: AgentGenome[]) {
 }
 
 describe("epoch loop", () => {
+  it("tells the console what each worker decided, holding included", async () => {
+    const { r, d, agents: [a], epoch } = await firm(genome("backrun-g1", "BACKRUN"));
+    d.tickWorker = async (): Promise<TickOutcome> => ({ kind: "IDLE", why: "NO_GAP" });
+    await epoch();
+    expect(r.events).toContainEqual(expect.objectContaining({ type: "WORKER_DECISION", agentId: a!.agentId, outcome: "IDLE", detail: expect.stringContaining("no price gap") }));
+  });
+
   it("ticks the market and workers, scores every agent, and tells HCS and ENS only when the standing changes", async () => {
     const { r, agents: [a], epoch, ticks, errors } = await firm(genome("backrun-g1", "BACKRUN"));
     await epoch();

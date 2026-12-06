@@ -24,7 +24,7 @@ import type { MarketDesk } from "./market";
 import { epochScore } from "./scoring";
 import { spawnAgent, type SpawnDeps } from "./spawn";
 import type { AgentRow, LoanRow } from "./store";
-import type { TickOutcome } from "./worker";
+import { describeTick, type TickOutcome } from "./worker";
 
 export const SEED_USDC6 = SPAWN.VAULT_SEED_USDC6 + SPAWN.HEDERA_SEED_USDC6;
 
@@ -80,6 +80,7 @@ export async function runEpoch(d: EpochDeps): Promise<{ mode: BudgetMode; scored
   if (mode === "NORMAL") {
     for (const agent of d.store.liveAgents().filter((a) => a.status === "ACTIVE")) {
       const out = await guarded("tick", agent.agentId, () => d.tickWorker(agent, report, market));
+      if (out) d.bus.publish({ type: "WORKER_DECISION", agentId: agent.agentId, ts: d.nowSec(), ...describeTick(out) });
       if (out?.kind === "BLOCKED" && out.failedChecks.includes("MPS_BOUND")) await d.store.addTally("mpsViolations", agent.agentId, 1);
     }
   }

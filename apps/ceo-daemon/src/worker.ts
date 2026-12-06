@@ -56,6 +56,25 @@ export type TickOutcome =
   | { kind: "BLOCKED"; failedChecks: string[] }
   | { kind: "EXECUTED"; proposal: TradeProposal };
 
+const IDLE_WHY: Record<Extract<TickOutcome, { kind: "IDLE" }>["why"], string> = {
+  ROLE: "this role does not trade",
+  CALM_ONLY: "pre-crash alert, a calm-only role stands down",
+  NO_COHERENCE: "no coherence gap to read",
+  NO_LEAVES: "no WOTS+ leaves left",
+  BROKE: "vault is empty",
+  NO_GAP: "no price gap between the pools to backrun",
+};
+
+/** A tick as one line for the console. */
+export function describeTick(out: TickOutcome): { outcome: TickOutcome["kind"]; detail: string } {
+  switch (out.kind) {
+    case "IDLE": return { outcome: out.kind, detail: `Holding: ${IDLE_WHY[out.why]}.` };
+    case "PASS": return { outcome: out.kind, detail: `Passed on the trade (${out.brain === "SYSTEM_TWO" ? "LLM" : "rules"} brain).` };
+    case "BLOCKED": return { outcome: out.kind, detail: `Firewall blocked the trade: ${out.failedChecks.join(", ")}.` };
+    case "EXECUTED": return { outcome: out.kind, detail: `Backrun sent on leaf ${out.proposal.leafIndex}.` };
+  }
+}
+
 export class WorkerRuntime {
   leaseUntil = 0;
 

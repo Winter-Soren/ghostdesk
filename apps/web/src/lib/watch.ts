@@ -221,8 +221,10 @@ const THOUGHT: Partial<Record<TapeKind, ThoughtKind>> = {
 /** The selected agent's log, newest at the bottom: every ledger row that names it. */
 export function agentLog(p: Pick<Projection, "agents" | "tape">, agentId: number): Thought[] {
   const name = nameOf(p);
-  return p.tape.filter((r) => r.agentId === agentId || r.toAgentId === agentId).slice(0, LOG_LINES).reverse()
+  const rows: Thought[] = p.tape.filter((r) => r.agentId === agentId || r.toAgentId === agentId).slice(0, LOG_LINES).reverse()
     .map((r) => ({ at: clock(r.ts), kind: THOUGHT[r.kind] ?? "s1", text: describe(r, name) }));
+  const d = p.agents[agentId]?.decision;
+  return d ? [...rows, { at: clock(d.ts), kind: d.outcome === "BLOCKED" ? "bad" : d.outcome === "EXECUTED" ? "ok" : "s1", text: d.detail }] : rows;
 }
 
 /** Agents × the last MATRIX_EPOCHS epochs (labelled −15 … 0, 0 the current one): 0 clean, 1 active, 2 warning, 3 violation, null when not alive. */
