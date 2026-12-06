@@ -19,8 +19,8 @@ const ONE = 1n << 96n;
 describe("backrun gap", () => {
   it("derives the deployed pools' ids and their PoolManager storage slots", () => {
     // These ids returned live slot0 words through PoolManager.extsload, so the derivation matches v4-core.
-    expect(poolId(route.entry)).toBe("0x13ad0737ddaaa20a35ab52e1dd1916538621bebffc1655dc015b2312a6410c35");
-    expect(poolId(route.exit)).toBe("0x989a16d5639f9df820e322f0fb34600684775779700bf297f84c1db6a577a602");
+    expect(poolId(route.entry)).toBe("0x827c21dfc3391cb0b0e3459d122589136207cf3bc661e27174796fcdf93372c2");
+    expect(poolId(route.exit)).toBe("0x509d5b1be816c1b75e702043b4c4bd86bc6f03afcf24957860e30daeab72e42a");
     expect(poolStateSlot(poolId(route.entry))).toMatch(/^0x[0-9a-f]{64}$/);
   });
 

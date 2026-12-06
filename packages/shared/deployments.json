@@ -16,19 +16,19 @@
     "pools": {
       "entry": {
         "currency0": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-        "currency1": "0xEFF619dcAa9b9ba208E67b2ed06f3ce70E66e063",
+        "currency1": "0x4A957065C62C003B7FA613883cEDd35cFE08f3e2",
         "fee": 8388608,
         "tickSpacing": 60,
         "hooks": "0xcA2F45f103d12CCF69F59a35A5D620936dc989c5"
       },
       "exit": {
         "currency0": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-        "currency1": "0xEFF619dcAa9b9ba208E67b2ed06f3ce70E66e063",
+        "currency1": "0x4A957065C62C003B7FA613883cEDd35cFE08f3e2",
         "fee": 500,
         "tickSpacing": 10,
         "hooks": "0x0000000000000000000000000000000000000000"
       },
-      "swapRouter": "0x5B5F458f8e0ee1Bc911dFc1CE1500b025788Cdd8"
+      "swapRouter": "0x5dFDF034064820Bb52Cb14fE30423d6898EfF17a"
     }
   },
   "hedera": {

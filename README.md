@@ -296,7 +296,7 @@ Found in our own red-team pass and not fixed during the event. The [white paper]
 | :--- | :--- | :--- | :--- |
 | *EntropyRebateHook* | Base Sepolia | *0xcA2F45f103d12CCF69F59a35A5D620936dc989c5* | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0xcA2F45f103d12CCF69F59a35A5D620936dc989c5) |
 | *QAgentMerkleVault* | Base Sepolia | *0x96228dde8681DC31928C259DCF407EdE6ade3631* | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0x96228dde8681DC31928C259DCF407EdE6ade3631) |
-| Backrun route token (*GDRT*, mock, 6 decimals) | Base Sepolia | *0xEFF619dcAa9b9ba208E67b2ed06f3ce70E66e063* | [Blockscout](https://base-sepolia.blockscout.com/address/0xEFF619dcAa9b9ba208E67b2ed06f3ce70E66e063) |
+| Backrun route token (*GDRT*, mock, 6 decimals) | Base Sepolia | *0x4A957065C62C003B7FA613883cEDd35cFE08f3e2* | [Blockscout](https://base-sepolia.blockscout.com/address/0x4A957065C62C003B7FA613883cEDd35cFE08f3e2) |
 | *ERC8004Registries* | Base Sepolia | *0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5* | [Blockscout (verified)](https://base-sepolia.blockscout.com/address/0x7791320d73cAf569c440AAf39F3C60d00F5BB0F5) |
 | Parent Namespace | Ethereum Sepolia (ENSv2) | *ghostdesk.eth* → CEO, expires 2027-12-05 | [ENS app](https://sepolia.app.ens.domains/ghostdesk.eth) |
 | Fleet *UserRegistry* (subnames) | Ethereum Sepolia (ENSv2) | *0xc22f0B524C3600f8773A7eb0a485b7Fe6455B9CB* | [Etherscan](https://sepolia.etherscan.io/address/0xc22f0B524C3600f8773A7eb0a485b7Fe6455B9CB) |

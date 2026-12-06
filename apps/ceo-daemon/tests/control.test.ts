@@ -79,6 +79,14 @@ describe("control API", () => {
     expect(r.evm.dumps).toEqual([CHAOS.WHALE_DUMP_ROUTE_TOKEN6]);
   });
 
+  it("refuses a whale shock when the entry pool is drained, naming the reseed command", async () => {
+    const pool = { currency0: requireContract("EntropyRebateHook"), currency1: requireContract("EntropyRebateHook"), fee: 500, tickSpacing: 10, hooks: requireContract("EntropyRebateHook") };
+    const { r, post } = await api({ entry: pool, exit: pool, swapRouter: requireContract("EntropyRebateHook") });
+    r.evm.quote = { ...r.evm.quote, entryLiquidity: 0n };
+    expect(await post("/api/chaos/whale-swap")).toMatchObject({ status: 409, json: { error: expect.stringContaining("Pools.s.sol") } });
+    expect(r.evm.dumps).toEqual([]);
+  });
+
   it("freezes the vault when a clone replays a burned leaf with a new intent", async () => {
     const { r, post, genesisBody, relayDeps } = await api();
     await post("/api/genesis/register-root", genesisBody);
