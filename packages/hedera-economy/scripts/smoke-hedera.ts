@@ -1,6 +1,6 @@
 // M3.18 live smoke: one real $0.005 x402 call on the Hedera network HEDERA_NETWORK names, and its HCS receipt.
 // A fresh worker account (seeded by the CEO with exactly the price) pays /entropy-collapse through Blocky402. The
-// gateway settles first, the real wasm core collapses a calm market state and the qpuSigner attests it, and the
+// gateway settles first, the real wasm core collapses a calm market state and the qpuSigner attests the market, and the
 // payment is logged as X402_PAYMENT on the ledger topic, then read back from the mirror node.
 // Run from the repo root: pnpm --filter @ghostdesk/hedera-economy smoke:hedera (needs .env and hedera:setup, see README).
 import type { AddressInfo } from "node:net";
@@ -72,7 +72,8 @@ const router = await createX402GatewayRouter({
   entropyCollapse: async (req) => {
     const market = await core.marketEntropy(CALM_MARKET);
     const report = await core.ludersCollapse(market.rho, basisProjector(req.basis));
-    const attestation = await qpuSigner.attest(report, { swapSizeNorm: 0.1, poolImbalance: CALM_MARKET.poolImbalances[0] }, nowSec());
+    // The market's S(ρ): the rank-1 post-collapse state is pure (S = 0) and would pin the hook at its max fee.
+    const attestation = await qpuSigner.attest(market, { swapSizeNorm: 0.1, poolImbalance: CALM_MARKET.poolImbalances[0] }, nowSec());
     return { report, attestation };
   },
   heartbeat: notInSmoke, sponsorGas: notInSmoke, signalSeller: async () => null, querySignal: notInSmoke, penalizeSeller: notInSmoke,

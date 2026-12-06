@@ -5,7 +5,7 @@ import { createHieroPort, createMirrorClient, createX402GatewayRouter, createX40
 import { budgetMode, gradePocp, pocpChallenge, seededRng } from "@ghostdesk/metabolic-core";
 import { loadQuantumCore } from "@ghostdesk/quantum-core";
 import { createQpuSigner } from "@ghostdesk/quantum-core/qpu-signer";
-import { basisProjector, BUDGET, DAEMON, deployments, requireContract, X402_PRICE_USDC6 } from "@ghostdesk/shared";
+import { BUDGET, DAEMON, deployments, requireContract, X402_PRICE_USDC6 } from "@ghostdesk/shared";
 import { createEnsFirewall, createViemEnsPort, requireFleet } from "@ghostdesk/ens-fleet";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { createPublicClient, createWalletClient, http } from "viem";
@@ -16,6 +16,7 @@ import { MarketDesk } from "./market";
 import { ceoEvmFetch, PAID_CALL_TIMEOUT_MS, workerPayer, type PayGateway } from "./payer";
 import { stateDbKey } from "./sealed";
 import { pollRebates } from "./clearing";
+import { attestedCollapse } from "./collapse";
 import { createControlRouter } from "./control";
 import { createDesk } from "./desk";
 import { pocpKey, runEpoch } from "./epoch";
@@ -78,11 +79,7 @@ const gateway = await createX402GatewayRouter({
     await store.put(`lease/${agentId}`, String(leaseUntil));
     return { agentId, leaseUntil };
   },
-  entropyCollapse: async (req) => {
-    const m = market.state();
-    const report = await core.ludersCollapse((await core.marketEntropy(m)).rho, basisProjector(req.basis));
-    return { report, attestation: await qpu.attest(report, { swapSizeNorm: 0, poolImbalance: m.poolImbalances[0] }, nowSec()) };
-  },
+  entropyCollapse: (req) => attestedCollapse(core, qpu, market.state(), req.basis, nowSec()),
   sponsorGas: async (req) => ({ evmTx: (await relay(relayDeps, req)).tx }),
   signalSeller: async () => null,
   querySignal: notWired("signal selling"),
