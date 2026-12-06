@@ -346,7 +346,7 @@ classDiagram
 There is exactly one *WorkerRuntime*. Its behaviour is a function of an *AgentGenome* whose role is one of BACKRUN, LENDER, SIGNAL_SELLER, CALM_MM, COHERENCE_SNIPER and HIGH_BETA. Role traits are data (*ROLE_TRAITS* in *constants.ts*): whether the role trades, whether it trades only in calm markets, and the minimum coherence gap it needs. Adding a strategy is a data change, not a new class. A child genome is the best parent's parameters plus seeded Gaussian noise, clipped to range, as in Equation (1).
 
 ```math
-\theta_{\text{child}} \;=\; \operatorname{clip}\big(\theta_{\text{best}} + \mathcal{N}(0,\, 0.05^2)\big) \qquad\qquad (1)
+\theta_{\text{child}} \;=\; \mathrm{clip}\big(\theta_{\text{best}} + \mathcal{N}(0,\, 0.05^2)\big) \qquad\qquad (1)
 ```
 
 ### 4.5 Single source of truth and cross-language parity
@@ -779,11 +779,11 @@ H_{ii} = -\ln\big(|\iota_i| + 0.01\big), \qquad H_{ij} = \kappa_{ij}\,e^{\mathrm
 ```
 
 ```math
-\rho \;=\; \frac{e^{H/b}}{\operatorname{Tr} e^{H/b}} \qquad\qquad (25)
+\rho \;=\; \frac{e^{H/b}}{\mathrm{Tr} e^{H/b}} \qquad\qquad (25)
 ```
 
 ```math
-S(\rho) \;=\; -\operatorname{Tr}\big(\rho\ln\rho\big) \qquad\qquad (26)
+S(\rho) \;=\; -\mathrm{Tr}\big(\rho\ln\rho\big) \qquad\qquad (26)
 ```
 
 ```math
@@ -825,13 +825,13 @@ S(\rho) \;=\; H_{\mathrm{Sh}}(\rho) \;-\; D\big(\rho\,\Vert\,\Delta(\rho)\big) \
 ```
 
 ```math
-D(\rho\,\Vert\,\sigma) \;=\; \operatorname{Tr}\,\rho\,\big(\ln\rho - \ln\sigma\big) \;\ge\; 0 \qquad\qquad (32)
+D(\rho\,\Vert\,\sigma) \;=\; \mathrm{Tr}\,\rho\,\big(\ln\rho - \ln\sigma\big) \;\ge\; 0 \qquad\qquad (32)
 ```
 
 *Proof (identity).* The logarithm of a diagonal matrix is diagonal, so the cross term reduces to Equation (33). Substituting it into Equation (32) with σ = Δ(ρ) gives Equation (31).
 
 ```math
-\operatorname{Tr}\big(\rho\,\ln\Delta(\rho)\big) \;=\; \sum_i \rho_{ii}\ln\rho_{ii} \;=\; -H_{\mathrm{Sh}}(\rho) \qquad\qquad (33)
+\mathrm{Tr}\big(\rho\,\ln\Delta(\rho)\big) \;=\; \sum_i \rho_{ii}\ln\rho_{ii} \;=\; -H_{\mathrm{Sh}}(\rho) \qquad\qquad (33)
 ```
 
 *Proof (Klein's inequality).* Write ρ with eigenvalues *r*ᵢ and eigenvectors *a*ᵢ, and σ with eigenvalues *s*ⱼ and eigenvectors *b*ⱼ. Here σ = Δ(ρ) has full rank, because each diagonal entry of ρ is positive by Proposition 8.1. The squared overlaps *P*ᵢⱼ = |⟨*a*ᵢ|*b*ⱼ⟩|² form a doubly stochastic matrix. The elementary inequality of Equation (34), which is ln *x* ≤ *x* − 1 at *x* = *s*/*r*, then gives Equation (35).
@@ -867,7 +867,7 @@ This is the formal content of "pre-crash detection". When agents synchronize, ph
 For a projector *P*, the Lüders update of Equation (37) is the state after a measurement returns the outcome *P*.
 
 ```math
-\mathcal{L}_P(\rho) \;=\; \frac{P\rho P}{\operatorname{Tr}(P\rho P)} \qquad\qquad (37)
+\mathcal{L}_P(\rho) \;=\; \frac{P\rho P}{\mathrm{Tr}(P\rho P)} \qquad\qquad (37)
 ```
 
 #### Proposition 8.4: Order dependence
@@ -925,7 +925,7 @@ A seller who resells the same collapsed answer is caught by arithmetic, not by p
 A matrix product state with bond dimension 4 scores toxicity from two feature sites. The market site is φ₁ = (1, swap size, pool imbalance) and the quantum site is φ₂ = (1, S/ln 4, D/ln 4). With a 3 × 4 matrix *A* and a 4 × 3 matrix *B* (24 parameters in total), the score is Equation (43), where σ is the logistic function.
 
 ```math
-y \;=\; \phi_1^{\top} A\, B\, \phi_2, \qquad \mathrm{toxicity} \;=\; \operatorname{round}\big(100\,\sigma(y)\big) \in \{0, \dots, 100\} \qquad\qquad (43)
+y \;=\; \phi_1^{\top} A\, B\, \phi_2, \qquad \mathrm{toxicity} \;=\; \mathrm{round}\big(100\,\sigma(y)\big) \in \{0, \dots, 100\} \qquad\qquad (43)
 ```
 
 A toxicity of 75 or more means HALT_AND_REBATE_95 (bid aggression at most 0.15). A toxicity of 45 or more means HEDGE_ONLY (at most 0.5). Anything lower means ALLOW_AGGRESSIVE. The commitment of Equation (44) binds the exact policy and inputs. The qpuSigner records it in the ERC-8004 *ValidationRegistry*, and swaps reference it from their *hookData*.
@@ -1191,7 +1191,7 @@ p_{\text{win}}\cdot\mathbb{E}[\Delta\Pi] \;>\; 1.5\,\big(c_{\text{llm}} + c_{\te
 The bureau scores five factors, each between 0 and 1: profit *P*, utilization *U*, age *A*, MPS adherence *M* and risk *R*. The score is Equation (63), and Table 7 maps scores to tiers.
 
 ```math
-\text{score} \;=\; \operatorname{clamp}\!\Big(\operatorname{round}\big(300 + 550\,(0.35P + 0.30U + 0.15A + 0.10M + 0.10R)\big),\ 300,\ 850\Big) \qquad\qquad (63)
+\text{score} \;=\; \mathrm{clamp}\!\Big(\mathrm{round}\big(300 + 550\,(0.35P + 0.30U + 0.15A + 0.10M + 0.10R)\big),\ 300,\ 850\Big) \qquad\qquad (63)
 ```
 
 <p align="center"><em><b>Table 7.</b> Credit tiers, revolving lines, APRs and privileges.</em></p>
@@ -1241,7 +1241,7 @@ Sibling loans charge simple interest by Equation (66) and are repaid by a Hedera
 ```
 
 ```math
-\text{score dip} \;=\; \operatorname{round}(60\,\sigma) \;\le\; 60 \ \text{points}, \qquad \text{spread tightening} \;=\; \operatorname{round}(500\,\sigma) \;\le\; 500 \ \text{bps} \qquad\qquad (68)
+\text{score dip} \;=\; \mathrm{round}(60\,\sigma) \;\le\; 60 \ \text{points}, \qquad \text{spread tightening} \;=\; \mathrm{round}(500\,\sigma) \;\le\; 500 \ \text{bps} \qquad\qquad (68)
 ```
 
 *Proof.* Immediate from *contagion()*, because σ lies between 0 and 1. ∎
@@ -1295,7 +1295,7 @@ F \;=\; \frac{\mu}{\sigma + 0.01} \;-\; 0.5\,\mathrm{DD} \qquad\qquad (69)
 4. *(Drawdown at termination.)* If a worker can spend at most δ in one epoch, its drawdown when the guillotine fires is bounded by Equation (73).
 
 ```math
-\operatorname{round}\big(10^6\, g_{\text{gas}}\big) + \operatorname{round}\big(10^6\, g_{\text{llm}}\big) \;\ge\; 6\,500\,000 \qquad\qquad (71)
+\mathrm{round}\big(10^6\, g_{\text{gas}}\big) + \mathrm{round}\big(10^6\, g_{\text{llm}}\big) \;\ge\; 6\,500\,000 \qquad\qquad (71)
 ```
 
 ```math
